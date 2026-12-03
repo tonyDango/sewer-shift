@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Wardrobe = preload("res://keeper_body.gd")
+
 # Shared geometry is baked per moving body part so a whole creature draws as one mesh.
 static var shapes: Dictionary = {}
 static var bodies: Dictionary = {}
@@ -50,9 +52,6 @@ static func _part(p: Node3D, mesh: Mesh, tint: Color, xyz: Vector3, size: Vector
 
 static func _orb(p: Node3D, c: Color, xyz: Vector3, size: Vector3, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	return _part(p, _shape("orb"), c, xyz, size, rot)
-
-static func _box(p: Node3D, c: Color, xyz: Vector3, size: Vector3, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	return _part(p, _shape("box"), c, xyz, size, rot)
 
 static func _rod(p: Node3D, c: Color, a: Vector3, b: Vector3, diameter: float) -> void:
 	var item := _part(p, _shape("tube"), c, (a + b) * 0.5)
@@ -148,32 +147,6 @@ static func _swirl_at(t: float, a: float) -> Vector3:
 	var curl := smoothstep(0.60,1.0,t)
 	return Vector3(cos(a)*radius*bulge+curl*curl*0.25, 0.055+t*1.28, sin(a)*radius*bulge-curl*0.055)
 
-static func _ring(p: Node3D, c: Color, center: Vector3, rx: float, ry: float, wire: float, count: int = 16) -> void:
-	for j in count:
-		var a := TAU*j/count
-		var b := TAU*(j+1)/count
-		_rod(p,c,center+Vector3(cos(a)*rx,sin(a)*ry,0),center+Vector3(cos(b)*rx,sin(b)*ry,0),wire)
-
-# Rolled rubber, cloth and the mouth use fitted profiles to keep their silhouettes readable.
-static func _profile(points: Array, sides: int = 32) -> ArrayMesh:
-	var v := PackedVector3Array()
-	var n := PackedVector3Array()
-	var idx := PackedInt32Array()
-	for i in points.size():
-		var section: Vector2 = points[i]
-		var before: Vector2 = points[maxi(i-1,0)]
-		var after: Vector2 = points[mini(i+1,points.size()-1)]
-		var along := (after-before).normalized()
-		for j in sides:
-			var a := TAU*j/sides
-			v.append(Vector3(cos(a)*section.x,section.y,sin(a)*section.x))
-			n.append(Vector3(cos(a)*along.y,-along.x,sin(a)*along.y))
-			if i < points.size()-1:
-				var h := i*sides+j
-				var k := i*sides+(j+1)%sides
-				idx.append_array(PackedInt32Array([h,k,h+sides,k,k+sides,h+sides]))
-	return _arrays_mesh(v,n,idx)
-
 static func _arrays_mesh(v: PackedVector3Array,n: PackedVector3Array,idx: PackedInt32Array) -> ArrayMesh:
 	var data := []
 	data.resize(Mesh.ARRAY_MAX)
@@ -217,116 +190,14 @@ static func _smile(p: Node3D, c: Color, teeth: bool) -> void:
 				indices.append_array(PackedInt32Array([h,h+NX,h+1,h+1,h+NX,h+NX+1]))
 	_part(p,_arrays_mesh(verts,norms,indices),c,Vector3.ZERO)
 
-static func _plunger(p: Node3D, hand: Vector3, side: float, accent: Color) -> void:
-	var tool := _group(p,"Plunger",hand)
-	tool.rotation = Vector3(0.36,0.0,-0.67*side)
-	var rubber := Color("#cc462d")
-	_rod(tool,Color("#e1a265"),Vector3(0,-0.18,0),Vector3(0,0.82,0),0.082)
-	_part(tool,_shape("tube"),Color("#733321"),Vector3(0,0.67,0),Vector3(0.13,0.16,0.13))
-	var cup := _profile([Vector2(0.054,0.678),Vector2(0.085,0.686),Vector2(0.09,0.753),Vector2(0.15,0.773),Vector2(0.198,0.81),Vector2(0.236,0.889),Vector2(0.257,0.943),Vector2(0.274,0.956),Vector2(0.276,0.977),Vector2(0.260,0.989)])
-	_part(tool,cup,rubber,Vector3.ZERO)
-	var hollow := _profile([Vector2(0.26,0.989),Vector2(0.226,0.975),Vector2(0.207,0.913),Vector2(0.163,0.85),Vector2(0.074,0.819),Vector2(0.002,0.815)])
-	_part(tool,hollow,Color("#942f28"),Vector3.ZERO)
-	_fuse(tool)
-	var grip := _part(tool,_shape("tube"),accent,Vector3(0,0.20,0),Vector3(0.111,0.25,0.111))
-	grip.name = "Grip"
-	var band := _part(tool,_shape("tube"),accent,Vector3(0,0.59,0),Vector3(0.124,0.09,0.124))
-	band.name = "Collar"
-
-static func make_hero(accent: Color = Color("#dc9b3f")) -> Node3D:
-	var model := Node3D.new()
-	model.name = "PumpKeeper"
-	var rig := _group(model,"Rig",Vector3.ZERO)
-	var body := _group(rig,"Torso",Vector3.ZERO)
-	var skin := Color("#e7ac85")
-	var hair := Color("#282b31")
-	var ink := Color("#202329")
-	var white := Color("#dfdfd9")
-	var khaki := Color("#7d765b")
-	var shirt := _profile([Vector2(0.02,0.903),Vector2(0.409,0.899),Vector2(0.422,0.929),Vector2(0.397,1.027),Vector2(0.374,1.140),Vector2(0.408,1.316),Vector2(0.438,1.440),Vector2(0.412,1.533),Vector2(0.320,1.606),Vector2(0.176,1.649),Vector2(0.021,1.64)])
-	_part(body,shirt,white,Vector3.ZERO,Vector3(1.0,1.0,0.745))
-	_part(body,_shape("tube"),Color("#c2c5bd"),Vector3(0,0.915,0),Vector3(0.835,0.017,0.622))
-	var hips := _profile([Vector2(0.03,0.64),Vector2(0.313,0.643),Vector2(0.375,0.692),Vector2(0.391,0.809),Vector2(0.355,0.938),Vector2(0.01,0.942)])
-	_part(body,hips,khaki,Vector3.ZERO,Vector3(1.0,1.0,0.738))
-	_orb(body,skin,Vector3(0,1.67,0.015),Vector3(0.29,0.28,0.27))
-	var neckline := _profile([Vector2(0.157,-0.018),Vector2(0.209,-0.013),Vector2(0.215,0.008),Vector2(0.204,0.023),Vector2(0.151,0.025)])
-	_part(body,neckline,Color("#a8b5ae"),Vector3(0,1.638,0.008),Vector3(1,1,0.90),Vector3(0.192,0,0))
-	var frames := _group(body,"Spectacles",Vector3.ZERO)
-	_orb(body,skin,Vector3(0,1.98,0.014),Vector3(0.766,0.80,0.68))
-	for s in [-1.0,1.0]:
-		_orb(body,skin,Vector3(s*0.376,1.96,0),Vector3(0.135,0.204,0.13))
-		_orb(body,Color("#c18a70"),Vector3(s*0.415,1.96,0.025),Vector3(0.066,0.116,0.086))
-		_orb(body,ink,Vector3(s*0.153,2.017,0.325),Vector3(0.062,0.072,0.039))
-		_ring(frames,ink,Vector3(s*0.161,2.025,0.345),0.152,0.107,0.025,14)
-		_rod(frames,ink,Vector3(s*0.3,2.056,0.341),Vector3(s*0.374,2.045,0.004),0.025)
-	_rod(frames,ink,Vector3(-0.033,2.036,0.35),Vector3(0.033,2.036,0.35),0.022)
-	_orb(body,skin.lightened(0.08),Vector3(0,1.942,0.342),Vector3(0.125,0.105,0.119))
-	_orb(body,Color("#6c3f36"),Vector3(0,1.839,0.316),Vector3(0.164,0.051,0.024))
-	_orb(body,hair,Vector3(0,2.166,-0.012),Vector3(0.793,0.54,0.692))
-	_orb(body,hair,Vector3(0,2.009,-0.195),Vector3(0.717,0.55,0.34))
-	for i in 8:
-		var x := (i-3.5)*0.084
-		var edge := absf(x)/0.31
-		_orb(body,hair.lightened(0.012*(i%3)),Vector3(x,2.176+0.047*edge,0.273-0.09*edge*edge),Vector3(0.112,0.219-0.045*edge,0.074),Vector3(0.19,0.0,-0.20+0.027*i))
-	_fuse(frames)
-	(frames.get_child(0) as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_fuse(body)
-	var badge := _group(body,"Badge",Vector3(-0.162,1.425,0.300))
-	_box(badge,accent,Vector3.ZERO,Vector3(0.173,0.066,0.025),Vector3(0,0,0.09))
-	for s in [-1.0,1.0]:
-		var suffix := "L" if s < 0 else "R"
-		var leg := _group(rig,"Leg"+suffix,Vector3(s*0.214,0.82,0))
-		var trouser_leg := _profile([Vector2(0.093,-0.734),Vector2(0.155,-0.728),Vector2(0.166,-0.686),Vector2(0.147,-0.482),Vector2(0.166,-0.374),Vector2(0.182,-0.301),Vector2(0.186,-0.168),Vector2(0.211,-0.044),Vector2(0.196,0.051),Vector2(0.112,0.102)])
-		_part(leg,trouser_leg,khaki,Vector3.ZERO,Vector3(1.0,1.0,1.16))
-		_box(leg,khaki.darkened(0.10),Vector3(s*0.164,-0.229,0.017),Vector3(0.070,0.193,0.229),Vector3(0.047,0,s*0.04))
-		_box(leg,khaki.lightened(0.08),Vector3(s*0.171,-0.141,0.024),Vector3(0.072,0.045,0.237))
-		_orb(leg,Color("#484b45"),Vector3(0,-0.727,0.066),Vector3(0.347,0.201,0.492))
-		_fuse(leg)
-		var arm := _group(rig,"Arm"+suffix,Vector3(s*0.397,1.513,0))
-		var sleeve := _profile([Vector2(0.081,-0.232),Vector2(0.151,-0.23),Vector2(0.158,-0.195),Vector2(0.165,-0.126),Vector2(0.155,-0.054),Vector2(0.119,0.023),Vector2(0.063,0.066),Vector2(0.012,0.074)])
-		var sleeve_angle := Vector3(0,0,s*0.39)
-		_part(arm,sleeve,white,Vector3(s*0.022,0.005,0),Vector3(1,1,1.10),sleeve_angle)
-		_rod(arm,Color("#c5c9c2"),Vector3(s*0.102,-0.19,0),Vector3(s*0.109,-0.207,0),0.313)
-		var elbow := Vector3(s*0.169,-0.341,0.064)
-		var hand := Vector3(s*0.282,-0.268,0.322)
-		_rod(arm,skin,Vector3(s*0.09,-0.17,0),elbow,0.197)
-		_orb(arm,skin,elbow,Vector3(0.204,0.204,0.204))
-		_rod(arm,skin,elbow,hand,0.169)
-		_orb(arm,skin.lightened(0.025),hand,Vector3(0.218,0.221,0.226))
-		_fuse(arm)
-		_plunger(arm,hand,s,accent)
-	model.set_meta("joints",[rig,rig.get_node("LegL"),rig.get_node("LegR"),rig.get_node("ArmL"),rig.get_node("ArmR")])
-	return model
+static func make_hero(accent: Color = Color("#36d9bd")) -> Node3D:
+	return Wardrobe.make_hero(accent)
 
 static func set_accent(model: Node3D, accent: Color) -> void:
-	for side in ["L","R"]:
-		for band in ["Grip","Collar"]:
-			var colored := model.get_node_or_null("Rig/Arm"+side+"/Plunger/"+band) as MeshInstance3D
-			if colored != null:
-				colored.material_override = _mat(accent)
-	var badge := model.get_node_or_null("Rig/Torso/Badge")
-	if badge != null and badge.get_child_count() > 0:
-		(badge.get_child(0) as MeshInstance3D).material_override = _mat(accent)
+	Wardrobe.set_accent(model,accent)
 
-static func animate_hero(model: Node3D, phase: float, move: float, attack: float, stage: int, heavy: bool) -> void:
-	var joints: Array = model.get_meta("joints")
-	var rig := joints[0] as Node3D
-	var a := clampf(attack,0.0,1.0)
-	var stride := sin(phase*8.0)*move
-	var stroke := sin(a*PI)
-	var swing := sin(a*TAU)
-	var side := -1.0 if stage % 2 == 0 else 1.0
-	rig.position.y = absf(stride)*0.066 + sin(phase*2.6)*0.012
-	rig.rotation = Vector3(-move*0.066,side*swing*(0.97 if heavy else 0.48),side*stroke*0.078)
-	(joints[1] as Node3D).rotation.x = -stride*0.49
-	(joints[2] as Node3D).rotation.x = stride*0.49
-	for j in 2:
-		var limb := joints[3+j] as Node3D
-		var sign_x := -1.0 if j == 0 else 1.0
-		var active := 1.0 if sign_x == side or heavy or stage == 4 else 0.22
-		var reach := stroke*active
-		var lift := -0.55 if stage == 3 else 0.0
-		limb.rotation = Vector3(stride*sign_x*0.25+reach*(-1.08+lift),-sign_x*reach*(1.45 if stage == 2 else 1.08),sign_x*(swing*active*(1.42 if heavy else 0.84)))
+static func animate_hero(model: Node3D,phase: float,move: float,attack: float,stage: int,heavy: bool) -> void:
+	Wardrobe.animate_hero(model,phase,move,attack,stage,heavy)
 
 static func _monster(p: Node3D, kind: int) -> void:
 	var coats := [Color("#774126"),Color("#a15d32"),Color("#71402b"),Color("#805345"),Color("#753f32")]

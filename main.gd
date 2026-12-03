@@ -17,11 +17,15 @@ var state: String = "menu":
 var prefs := {"accent": 0, "shake": true, "auto": false, "volume": 0.72}
 var records := {"time": 0.0, "kills": 0, "wins": 0}
 var camera := Camera3D.new()
+var menu_air: Environment
 var ui = Interface.new()
 var fight = Fight.new()
 var impacts = Impacts.new()
 var display_set := Node3D.new()
 var mannequin: Node3D
+var inspection := false
+var portrait_mix := 0.0
+var portrait_angle := -0.28
 var mascots: Array[Node3D] = []
 var clock := 0.0
 var focus := Vector3.ZERO
@@ -40,7 +44,17 @@ func _ready() -> void:
 		Input.set_custom_mouse_cursor(preload("res://aim.svg"), Input.CURSOR_CROSS, Vector2(17, 17))
 	_load_prefs()
 	_bind_controls()
-	add_child(World.new())
+	var world := World.new()
+	add_child(world)
+	var station_env := world.get_world_3d().environment
+	if station_env:
+		menu_air = station_env.duplicate()
+		menu_air.fog_enabled = true
+		menu_air.fog_mode = Environment.FOG_MODE_DEPTH
+		menu_air.fog_depth_begin = 3.8
+		menu_air.fog_depth_end = 24.0
+		menu_air.fog_light_color = Color("#122c30")
+		menu_air.fog_density = 0.66
 	add_child(fight)
 	fight.add_child(impacts)
 	fight.impacted.connect(impacts.impact)
@@ -50,6 +64,8 @@ func _ready() -> void:
 	camera.far = 140.0
 	_prepare_display()
 	add_child(ui)
+	ui.portrait_toggled.connect(_view_portrait)
+	ui.portrait_turned.connect(_turn_portrait)
 	ui.start_requested.connect(_start)
 	ui.restart_requested.connect(_start)
 	ui.pause_requested.connect(_pause)
@@ -177,6 +193,11 @@ func _feedback(cue: String, power: float) -> void:
 
 func _menu() -> void:
 	state = "menu"
+	camera.environment = menu_air
+	inspection = false
+	ui.close_portrait = false
+	portrait_mix = 0.0
+	portrait_angle = -0.28
 	fight.running = false
 	fight.process_mode = Node.PROCESS_MODE_DISABLED
 	fight.visible = false
@@ -186,12 +207,27 @@ func _menu() -> void:
 	_menu_camera()
 	ui.show_menu(prefs)
 
+func _view_portrait(close: bool) -> void:
+	inspection = close
+	if not close:
+		portrait_angle = -0.28
+	_tone("click", 0.6)
+
+func _turn_portrait(amount: float) -> void:
+	portrait_angle = wrapf(portrait_angle + amount, -PI, PI)
+
 func _menu_camera() -> void:
-	camera.position = MENU_ORIGIN + Vector3(0.18 + 0.07 * sin(clock * 0.16), 1.76, 5.0)
-	camera.look_at(MENU_ORIGIN + Vector3(-1.18, 1.23, 0.0))
+	var wide := Vector3(0.12 + 0.03*sin(clock*0.16), 1.75, 4.04)
+	var near := Vector3(0.04, 2.14, 1.74)
+	var subject := Vector3(-0.97, 1.39, 0).lerp(Vector3(-0.32, 2.277, 0.015), portrait_mix)
+	camera.fov = lerpf(36.8, 28.5, portrait_mix)
+	camera.position = MENU_ORIGIN + wide.lerp(near, portrait_mix)
+	camera.look_at(MENU_ORIGIN + subject)
+	mannequin.rotation.y = portrait_angle
 
 func _start() -> void:
 	state = "play"
+	camera.environment = null
 	_tone("click")
 	display_set.visible = false
 	fight.process_mode = Node.PROCESS_MODE_INHERIT
@@ -284,6 +320,7 @@ func _game_camera(dt: float, snap: bool = false) -> void:
 func _process(dt: float) -> void:
 	clock += dt
 	if state == "menu":
+		portrait_mix = lerpf(portrait_mix, 1.0 if inspection else 0.0, 1.0 - exp(-9.0*dt))
 		_menu_camera()
 		Cast.animate_hero(mannequin, clock, 0, 0, 1, false)
 		for i in mascots.size():
@@ -301,5 +338,12 @@ func _process(dt: float) -> void:
 				announced_wave = stats.wave
 
 func _exit_tree() -> void:
+	if is_instance_valid(ambience):
+		ambience.stop()
+		ambience.stream = null
+	for voice in sound_pool:
+		if is_instance_valid(voice):
+			voice.stop()
+			voice.stream = null
 	if DisplayServer.get_name() != "headless":
 		Input.set_custom_mouse_cursor(null, Input.CURSOR_CROSS)

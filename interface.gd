@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+signal portrait_toggled(close: bool)
+signal portrait_turned(amount: float)
 signal start_requested
 signal resume_requested
 signal restart_requested
@@ -25,6 +27,7 @@ const FINISHERS := ["挑飞", "贯通", "回旋", "震井"]
 var config := {"accent": 0, "shake": true, "auto": false, "volume": 0.75}
 var page := ""
 var return_page := ""
+var close_portrait := false
 var latest := {}
 var upgrade_keys: Array[String] = []
 var stage: Control
@@ -225,10 +228,16 @@ func show_menu(settings: Dictionary = {}) -> void:
 	_button(stage,_box(56,538,194,48),"个性化整备",func(): _show_settings("menu"))
 	_button(stage,_box(264,538,194,48),"操作手册",func(): _show_help("menu"))
 	_label(stage,_box(57,660,405,28),"地下排水系统    /    应急清淤班",14,MUTED)
-	var plate := _panel(stage,_box(975,628,249,52),Color("#103031e5"),Color("#49716a"))
-	_rect(plate,_box(15,17,5,18),_tone())
-	_label(plate,_box(31,3,199,23),"泵站现场  ·  07 号",15,PAPER,true)
-	_label(plate,_box(31,28,205,18),"CAM 07    /    LIVE FEED",11,_tone(),false,HORIZONTAL_ALIGNMENT_LEFT,true)
+	if close_portrait:
+		_button(stage,_box(859,629,78,50),"左转",func(): portrait_turned.emit(-0.33),false,15)
+		_button(stage,_box(947,629,78,50),"右转",func(): portrait_turned.emit(0.33),false,15)
+	_button(stage,_box(1034,629,190,50),"返回全身" if close_portrait else "查看人物近照",_toggle_portrait,false,17)
+
+func _toggle_portrait() -> void:
+	close_portrait = not close_portrait
+	portrait_toggled.emit(close_portrait)
+	show_menu()
+
 
 func _modal_header(x: float, y: float, w: float, h: float, title: String, eyebrow: String) -> Panel:
 	var p := _panel(stage,_box(x,y,w,h),Color("#112d30"),Color("#486568"),5)
