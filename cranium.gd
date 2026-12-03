@@ -85,7 +85,9 @@ static func attach(parent: Node3D, outline: Array, lm: Dictionary) -> void:
 			var seam: Color = seam_colors[i] if seam_colors.size()==count else skin
 			var warm := skin.lerp(Color("#9d6a56"),0.13*clampf((0.16-p.y)/0.15,0,1))
 			var blend := smoothstep(0.0,4.0,float(ring))
-			shell.vertex(p,seam.lerp(warm,blend))
+			var color := seam.lerp(warm,blend)
+			color.a = blend
+			shell.vertex(p,color)
 		if ring == 0:
 			continue
 		for i in count:

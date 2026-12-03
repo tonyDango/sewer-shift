@@ -18,6 +18,11 @@ const HANDS_LAYER := 4
 var state: String = "menu":
 	set(value):
 		state = value
+		if is_instance_valid(score_voice):
+			if value in ["menu","result"]:
+				score_voice.stop()
+			else:
+				score_voice.stream_paused = value!="play"
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if value == "play" else Input.MOUSE_MODE_VISIBLE
 var prefs := {"accent": 0, "shake": true, "auto": false, "volume": 0.72, "first_person": false, "sensitivity": 1.0}
 var records := {"time": 0.0, "kills": 0, "wins": 0}
@@ -41,6 +46,12 @@ var hands := FirstPersonArms.new()
 var rumble := 0.0
 var refresh := 0.0
 var announced_wave := ""
+var clash_voice: AudioStreamPlayer
+var score_voice: AudioStreamPlayer
+var clash_kick := 0.0
+var last_foot := Vector3.ZERO
+var stride_distance := 0.0
+var overflow: AudioStreamPlayer3D
 var ambience: AudioStreamPlayer
 var sound_pool: Array[AudioStreamPlayer] = []
 var clips := {}
@@ -65,6 +76,7 @@ func _ready() -> void:
 	add_child(fight)
 	fight.add_child(impacts)
 	fight.impacted.connect(impacts.impact)
+	fight.clashed.connect(impacts.clash)
 	add_child(camera)
 	camera.current = true
 	camera.near = 0.1
@@ -179,8 +191,16 @@ func _prepare_display() -> void:
 func _audio() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	for cue in ["light","heavy","q","e","ult","hurt","kill","level","click","boss","red","guard","parry"]:
+	for cue in ["light","heavy","q","e","ult","hurt","kill","level","click","boss","red","guard","parry","concrete_step","grate_step"]:
 		clips[cue] = load("res://audio/%s.wav" % cue)
+	clash_voice = AudioStreamPlayer.new()
+	add_child(clash_voice)
+	clash_voice.stream = clips.parry
+	clash_voice.volume_db = -2.4
+	score_voice = AudioStreamPlayer.new()
+	add_child(score_voice)
+	score_voice.stream = clips.ult
+	score_voice.volume_db = -3.5
 	for i in 10:
 		var voice := AudioStreamPlayer.new()
 		add_child(voice)
@@ -193,16 +213,36 @@ func _audio() -> void:
 	ambience.stream = loop
 	ambience.volume_db = -3
 	ambience.play()
+	overflow = AudioStreamPlayer3D.new()
+	add_child(overflow)
+	overflow.position = Vector3(1.6,0.15,-23.1)
+	var current := load("res://audio/weir.wav") as AudioStreamWAV
+	current.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	current.loop_end = int(current.get_length()*current.mix_rate)
+	overflow.stream = current
+	overflow.unit_size = 9.3
+	overflow.max_distance = 53.0
+	overflow.volume_db = -18.8
+	overflow.play()
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(prefs.volume), 0.0001)))
 
 func _tone(cue: String, strength: float = 1.0) -> void:
 	if not clips.has(cue):
 		return
+	if cue=="parry":
+		clash_voice.pitch_scale = randf_range(0.965,1.04)
+		clash_voice.play()
+		return
+	if cue=="ult":
+		score_voice.play()
+		return
 	var voice := sound_pool[pool_slot]
 	pool_slot = (pool_slot + 1) % sound_pool.size()
 	voice.stream = clips[cue]
 	voice.pitch_scale = randf_range(0.94, 1.07)
-	voice.volume_db = -10.0 + 4.0 * clampf(strength, 0, 1)
+	voice.volume_db = (-15.0 if clash_kick>0.0 else -10.0) + 4.0 * clampf(strength, 0, 1)
+	if cue in ["concrete_step","grate_step"]:
+		voice.volume_db = -22.0
 	voice.play()
 
 func _feedback(cue: String, power: float) -> void:
@@ -211,6 +251,7 @@ func _feedback(cue: String, power: float) -> void:
 	if cue == "hurt" and state == "play":
 		ui.show_damage()
 	if cue == "parry" and state == "play":
+		clash_kick = 0.22
 		ui.show_notice("完美弹反")
 	if cue == "boss" and state == "play":
 		ui.show_notice("主渠警报  ·  冠冕污王入侵")
@@ -226,6 +267,7 @@ func _menu() -> void:
 	state = "menu"
 	portrait_light.visible = false
 	previous_threat = null
+	clash_kick = 0.0
 	hands.visible = false
 	camera.cull_mask = 1
 	camera.near = 0.10
@@ -262,6 +304,10 @@ func _menu_camera() -> void:
 	mannequin.rotation.y = portrait_angle
 
 func _start() -> void:
+	if is_instance_valid(score_voice):
+		score_voice.stop()
+		clash_voice.stop()
+	clash_kick = 0.0
 	state = "play"
 	camera.environment = null
 	_tone("click")
@@ -279,7 +325,7 @@ func _start() -> void:
 	_game_camera(0.0, true)
 	ui.show_hud()
 	ui.update_hud(fight.snapshot())
-	ui.show_notice("红光亮起时按 F 招架   ·   紫色预警请移步避开")
+	ui.show_notice("看抬手，亮红光按 F 弹刀   ·   紫色落点请避开")
 
 func _pause() -> void:
 	if state != "play":
@@ -366,18 +412,35 @@ func _apply_perspective() -> void:
 	camera.fov = 78.0 if first else 62.5
 	hands.visible = first
 
+func _footfalls(snap: bool) -> void:
+	var here: Vector3 = fight.hero.position
+	if snap or fight.skill_id!="" or fight.parry_busy() or fight.jump_height()>0.01:
+		stride_distance = 0.0
+	else:
+		stride_distance += minf(0.36,here.distance_to(last_foot))
+		if stride_distance >= 1.34:
+			stride_distance -= 1.34
+			_tone("grate_step" if World.is_grating(here) else "concrete_step",0.36)
+	last_foot = here
+
 func _game_camera(dt: float, snap: bool = false) -> void:
 	var first := bool(prefs.first_person)
+	_footfalls(snap)
 	var burst: bool = fight.skill_id == "r"
 	_apply_perspective()
 	combat_view.update(camera,fight,dt,first,0.0 if burst else rumble,clock,snap)
 	rumble = maxf(0.0,rumble-dt*1.4)
+	clash_kick = maxf(0.0,clash_kick-dt)
+	if clash_kick>0.0 and not burst and prefs.shake:
+		var pulse := clash_kick/0.22
+		camera.fov -= 2.4*pulse*pulse
+		camera.rotate_object_local(Vector3.BACK,deg_to_rad(0.95*pulse*sin((1.0-pulse)*5.4)))
 	var progress: float = fight.skill_progress()
 	portrait_light.visible = burst and progress < 0.52
 	if burst:
 		burst_camera.frame(camera,fight,progress,first)
 		hands.visible = first and (camera.cull_mask & HANDS_LAYER) != 0
-		portrait_light.light_energy = 0.72 * (1.0-smoothstep(0.28,0.52,progress))
+		portrait_light.light_energy = 0.56 * (1.0-smoothstep(0.30,0.48,progress))
 	ui.set_burst_progress(progress if burst else -1.0)
 	if hands.visible:
 		var action: String = fight.skill_id
@@ -429,6 +492,10 @@ func _process(dt: float) -> void:
 				announced_wave = stats.wave
 
 func _exit_tree() -> void:
+	for source in [clash_voice,score_voice,overflow]:
+		if is_instance_valid(source):
+			source.stop()
+			source.stream = null
 	if is_instance_valid(ambience):
 		ambience.stop()
 		ambience.stream = null

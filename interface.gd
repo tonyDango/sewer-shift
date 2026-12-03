@@ -31,6 +31,8 @@ var close_portrait := false
 var latest := {}
 var upgrade_keys: Array[String] = []
 var cinema: Control
+var cinema_grade := ShaderMaterial.new()
+var cinema_plate: ColorRect
 var cinema_top: ColorRect
 var cinema_bottom: ColorRect
 var stage: Control
@@ -121,6 +123,11 @@ func _fit() -> void:
 	stage.position = (area - DESIGN * factor) * 0.5
 	cinema.scale = stage.scale
 	cinema.position = stage.position
+	cinema_plate.position = -cinema.position/factor
+	cinema_plate.size = area/factor
+	for band in [cinema_top,cinema_bottom]:
+		band.position.x = cinema_plate.position.x
+		band.size.x = cinema_plate.size.x
 
 func _tone() -> Color:
 	return PALETTE[clampi(int(config.get("accent", 0)), 0, 2)]
@@ -303,10 +310,10 @@ func _show_help(origin: String) -> void:
 		["鼠标 / V","视角","移动鼠标环视，按 V 切换越肩与第一人称"],
 		["左键 / J","轻攻击","连按或按住：横扫、斜挑、直捣、交叉斩"],
 		["右键 / K","跳跃双锤","可单独使出或接轻击，落地造成范围伤害"],
-		["F","招架反击","敌招亮红光时按下，格开并自动反打，恢复压力"],
+		["F","招架反击","先看敌人提起武器，亮红光按 F 弹开并反打"],
 		["Q","破流钻击","向准星方向跨步三刺，冷却 10 秒"],
 		["E","翻潮剪","侧移横扫，再回身上挑，冷却 10 秒"],
-		["R","逆流断潮","满压发动，冲阵三连击后双搋合击"],
+		["R","逆流断潮","满压发动，冲阵三击后腾空，以双搋砸落"],
 		["Esc","暂停","释放鼠标，调整视角、灵敏度或装备"]
 	]
 	for i in rows.size():
@@ -446,6 +453,9 @@ func _build_burst_frame() -> void:
 	cinema.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cinema.size = DESIGN
 	add_child(cinema)
+	cinema_plate = _rect(cinema,_box(0,0,1280,720),Color.WHITE)
+	cinema_grade.shader = preload("res://burst_grade.gdshader")
+	cinema_plate.material = cinema_grade
 	cinema_top = _rect(cinema,_box(0,0,1280,40),Color("#071318"))
 	cinema_bottom = _rect(cinema,_box(0,672,1280,48),Color("#071318"))
 	_rect(cinema_bottom,_box(48,12,3,23),GOLD)
@@ -459,9 +469,10 @@ func set_burst_progress(p: float) -> void:
 	stage.visible = not active
 	cinema.visible = active
 	if active:
+		cinema_grade.set_shader_parameter("phase",p)
 		var amount := (1.0-smoothstep(0.88,0.995,p)) * (0.60+0.40*smoothstep(0.0,0.05,p))
-		cinema_top.position.y = -40.0*(1.0-amount)
-		cinema_bottom.position.y = 720.0-48.0*amount
+		cinema_top.position.y = cinema_plate.position.y-40.0*(1.0-amount)
+		cinema_bottom.position.y = cinema_plate.position.y+cinema_plate.size.y-48.0*amount
 
 func set_guard_state(threat: Dictionary, guard, bearing := Vector2.ZERO) -> void:
 	if page != "hud" or not widgets.has("guard_status"):

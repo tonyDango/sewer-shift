@@ -22,6 +22,7 @@ static func make_head() -> Node3D:
 	var scalp := ShaderMaterial.new()
 	scalp.shader = preload("res://character/upper_head.gdshader")
 	scalp.set_shader_parameter("scalp", preload("res://character/scalp_photo.png"))
+	scalp.set_shader_parameter("grain", preload("res://character/skin_grain.png"))
 	vault.material_override = scalp
 	for key in ["LeftAuricle", "RightAuricle"]:
 		var ear := head.get_node(key) as MeshInstance3D
@@ -38,5 +39,6 @@ static func make_head() -> Node3D:
 	fibers.shader = preload("res://character/photo_hair.gdshader")
 	fibers.set_shader_parameter("photo", preload("res://character/hair_photo.png"))
 	fibers.set_shader_parameter("scalp", preload("res://character/scalp_photo.png"))
+	fibers.set_shader_parameter("flow", preload("res://character/strand_flow.png"))
 	hair.material_override = fibers
 	return head

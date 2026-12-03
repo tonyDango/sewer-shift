@@ -2,6 +2,7 @@ extends Node3D
 
 signal upgrades_offered(options: Array)
 signal finished(won: bool)
+signal clashed(at: Vector3, incoming: Vector3)
 signal feedback(cue: String, power: float)
 signal impacted(at: Vector3, direction: Vector3, lethal: bool, tint: Color, heavy: bool)
 
@@ -314,6 +315,8 @@ func attack_progress() -> float:
 	return clampf(1.0 - attack_timer / attack_length, 0.0, 1.0)
 
 func jump_height() -> float:
+	if skill_id == "r":
+		return SkillMotion.burst_height(skill_progress())
 	return Motion.jump_height(attack_progress()) if attack_heavy else 0.0
 
 func _view_direction() -> Vector3:
@@ -677,6 +680,8 @@ func _tick_skills(dt: float) -> void:
 	# Resolve crossed contacts at their exact positions, even if one tick covers multiple beats.
 	while skill_hit_index < beats.size() and float(beats[skill_hit_index]) <= p:
 		_move_skill_to(float(beats[skill_hit_index]))
+		if skill_id == "r" and skill_hit_index == 3:
+			_sync_skill_pose(float(beats[skill_hit_index]))
 		SkillStrikes.contact(self,skill_hit_index)
 		if skill_id=="r" and skill_hit_index==3:
 			feedback.emit("heavy",1.0)

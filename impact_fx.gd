@@ -130,6 +130,26 @@ func impact(at: Vector3, direction: Vector3, lethal: bool, tint: Color, heavy: b
 		r.spin = start_angle
 	set_process(true)
 
+func clash(at: Vector3, incoming: Vector3) -> void:
+	if shard_batch == null:
+		return
+	var center := to_local(at)
+	var normal := incoming.slide(Vector3.UP).normalized()
+	if normal.length_squared()<0.2:
+		normal = Vector3.FORWARD
+	var fan := normal.cross(Vector3.UP).normalized()
+	for i in 24:
+		var angle := TAU*i/24.0+rng.randf_range(-0.12,0.12)
+		var ray := (fan*cos(angle)*1.30+Vector3.UP*sin(angle)*0.92-normal*rng.randf_range(-0.15,0.44)).normalized()
+		var speed := rng.randf_range(3.9,8.0)
+		var tint := Color("#fff6c4") if i%3==0 else (Color("#ffae36") if i%3==1 else Color("#ff722b"))
+		_emit(center,ray*speed,ray,tint,rng.randf_range(0.12,0.32),rng.randf_range(0.15,0.39),rng.randf_range(0.013,0.033),6.8)
+	for i in 4:
+		var axis := (fan*(1.0 if i%2==0 else -1.0)+Vector3.UP*(0.47 if i<2 else -0.82)).normalized()
+		_emit(center+axis*0.26,Vector3.ZERO,axis,Color("#fff4ca"),0.082,0.46,0.039,0.0)
+	_emit(center,Vector3.ZERO,Vector3.UP,Color.WHITE,0.082,0.24,0.13,0.0)
+	set_process(true)
+
 func _emit(at: Vector3, velocity: Vector3, axis: Vector3, color: Color, duration: float, length: float, width: float, gravity: float) -> void:
 	var s := shards[next_shard]
 	next_shard = (next_shard+1)%SHARD_CAP

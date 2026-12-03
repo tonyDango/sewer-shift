@@ -1,5 +1,7 @@
 extends RefCounted
 
+const BurstSurge = preload("res://burst_surge.gd")
+
 static func contact(d, hit: int) -> void:
 	var id: String = d.skill_id
 	var forward: Vector3 = d.skill_direction
@@ -27,15 +29,16 @@ static func contact(d, hit: int) -> void:
 		_slash(d,feet,inward,reach,angle,0.86 if hit == 0 else 0.52,1.12 if hit == 0 else 1.66,d.accent if hit == 0 else Color("#ffe2a4"),hit == 0)
 	else:
 		if hit == 3:
+			BurstSurge.touchdown(d)
 			var radius := 5.15*span
 			_sweep(d,feet,forward,radius,69,130.0,12.0,false,true)
-			_slash(d,feet,forward,radius,62,1.76,0.36,Color("#fff4d8"),false)
-			_slash(d,feet+forward*0.10,forward,radius*0.94,65,1.82,0.40,Color("#70ffe1"),true)
+			BurstSurge.cut(d,feet,forward,radius,hit,0)
+			BurstSurge.cut(d,feet+forward*0.12,forward,radius*0.93,hit,1)
 		else:
 			var from: Vector3 = d.skill_last_contact - forward*0.30
 			var to := feet + forward*3.35*span
 			_pierce(d,from,to,(1.35+0.10*hit)*span,[42.0,46.0,52.0][hit],forward*1.55,false)
-			_slash(d,feet,forward,3.5*span,55+7*hit,1.41 if hit != 1 else 0.48,0.66 if hit != 1 else 1.60,d.accent if hit!=1 else Color("#ffcb76"),hit == 1)
+			BurstSurge.cut(d,feet,forward,3.2*span,hit)
 	d.skill_last_contact = feet
 
 static func _pierce(d, start: Vector3, end: Vector3, width: float, damage: float, impulse: Vector3, charge: bool) -> void:

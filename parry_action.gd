@@ -60,13 +60,17 @@ func contact(fight, mob, at: Vector3) -> bool:
 	success = true
 	elapsed = 0.0
 	count += 1
-	freeze = 0.055
+	freeze = 0.083
 	cooldown = RIPOSTE_SECONDS + 0.035
 	fight.invuln = maxf(fight.invuln,0.32)
-	fight.stagger(mob,0.9)
+	var arms: Array = fight.hero.get_meta("arms")
+	var a: Node3D = arms[0][2].get_node("Plunger")
+	var b: Node3D = arms[1][2].get_node("Plunger")
+	var contact_point := (a.to_global(Vector3.UP*0.34)+b.to_global(Vector3.UP*0.34))*0.5
+	var drive: Vector3 = (fight.hero.position-at).normalized()
+	fight.clashed.emit(contact_point,drive)
+	fight.stagger(mob,0.90)
 	fight._gain_pressure(12.0)
-	var contact_point := at.lerp(fight.hero.position,0.38) + Vector3.UP*1.10
-	fight.impacted.emit(contact_point, Vector3.UP, false, Color("#ffe8a2"), true)
 	fight.feedback.emit("parry",1.0)
 	sync(fight)
 	return true

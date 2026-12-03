@@ -50,9 +50,9 @@ static func _edge(a:float) -> float:
 	# Expose a small window of forehead at the parted end of the fringe.
 	front -= 0.034*exp(-pow((a-0.64)/0.25,2))
 	var temple := lerpf(front,1.57,smoothstep(0.64,1.13,u))
-	var sideburn := 0.20*exp(-pow((u-1.31)/0.12,2))
+	var sideburn := 0.125*exp(-pow((u-1.31)/0.12,2))
 	var ear_cut := -0.13*exp(-pow((u-1.63)/0.20,2))
-	var nape := 0.55*smoothstep(1.68,2.43,u)
+	var nape := (0.54+0.048*cos(a*2.0)-0.029*cos(a*6.0))*smoothstep(1.68,2.43,u)
 	return temple+sideburn+ear_cut+nape+0.022*sin(a*13+0.5)+0.011*cos(a*21)
 
 static func _cap(a:float,phi:float) -> Vector3:
@@ -139,7 +139,7 @@ static func _fiber(g:Geometry,id:int) -> void:
 	var start := lerpf(0.09,0.95,_random(id,8))
 	var end := _edge(around)+lerpf(0.01,0.10,_random(id,9))+front*0.16*_random(id,10)
 	var drift := lerpf(-0.07,0.07,_random(id,11))
-	var width := lerpf(0.0018,0.0043,_random(id,12))
+	var width := lerpf(0.0020,0.0047,_random(id,12))
 	var shade := Color("#26272a").lerp(Color("#525254"),pow(_random(id,13),2.5)*0.77)
 	var offset := g.points.size()
 	for row in ROWS+1:
@@ -329,7 +329,7 @@ static func _lens(g:Geometry,path:PackedVector3Array) -> void:
 	var start := g.points.size()
 	g.vertex(center,Vector3.BACK,Color.WHITE)
 	for p in path:
-		g.vertex(p-Vector3.BACK*0.00035,Vector3.BACK,Color.WHITE)
+		g.vertex(p-Vector3.BACK*0.00035,(Vector3.BACK+(p-center)*1.18).normalized(),Color.WHITE)
 	for i in path.size():
 		g.faces.append_array(PackedInt32Array([start,start+i+1,start+((i+1)%path.size())+1]))
 
@@ -395,11 +395,8 @@ static func attach(parent:Node3D, lm:Dictionary) -> void:
 		_tube(metal,_smooth(bridge,false),width,"bridge")
 		if frame_material==null:
 			frame_material = _material(0.34,0.43,0.42)
-		var lens_material := StandardMaterial3D.new()
-		lens_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		lens_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		lens_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-		lens_material.albedo_color = Color(0.50,0.68,0.69,0.028)
+		var lens_material := ShaderMaterial.new()
+		lens_material.shader = preload("res://character/optics.gdshader")
 		frames_cache[key] = [hair,metal.mesh(frame_material),glass.mesh(lens_material)]
 	var meshes:Array = frames_cache[key]
 	_add(parent,"CombedShortHair",meshes[0])

@@ -42,14 +42,98 @@ static func neutral(model: Node3D) -> void:
 	puppet.rotation = Vector3.ZERO
 	puppet.position = Vector3.ZERO
 	puppet.scale = Vector3.ONE*float(model.get_meta("size"))
+	if model.has_meta("boots"):
+		stride(model,0,0)
+		return
 	for limb: Node3D in model.get_meta("appendages",[]):
 		limb.rotation = Vector3.ZERO
 		limb.scale = Vector3.ONE
+
+static func stride(model: Node3D, phase: float, move: float) -> void:
+	var arms: Array = model.get_meta("appendages")
+	var boots: Array = model.get_meta("boots")
+	for i in 2:
+		var side := -1.0 if i==0 else 1.0
+		var gait := sin(phase*5.4)*side*move
+		boots[i].rotation.x = 0.39*gait
+		_arm(arms[i],Vector3(-16.0-15*gait,side*5.0,side*14.0),-25.0,Vector3(4.0,side*14.0,-side*25.0))
+
+static func _arm(shoulder: Node3D, angles: Vector3, bend: float, tool_angles: Vector3) -> void:
+	var elbow: Node3D = shoulder.get_meta("elbow")
+	var grip: Node3D = shoulder.get_meta("grip")
+	shoulder.rotation = angles*(PI/180.0)
+	elbow.rotation.x = deg_to_rad(bend)
+	grip.basis = (shoulder.basis*elbow.basis).inverse()*Basis.from_euler(tool_angles*(PI/180.0))
+
+# The pose reaches its apex before the red glint. Contact is the end of a
+# short downswing, even when consecutive beats alternate striking hands.
+static func _weapon_pose(model: Node3D, attack: Dictionary, elapsed: float, beat_index: int, stun: float) -> void:
+	var arms: Array = model.get_meta("appendages")
+	var legs: Array = model.get_meta("boots")
+	var puppet: Node3D = model.get_meta("puppet")
+	var mag := float(model.get_meta("size"))
+	var kind := int(model.get_meta("kind"))
+	if stun > 0:
+		for i in 2:
+			var sign_side := -1.0 if i==0 else 1.0
+			_arm(arms[i],Vector3(-67,sign_side*20,sign_side*56),-30.0,Vector3(-28,0,-sign_side*68))
+			legs[i].rotation.x = sign_side*0.24
+		puppet.rotation = Vector3(-0.30,0.11,0.12)
+		puppet.position.y = -0.02*mag
+		return
+	var beats: Array = attack.beats
+	var n := mini(beat_index,beats.size()-1)
+	var prev := float(beats[n-1][Moves.AT]) if n>0 else 0.0
+	var deadline := float(beats[n][Moves.AT])
+	var local := elapsed-prev
+	var gap := deadline-prev
+	var left := deadline-elapsed
+	var load_pose := smoothstep(0.0,maxf(0.10,gap-0.30),local)
+	var swing := smoothstep(-0.135,0.0,-left)
+	var reset := smoothstep(0.035,float(attack.rest),elapsed-deadline) if n==beats.size()-1 else 0.0
+	var prep := load_pose*(1.0-swing)*(1.0-reset)
+	var slash := swing*(1.0-reset)
+	var previous_cut := (1.0-load_pose) if n>0 else 0.0
+	var red: bool = beat_index<beats.size() and int(beats[n][Moves.GUARD])==Moves.Guard.RED and left>0.0 and left<=Moves.RED_WINDOW
+	var strike_hand := n%2 if kind==5 else 0
+	var hero_side := -1.0 if strike_hand==0 else 1.0
+	var both: bool = attack.style in ["stamp","vault"] or (kind==4 and n==2)
+	set_red(model,red)
+	for i in 2:
+		var side := -1.0 if i==0 else 1.0
+		var primary := i==strike_hand or both
+		var reach := 1.0 if primary else 0.40
+		var last := previous_cut*(1.0 if i==(n-1)%2 or kind!=5 else 0.45)
+		var high := Vector3(-153.0,side*17.0,side*42.0) if kind!=5 or both else Vector3(-138.0,side*40.0,side*68.0)
+		var low := Vector3(-74.0,-side*45.0,-side*19.0)
+		var rest := Vector3(-14.0,side*7.0,side*16.0)
+		var angles := rest+(high-rest)*prep*reach+(low-rest)*(slash*reach+last)
+		var pole_start := Vector3(4.0,side*14.0,-side*25.0)
+		var pole_high := Vector3(-27.0,side*18.0,-side*34.0)
+		var pole_strike := Vector3(97.0,-side*46.0,-side*20.0)
+		var tool := pole_start+(pole_high-pole_start)*prep*reach+(pole_strike-pole_start)*(slash*reach+last)
+		_arm(arms[i],angles,-25.0-39.0*prep*reach+16.0*slash*reach,tool)
+		legs[i].rotation.x = side*hero_side*(prep*0.34-slash*0.38)
+	puppet.rotation = Vector3(-0.12*prep+0.24*slash,hero_side*(0.45*prep-0.52*slash),hero_side*(0.092*prep-0.17*slash))
+	puppet.position.y = mag*(-0.010*prep-0.052*slash)
+	puppet.scale = Vector3.ONE*mag
+	if attack.style=="vault" or attack.style=="stamp":
+		var travel := clampf((local/gap-0.30)/0.70,0,1)
+		puppet.position.y += 4.0*travel*(1.0-travel)*mag*(1.45 if attack.style=="vault" else 0.31)
+	var grip: Node3D = arms[strike_hand].get_meta("grip")
+	if red:
+		var flare: Node3D = model.get_meta("flare")
+		flare.global_position = grip.to_global(Vector3(0,0.48,0.06))
+		flare.scale = Vector3.ONE*clampf(mag,0.85,1.40)*(1.0+0.13*left/Moves.RED_WINDOW)
 
 static func pose(model: Node3D, attack: Dictionary, elapsed: float, beat_index: int, stagger: float) -> void:
 	var puppet := model.get_meta("puppet") as Node3D
 	var mag := float(model.get_meta("size"))
 	var attachments: Array = model.get_meta("appendages",[])
+	if model.has_meta("boots"):
+		if stagger>0.0: set_red(model,false)
+		_weapon_pose(model,attack,elapsed,beat_index,stagger)
+		return
 	if stagger > 0.0:
 		set_red(model,false)
 		puppet.position.y = 0.03*mag

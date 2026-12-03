@@ -308,7 +308,7 @@ static func _sickle_blade(side: float) -> ArrayMesh:
 
 static func _appendages(p: Node3D, kind: int) -> Array:
 	var parts := []
-	if not kind in [5,6,7]:
+	if not kind in [6,7]:
 		return parts
 	var count := 1 if kind==6 else 2
 	for i in count:
@@ -316,23 +316,13 @@ static func _appendages(p: Node3D, kind: int) -> Array:
 		var group := _group(p,"Joint%d"%i,Vector3.ZERO)
 		parts.append(group)
 		var key := kind*2+i
-		group.position = Vector3(side*0.49,0.62,0.08) if kind==5 else (Vector3(0,1.02,0.32) if kind==6 else Vector3(side*0.51,0.14,0))
+		group.position = Vector3(0,1.02,0.32) if kind==6 else Vector3(side*0.51,0.14,0)
 		if appendage_meshes.has(key):
 			var part := MeshInstance3D.new()
 			part.mesh = appendage_meshes[key]
 			group.add_child(part)
 			continue
-		if kind == 5:
-			var grip := Vector3(side*0.21,0.02,0.30)
-			_rod(group,Color("#58615c"),Vector3.ZERO,grip,0.12)
-			_rod(group,Color("#9a633f"),grip+Vector3(0,-0.18,0),grip+Vector3(0,0.27,0),0.087)
-			_part(group,_sickle_blade(side),Color("#9bc4c1"),grip+Vector3(0,0.22,0))
-			_rod(group,Color("#d2a154"),grip+Vector3(0,0.17,0),grip+Vector3(0,0.23,0),0.122)
-			for j in 3:
-				var wrap := grip+Vector3(0,-0.115+j*0.068,0)
-				_rod(group,Color("#44394b"),wrap,wrap+Vector3.UP*0.030,0.099)
-			_orb(group,Color("#bb9259"),grip+Vector3(0,-0.18,0),Vector3(0.12,0.067,0.12))
-		elif kind == 6:
+		if kind == 6:
 			_part(group,_shape("tube"),Color("#b68848"),Vector3(0,0,0.09),Vector3(0.50,0.18,0.50),Vector3(PI/2,0,0))
 			_part(group,_shape("cone"),Color("#7e9390"),Vector3(0,0,0.57),Vector3(0.466,0.83,0.466),Vector3(PI/2,0,0))
 			var prev := Vector3(0.221,0,0.16)
@@ -356,6 +346,80 @@ static func _appendages(p: Node3D, kind: int) -> Array:
 		appendage_meshes[key] = _fuse(group)
 	return parts
 
+static func _fitted_limb(parent: Node3D, kind: int, hand: int, section: int) -> void:
+	var key := 100 + kind*8 + hand*4 + section
+	if appendage_meshes.has(key):
+		var piece := MeshInstance3D.new()
+		piece.mesh = appendage_meshes[key]
+		parent.add_child(piece)
+		return
+	var side := -1.0 if hand==0 else 1.0
+	var hide := Color("#70432c")
+	var iron := Color("#546867") if kind!=4 else Color("#885435")
+	var edge := Color("#c9d9c7") if kind!=4 else Color("#efcb76")
+	var grip := Vector3(side*0.050,-0.255,0.10)
+	if section == 0:
+		_orb(parent,iron,Vector3(side*0.03,-0.03,0),Vector3(0.31,0.29,0.30))
+		_rod(parent,hide,Vector3.ZERO,Vector3(side*0.115,-0.29,0.07),0.155)
+		_orb(parent,edge,Vector3(side*0.125,-0.25,0.07),Vector3(0.16,0.13,0.15))
+	elif section == 1:
+		_rod(parent,iron,Vector3.ZERO,grip,0.17)
+		_orb(parent,hide,grip,Vector3(0.19,0.17,0.16))
+		_rod(parent,Color("#d3a064"),grip+Vector3.UP*0.10,grip-Vector3.UP*0.09,0.078)
+		for j in 3:
+			_orb(parent,Color("#96613c"),grip+Vector3(side*0.052,j*0.039-0.039,0.042),Vector3(0.083,0.042,0.079))
+	elif section == 3:
+		grip = Vector3.ZERO
+		if kind==5:
+			_rod(parent,Color("#795137"),grip-Vector3.UP*0.16,grip+Vector3.UP*0.48,0.080)
+			_part(parent,_sickle_blade(side),Color("#bedbd4"),grip+Vector3.UP*0.38,Vector3.ONE*1.24)
+			_rod(parent,edge,grip+Vector3.UP*0.32,grip+Vector3.UP*0.39,0.108)
+		elif hand==0:
+			# A heavy riveted breaker and a brass valve sceptre read at crowd distance.
+			_rod(parent,Color("#78583c"),grip-Vector3.UP*0.17,grip+Vector3.UP*0.70,0.093)
+			if kind==2:
+				_part(parent,_shape("box"),iron,grip+Vector3.UP*0.65,Vector3(0.19,0.28,0.48),Vector3(0.12,0,-0.07))
+				for z in [-0.21,0.21]:
+					_part(parent,_shape("box"),edge,grip+Vector3(0,0.66,z),Vector3(0.21,0.29,0.068))
+			else:
+				for j in 12:
+					var a := TAU*j/12.0
+					var b := TAU*(j+1)/12.0
+					var hub := grip+Vector3.UP*0.72
+					_rod(parent,edge,hub+Vector3(cos(a),sin(a),0)*0.22,hub+Vector3(cos(b),sin(b),0)*0.22,0.063)
+					if j%4==0:
+						_rod(parent,edge,hub,hub+Vector3(cos(a),sin(a),0)*0.21,0.044)
+		else:
+			_orb(parent,iron,grip+Vector3(side*0.04,0.045,0.02),Vector3(0.25,0.29,0.26))
+	else:
+		var foot := Vector3(side*0.045,-0.41,0.065)
+		_orb(parent,hide,Vector3(side*0.02,-0.16,0.018),Vector3(0.206,0.34,0.205))
+		_orb(parent,iron,foot,Vector3(0.245,0.19,0.39))
+		_part(parent,_shape("box"),Color("#363836"),foot+Vector3.DOWN*0.077,Vector3(0.237,0.052,0.34))
+		_orb(parent,edge,foot+Vector3(0,0.04,-0.08),Vector3(0.24,0.076,0.17))
+	appendage_meshes[key] = _fuse(parent)
+
+static func _fighter_limbs(root: Node3D, torso: Node3D, kind: int) -> Array:
+	torso.get_child(0).position.y = 0.39
+	var arms := []
+	var legs := []
+	for hand in 2:
+		var side := -1.0 if hand==0 else 1.0
+		var shoulder := _group(torso,"Shoulder%d"%hand,Vector3(side*0.48,1.09,0.02))
+		_fitted_limb(shoulder,kind,hand,0)
+		var elbow := _group(shoulder,"Elbow",Vector3(side*0.115,-0.29,0.07))
+		_fitted_limb(elbow,kind,hand,1)
+		var wrist := _group(elbow,"Grip",Vector3(side*0.05,-0.255,0.10))
+		_fitted_limb(wrist,kind,hand,3)
+		shoulder.set_meta("elbow",elbow)
+		shoulder.set_meta("grip",wrist)
+		var leg := _group(torso,"Boot%d"%hand,Vector3(side*0.24,0.515,-0.03))
+		_fitted_limb(leg,kind,hand,2)
+		arms.append(shoulder)
+		legs.append(leg)
+	root.set_meta("boots",legs)
+	return arms
+
 static func make_enemy(kind: int) -> Node3D:
 	kind = clampi(kind,0,7)
 	var root := Node3D.new()
@@ -373,13 +437,17 @@ static func make_enemy(kind: int) -> Node3D:
 	model.scale = Vector3.ONE*size
 	root.set_meta("size",size)
 	root.set_meta("puppet",model)
-	root.set_meta("appendages",_appendages(model,kind))
+	root.set_meta("kind",kind)
+	root.set_meta("appendages",_fighter_limbs(root,model,kind) if kind in [2,4,5] else _appendages(model,kind))
 	EnemyVisual.setup(root)
+	EnemyVisual.neutral(root)
 	return root
 
 static func animate_enemy(model: Node3D, phase: float, move: float) -> void:
 	var body := model.get_meta("puppet") as Node3D
 	var size: float = model.get_meta("size")
+	if model.has_meta("boots"):
+		EnemyVisual.stride(model,phase,move)
 	var hop := absf(sin(phase*5.4))*move
 	body.position.y = hop*0.096*size
 	body.rotation.z = sin(phase*5.4)*0.077*move

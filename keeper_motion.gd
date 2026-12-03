@@ -183,10 +183,14 @@ static func animate(model: Node3D,phase: float,move: float,progress: float,stage
 	var cycle := phase*8.35
 	var breath := sin(phase*2.4)
 	var jump := Timing.jump_height(a) if leaping else 0.0
+	if action=="r":
+		jump = Techniques.SkillTiming.burst_height(sampler_time)
 	model.set_meta("jump_height",jump)
 	var offset: Vector3 = pose[5]
 	offset += Vector3(sin(cycle)*gait*0.022,absf(sin(cycle))*gait*0.022+breath*0.006*(1.0-attack_weight),0)
 	rig.rotation.y = Techniques.pivot(sampler_time,side_sign) if action=="e" else 0.0
+	if action=="r":
+		rig.rotation.y = TAU*smoothstep(0.427,0.517,sampler_time) - deg_to_rad(51.0)*Techniques.step_arc(sampler_time,0.62,0.815)
 	rig.position = offset+Vector3.UP*jump
 	var torso: Vector3 = pose[4]
 	torso += Vector3(gait*4.0,gait*sin(cycle)*4.1,gait*sin(cycle)*1.5)
@@ -194,7 +198,7 @@ static func animate(model: Node3D,phase: float,move: float,progress: float,stage
 	head.rotation_degrees = Vector3(-0.57*torso.x+0.42*breath*(1.0-attack_weight),-0.58*torso.y,-0.66*torso.z)
 	if action=="r" and sampler_time<0.36:
 		var closeup := smoothstep(0.0,0.10,sampler_time)*(1.0-smoothstep(0.26,0.36,sampler_time))
-		head.rotation_degrees += Vector3(-4,18,-2)*closeup
+		head.rotation_degrees += Vector3(9,18,-2)*closeup - Vector3(16,0,0)*smoothstep(0.16,0.195,sampler_time)*closeup
 	var upper_body := model.get_meta("upper") as Node3D
 	var hem_transform := (chest.transform*upper_body.transform).affine_inverse()
 	for cloth in model.get_meta("garment"):
