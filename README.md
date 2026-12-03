@@ -4,9 +4,11 @@
 
 ## 在 Windows 上玩
 
-1. 打开 [GitHub Releases](https://github.com/tonyDango/sewer-shift/releases)，选择要玩的版本。要体验七场首领连战，请选 **v2.4**。
+1. 打开 [GitHub Releases](https://github.com/tonyDango/sewer-shift/releases)，选择要玩的版本。要体验七场首领连战，可以[直接下载 v2.4 Windows 版](https://github.com/tonyDango/sewer-shift/releases/download/v2.4/SewerShift-v2.4-windows-x86_64.zip)。
 2. 在该版本的 **Assets** 中下载 Windows x86-64 游戏包，例如 `SewerShift-v2.4-windows-x86_64.zip`。
 3. 把 ZIP 解压到本地文件夹，双击 **`SewerShift.exe`**。游戏引擎和运行所需的游戏资源已经打进可执行文件。
+
+从最初《零号堵塞》的双搋原型到七场首领连战，历次玩法变更、旧标题版本和各个安装包的来源见[发行档案](RELEASES.md)。
 
 v2.4 的设置与纪录保存在 `%APPDATA%\Godot\app_userdata\零号堵塞\shift.cfg`。升级时可以把新版解压到另一个目录，沿用同一份纪录。
 

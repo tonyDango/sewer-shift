@@ -1,0 +1,27 @@
+# 发行档案
+
+每个版本都有独立的 Git 标签和 Windows x86-64 发行包。在下表打开对应版本，展开 **Assets**，下载游戏 ZIP，解压后运行 `SewerShift.exe`。同页的 `SHA256SUMS.txt` 用于核对 ZIP 下载是否完整。
+
+| 版本 | 这一版可以体验什么 | Windows 包来源 |
+| --- | --- | --- |
+| [v1.0](https://github.com/tonyDango/sewer-shift/releases/tag/v1.0) | 《零号堵塞》的下水道生存、双搋近战和经验升级。同一版还留有角色面部精雕阶段。 | 两个包均按当期开发记录重建 |
+| [v1.1](https://github.com/tonyDango/sewer-shift/releases/tag/v1.1) | 默认第三人称越肩视角、第一人称切换、四段轻击与跳砸。 | 按当期开发记录重建 |
+| [v1.2](https://github.com/tonyDango/sewer-shift/releases/tag/v1.2) | 红光招架、更多敌人招式、两种主动攻击技能和脸部特写终结技。 | 按当期开发记录重建 |
+| [v1.3](https://github.com/tonyDango/sewer-shift/releases/tag/v1.3) | 重做近战大招运镜、实体泵站场景、人物细节和弹刀反馈。 | 按当期开发记录重建 |
+| [v1.4](https://github.com/tonyDango/sewer-shift/releases/tag/v1.4) | 完美闪避残影、轻重突刺、蓄力和跳跃攻击。本版期间更名为《又是类涂🤮》。 | 改名前后两个留存原包 |
+| [v2.0](https://github.com/tonyDango/sewer-shift/releases/tag/v2.0) | 加入连发水枪生存和带体力的近战首领连战。 | 留存原包 |
+| [v2.1](https://github.com/tonyDango/sewer-shift/releases/tag/v2.1) | 体积更大的生存敌人、远程喷流与震地招式，以及独立水弹命中音效。 | 留存原包 |
+| [v2.2](https://github.com/tonyDango/sewer-shift/releases/tag/v2.2) | 七号泵站主题主菜单、战斗 HUD、暂停牌和改装登记簿。 | 留存原包 |
+| [v2.3](https://github.com/tonyDango/sewer-shift/releases/tag/v2.3) | 四位首领的固定连段、反击窗口，以及贯流、冲泵、凝网三路改装。 | 留存原包 |
+| [v2.4](https://github.com/tonyDango/sewer-shift/releases/tag/v2.4) | 七场决斗、中键锁定与追踪大招、角色头部重塑和改装路线色章。 | 留存原包 |
+
+## 两个含有不同构建的版本
+
+- **v1.0** 的附件名含 `first-prototype` 时，下载到的是最早的可玩原型。常规命名的 ZIP 对应同版后续的人物精雕阶段。[原型源码](https://github.com/tonyDango/sewer-shift/tree/v1.0-first-prototype) · [精雕版源码](https://github.com/tonyDango/sewer-shift/tree/v1.0)
+- **v1.4** 的附件名含 `original-title` 时，游戏仍以《零号堵塞》启动。常规命名的 ZIP 已使用《又是类涂🤮》标题。[改名前源码](https://github.com/tonyDango/sewer-shift/tree/v1.4-original-title) · [改名后源码](https://github.com/tonyDango/sewer-shift/tree/v1.4)
+
+## 源码与重建
+
+v1.0–v1.3 根据当时的开发记录、保留下来的资源和版本测试重建，使用 Godot 4.5.1-stable 重新导出。v1.4、v2.0–v2.3 的可编辑工程从对应的原始发行包恢复，并回填与历史资源匹配的文件，部分脚本的注释与排版会和当年的工作副本有差异。v2.4 直接使用本次开源时的开发工程。
+
+所有版本的标签均可在标准版 Godot 4.5.1 中导入。要核对某个下载文件，可在 PowerShell 中执行 `Get-FileHash -Algorithm SHA256 <下载的ZIP路径>`，与同一 Release 的校验文件对照。
