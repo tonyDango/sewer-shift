@@ -58,6 +58,7 @@ var page_voice: = AudioStreamPlayer.new()
 var page_turn: Tween
 var menu = preload("res://ui/station_menu.gd").new(self)
 var hud = preload("res://ui/station_hud.gd").new(self)
+var notebook = preload("res://ui/combat_notebook.gd").new(self)
 var sheets = preload("res://ui/station_sheets.gd").new(self)
 
 func _ready() -> void :
@@ -166,8 +167,10 @@ func _label(parent: Control, b: Rect2, value: String, px: int, c: = PAPER, stron
 	return l
 
 func _paragraph(parent: Control, b: Rect2, value: String, px: int, c: = MUTED) -> Label:
-	var l: = _label(parent, b, value, px, c)
+	var l: = _label(parent, b, "", px, c)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.text = value
+	l.size = b.size
 	l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	return l
 
@@ -282,6 +285,9 @@ func _process(delta: float) -> void :
 			toast_text.text = ""
 
 func handle_escape() -> bool:
+	if page == "notebook":
+		notebook.close()
+		return true
 	if page == "settings" or page == "help":
 		_return_from_sheet()
 		return true

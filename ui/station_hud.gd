@@ -169,6 +169,7 @@ func show_hud() -> void :
 		w.stamina = _text(vital, Rect2(202, 43, 63, 24), "100", 16, GOLD, "number", HORIZONTAL_ALIGNMENT_RIGHT)
 		w.stamina_fill = _art(vital, "stamina_pipe", Rect2(62, 69, 207, 7))
 	else:
+		w.build_state = _text(vital, Rect2(65, 71, 385, 27), "", 15, COPPER)
 		w.level = _text(vital, Rect2(68, 46, 82, 23), "工阶 01", 15, MUTED)
 		w.exp_fill = _art(vital, "xp_pipe", Rect2(146, 54, 78, 6))
 		w.xp = _text(vital, Rect2(225, 46, 42, 22), "0/8", 14, MUTED, "number", HORIZONTAL_ALIGNMENT_RIGHT)
@@ -186,6 +187,11 @@ func show_hud() -> void :
 	w.boss_title = _text(boss, Rect2(12, 0, 408, 43), "", 27, PAPER, "title", HORIZONTAL_ALIGNMENT_CENTER)
 	_art(boss, "boss_crest", Rect2(0, 38, 432, 30))
 	w.boss_fill = _art(boss, "boss_pipe", Rect2(26, 47, 380, 9))
+	if rush:
+		w.beats = preload("res://ui/duel_score.gd").new()
+		w.beats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		u._place(w.beats, boss, Rect2(65, 62, 302, 34))
+		w.opening = _text(boss, Rect2(-50, 67, 530, 30), "", 17, GOLD, "", HORIZONTAL_ALIGNMENT_CENTER)
 	boss.hide()
 	var weapon: = _panel_group(Rect2(20, 594, 397, 112), Vector2(-1, 1))
 	if rush:
@@ -203,6 +209,7 @@ func show_hud() -> void :
 		w.evade_status = _text(weapon, Rect2(306, 77, 101, 24), "", 15, MUTED)
 	var glyphs: Array = []
 	var states: Array[Label] = []
+	w.skill_names = []
 	var names: = ["破流钻击", "翻潮剪", "逆流断潮"] if rush else ["水压突进", "凝流弹", "超压光束"]
 	var bindings: = ["Q", "E", "R" if rush else "X"]
 	for i in 3:
@@ -211,7 +218,7 @@ func show_hud() -> void :
 		icon.idx = i
 		icon.melee = rush
 		glyphs.append(icon)
-		_text(slot, Rect2(48, 0, 88, 27), str(names[i]), 17, PAPER, "title")
+		w.skill_names.append(_text(slot, Rect2(48, 0, 88, 27), str(names[i]), 17, PAPER, "title"))
 		_text(slot, Rect2(50, 28, 20, 24), bindings[i], 18, GOLD, "number")
 		states.append(_text(slot, Rect2(73, 27, 62, 24), "", 16, MUTED))
 	w.skill_bars = glyphs
@@ -243,6 +250,17 @@ func update_hud(s: Dictionary) -> void :
 		var rest: = float(s.get("boss_rest", 0.0))
 		w.wave.text = ("下场决斗　%.1f秒" % rest) if rest > 0 else (move if not move.is_empty() else ("狂暴" if s.get("boss_enraged", false) else "首领连战"))
 		w.kills.text = "击破  %d / %d" % [int(s.get("boss_cleared", 0)), int(s.get("boss_total", 4))]
+		var stance: = str(s.get("boss_state", "approach"))
+		w.beats.show_beats(s.get("boss_pattern", []) if stance in ["stance", "combo"] else [], int(s.get("boss_beat", -1)))
+		w.opening.text = ""
+		if stance == "opening":
+			w.opening.text = ("破势　·　反击 ×1.50" if s.get("boss_clean", false) else "收势　·　反击 ×1.25")
+		elif stance == "phase":
+			w.opening.text = str(s.get("boss_phase_name", ""))
+		if stance == "stance" or stance == "combo":
+			w.wave.text = move
+		elif stance == "approach" or stance == "phase":
+			if rest <= 0.0: w.wave.text = str(s.get("boss_phase_name", ""))
 		var stamina: = float(s.get("stamina", 100.0))
 		var st_max: = maxf(1, float(s.get("max_stamina", 100.0)))
 		var guard: = str(s.get("guard_state", ""))
@@ -278,6 +296,14 @@ func update_hud(s: Dictionary) -> void :
 		var target: = maxf(1, float(s.get("xp_next", 8.0)))
 		w.exp_fill.update_state(xp / target, u._tone())
 		w.xp.text = "%d/%d" % [floori(xp), ceili(target)]
+		var rig: Dictionary = s.get("build", {})
+		w.skill_names[0].text = "破堤冲撞" if rig.has("ram_master") else ("冲泵突进" if rig.has("ram_core") else "水压突进")
+		w.skill_names[1].text = "凝网弹" if rig.has("foam_core") else "凝流弹"
+		var beam_name: = "贯流联电" if rig.has("bore_master") and rig.has("foam_master") else ("联电水束" if rig.has("foam_master") else "贯流水束")
+		w.skill_names[2].text = beam_name if rig.has("foam_master") or rig.has("bore_master") else "超压光束"
+		var primary: = str(s.get("water_primary", ""))
+		var status_text: = str(s.get("water_status", ""))
+		w.build_state.text = primary + ("　·　" if not primary.is_empty() and not status_text.is_empty() else "") + status_text
 		var ammo: = int(s.get("ammo", 24))
 		var capacity: = maxi(1, int(s.get("capacity", 24)))
 		var reload: = float(s.get("reload_progress", -1.0))

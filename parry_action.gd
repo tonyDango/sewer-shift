@@ -1,7 +1,6 @@
 extends RefCounted
 
 const Bind = preload("res://blade_bind.gd")
-const EnemyVisual = preload("res://enemy_visual.gd")
 const EnemyMoves = preload("res://enemy_moves.gd")
 const WINDOW: = EnemyMoves.RED_WINDOW
 const CAPACITY: = 100.0
@@ -25,6 +24,7 @@ var cooldown: = 0.0
 var freeze: = 0.0
 var success: = false
 var struck: = false
+var riposte_damage: = 0.0
 var target
 var count: = 0
 var blocks: = 0
@@ -173,9 +173,7 @@ func contact(fight, mob, at: Vector3) -> bool:
 	target = mob
 	var motion: Dictionary = mob.move
 	var index: int = mob.beat_index
-	var impact_time: = float(beat[EnemyMoves.AT])
 	var side: = 1.0 if index % 2 == 0 or mob.kind == 4 else -1.0
-	EnemyVisual.pose(mob.body, motion, impact_time, index, 0.0)
 	var drive: Vector3 = mob.body.global_position - fight.hero.global_position
 	if drive.length_squared() > 0.0001:
 		fight.hero.rotation.y = atan2(drive.x, drive.z)
@@ -208,8 +206,8 @@ func contact(fight, mob, at: Vector3) -> bool:
 	freeze = 0.1
 	cooldown = RIPOSTE_SECONDS + 0.025
 	fight.invuln = maxf(fight.invuln, 0.32)
-	Bind.remember(mob.body)
-	fight.stagger(mob, 0.9)
+
+	riposte_damage = 14.0 if index == motion.beats.size() - 1 else 7.0
 	fight._gain_pressure(12.0)
 	sync(fight)
 	Bind.body_pose(fight.hero)
@@ -254,7 +252,7 @@ func tick(fight, dt: float) -> void :
 				if target != null and is_instance_valid(target.body) and target.hp > 0.0:
 					var delta: Vector3 = target.body.position - fight.hero.position
 					if delta.length() <= 5.0 + target.size:
-						fight._hit(target, 36.0, delta.normalized() * 4.8, false)
+						fight._hit(target, riposte_damage, delta.normalized() * 1.2, false)
 			if phase() >= 1.0:
 				success = false
 				lower()

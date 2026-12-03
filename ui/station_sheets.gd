@@ -225,8 +225,9 @@ func show_pause() -> void :
 	var resume: = _action(plate, Rect2(37, 226, 386, 57), "继续值守", func(): u.resume_requested.emit(), true, false)
 	_action(plate, Rect2(37, 301, 185, 46), "个性化整备", func(): u._show_settings("pause"), false, false)
 	_action(plate, Rect2(237, 301, 186, 46), "操作手册", func(): u._show_help("pause"), false, false)
-	_action(plate, Rect2(37, 373, 386, 45), "重新开始", func(): u._confirm_leave(true), false, false)
-	_action(plate, Rect2(37, 425, 386, 45), "返回主菜单", func(): u._confirm_leave(false), false, false)
+	_action(plate, Rect2(37, 354, 386, 42), "首领招式簿" if rush else "本局改装图谱", u.notebook.open.bind("pause", u.mode), false, false)
+	_action(plate, Rect2(37, 406, 185, 45), "重新开始", func(): u._confirm_leave(true), false, false)
+	_action(plate, Rect2(237, 406, 186, 45), "返回主菜单", func(): u._confirm_leave(false), false, false)
 	_label(plate, 39, 490, 345, 28, "Esc  继续值守", 15, MUTED_LIGHT)
 	resume.grab_focus()
 
@@ -271,11 +272,17 @@ class SpareMark extends Control:
 		draw_set_transform(Vector2(1, 1), 0.0, Vector2.ONE * (minf(size.x, size.y) - 2) / 50.0)
 		var mid: = Vector2(25, 25)
 		match part:
+			"valve":
+				ring(mid, 16, 2.5)
+				ring(mid, 5)
+				for i in 5:
+					var axis: = Vector2.UP.rotated(TAU * i / 5.0)
+					wire([mid + axis * 5, mid + axis * 16], 3)
 			"tank":
 				wire([Vector2(11, 13), Vector2(16, 8), Vector2(35, 8), Vector2(40, 13), Vector2(40, 36), Vector2(35, 42), Vector2(15, 42), Vector2(11, 36), Vector2(11, 13)])
 				wire([Vector2(15, 18), Vector2(36, 18), Vector2(36, 34), Vector2(15, 34), Vector2(15, 18)], 1.5)
 				wire([Vector2(15, 25), Vector2(19, 24), Vector2(23, 26), Vector2(29, 24), Vector2(36, 25)], 1.8)
-			"charge", "capacitor":
+			"charge", "capacitor", "gauge":
 				ring(mid, 17);ring(mid, 12, 1.5)
 				wire([mid, Vector2(34, 16)], 3)
 				for i in 5:
@@ -294,7 +301,7 @@ class SpareMark extends Control:
 				wire([Vector2(18, 16), Vector2(18, 11), Vector2(30, 11), Vector2(30, 16)])
 				wire([Vector2(19, 28), Vector2(31, 28)], 3)
 				wire([Vector2(25, 22), Vector2(25, 34)], 3)
-			"nozzle", "skill":
+			"nozzle", "skill", "gun":
 				pipe(Vector2(8, 34), Vector2(28, 21), 10)
 				wire([Vector2(24, 19), Vector2(35, 10), Vector2(41, 19), Vector2(30, 25)], 2)
 				for i in 3: wire([Vector2(34 + i * 3, 8 + i * 3), Vector2(38 + i * 3, 5 + i * 3)], 1.7)
@@ -354,7 +361,7 @@ func show_upgrades(options: Array) -> void :
 	preview_host = Control.new()
 	preview_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	u._place(preview_host, book, Rect2(30, 138, 357, 333))
-	_label(book, 33, 478, 350, 33, "装配后，改装效果持续至本局结束。", 16, MUTED_LIGHT)
+	_label(book, 33, 478, 350, 33, "集齐同系核心与两种部件，解锁质变。" if u.mode == "shooter" else "装配后，改装效果持续至本局结束。", 16, MUTED_LIGHT)
 	_label(book, 462, 29, 380, 59, "签领一项配件", 34, INK, true, HORIZONTAL_ALIGNMENT_LEFT, true)
 	_label(book, 847, 43, 180, 31, "数字键或点击领取", 15, FADED, true, HORIZONTAL_ALIGNMENT_RIGHT)
 	_rule(book, 465, 97, 560, Color("#635b46"), 2)
@@ -371,11 +378,11 @@ func show_upgrades(options: Array) -> void :
 		issue_rows.append(row)
 		_label(row, 13, 12, 30, 38, "%d" % (i + 1), 24, VERMILION, true, HORIZONTAL_ALIGNMENT_CENTER, true)
 		var mark: = SpareMark.new()
-		mark.part = key
+		mark.part = str(o.get("art", key))
 		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		u._place(mark, row, Rect2(9, 57, 40, 40))
 		_label(row, 65, 11, 328, 43, row.text, 24, INK, true, HORIZONTAL_ALIGNMENT_LEFT, true)
-		_label(row, 398, 15, 143, 31, str(o.get("tag", "")), 14, VERDIGRIS, true, HORIZONTAL_ALIGNMENT_RIGHT)
+		_label(row, 398, 15, 143, 31, (str(o.route) + " · " + str(o.tier)) if o.has("route_id") else str(o.get("tag", "")), 14, VERDIGRIS, true, HORIZONTAL_ALIGNMENT_RIGHT)
 		u._paragraph(row, Rect2(65, 61, 470, 60), str(o.get("desc", "")), 17, FADED)
 		row.pressed.connect(u._choose.bind(key))
 		row.focus_entered.connect(_preview.bind(i))
@@ -395,7 +402,11 @@ func _preview(index: int) -> void :
 	for n in preview_host.get_children():
 		preview_host.remove_child(n)
 		n.queue_free()
-	var key: = str(options_view[index].get("id", ""))
+	var option: Dictionary = options_view[index]
+	if option.has("route_id"):
+		_preview_route(option)
+		return
+	var key: = str(option.get("id", ""))
 	_art(preview_host, Rect2(11, 4, 337, 224), _art_key(key))
 	var build_mask: Dictionary = u.latest.get("build", {})
 	var owned: = int(build_mask.get(key, 0))
@@ -465,3 +476,19 @@ func show_result(won: bool, s: Dictionary) -> void :
 	var again: = _action(u.stage, Rect2(332, 599, 314, 56), "再战首领" if rush else "再值一班", func(): u.restart_requested.emit(), true, false)
 	_action(u.stage, Rect2(673, 599, 257, 56), "返回主菜单", func(): u.menu_requested.emit(), false, false)
 	again.grab_focus()
+
+func _preview_route(option: Dictionary) -> void :
+	var route: Dictionary = {}
+	for candidate in u.latest.get("water_routes", []):
+		if candidate.id == option.route_id:
+			route = candidate
+			break
+	_art(preview_host, Rect2(20, -4, 317, 128), str(option.get("art", "wrench")))
+	_label(preview_host, 4, 121, 345, 48, str(option.route) + "  /  " + str(option.tier), 29, PALE, true, HORIZONTAL_ALIGNMENT_CENTER, true)
+	if route.is_empty():
+		u._paragraph(preview_host, Rect2(12, 186, 330, 83), str(option.desc), 18, MUTED_LIGHT)
+		return
+	_label(preview_host, 8, 176, 328, 30, "本局装配   %d / %d" % [route.points, route.cap], 17, COPPER, true)
+	_rule(preview_host, 8, 213, 326, Color("#79806b"))
+	u._paragraph(preview_host, Rect2(8, 226, 334, 53), str(route.summary), 17, PALE)
+	u._paragraph(preview_host, Rect2(8, 286, 334, 49), str(route.next) if route.evolved else "可装　" + str(route.next), 15, MUTED_LIGHT)

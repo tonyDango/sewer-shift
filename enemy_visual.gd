@@ -1,5 +1,6 @@
 extends RefCounted
 
+const DuelPose = preload("res://duel_poses.gd")
 const Bind = preload("res://blade_bind.gd")
 const Warning = preload("res://enemy_warning.gd")
 const Blade = preload("res://blade_geometry.gd")
@@ -103,15 +104,7 @@ static func stride(model: Node3D, phase: float, move: float) -> void :
 		var side: = -1.0 if i == 0 else 1.0
 		var gait: = sin(phase * 5.4) * side * move
 		boots[i].rotation.x = 0.39 * gait
-		_arm(arms[i], Vector3(-16.0 - 15 * gait, side * 5.0, side * 14.0), -25.0, Vector3(4.0, side * 14.0, - side * 25.0))
-
-static func _arm(shoulder: Node3D, angles: Vector3, bend: float, tool_angles: Vector3) -> void :
-	var elbow: Node3D = shoulder.get_meta("elbow")
-	var grip: Node3D = shoulder.get_meta("grip")
-	shoulder.rotation = angles * (PI / 180.0)
-	elbow.rotation.x = deg_to_rad(bend)
-	grip.basis = (shoulder.basis * elbow.basis).inverse() * Basis.from_euler(tool_angles * (PI / 180.0))
-
+		DuelPose.arm(arms[i], Vector3(-16.0 - 15 * gait, side * 5.0, side * 14.0), -25.0, Vector3(4.0, side * 14.0, - side * 25.0))
 
 
 static func _weapon_pose(model: Node3D, attack: Dictionary, elapsed: float, beat_index: int, stun: float) -> void :
@@ -123,7 +116,7 @@ static func _weapon_pose(model: Node3D, attack: Dictionary, elapsed: float, beat
 	if stun > 0:
 		for i in 2:
 			var sign_side: = -1.0 if i == 0 else 1.0
-			_arm(arms[i], Vector3(-67, sign_side * 20, sign_side * 56), -30.0, Vector3(-28, 0, - sign_side * 68))
+			DuelPose.arm(arms[i], Vector3(-67, sign_side * 20, sign_side * 56), -30.0, Vector3(-28, 0, - sign_side * 68))
 			legs[i].rotation.x = sign_side * 0.24
 		puppet.rotation = Vector3(-0.3, 0.11, 0.12)
 		puppet.position.y = -0.02 * mag
@@ -142,11 +135,9 @@ static func _weapon_pose(model: Node3D, attack: Dictionary, elapsed: float, beat
 	var prep: = load_pose * (1.0 - swing) * (1.0 - reset)
 	var slash: = swing * (1.0 - reset)
 	var previous_cut: = (1.0 - load_pose) if n > 0 else 0.0
-	var red: bool = model.get_meta("boss_duel", false) and (kind == 4 or kind == 5) and beat_index < beats.size() and int(beats[n][Moves.GUARD]) == Moves.Guard.RED and left > 0.0 and left <= Moves.RED_WINDOW
 	var strike_hand: = n % 2 if kind == 5 else 0
 	var hero_side: = -1.0 if strike_hand == 0 else 1.0
 	var both: bool = attack.style in ["stamp", "vault"] or (kind == 4 and n == 2)
-	set_red(model, red)
 	for i in 2:
 		var side: = -1.0 if i == 0 else 1.0
 		var primary: = i == strike_hand or both
@@ -160,7 +151,7 @@ static func _weapon_pose(model: Node3D, attack: Dictionary, elapsed: float, beat
 		var pole_high: = Vector3(-27.0, side * 18.0, - side * 34.0)
 		var pole_strike: = Vector3(97.0, - side * 46.0, - side * 20.0)
 		var tool: = pole_start + (pole_high - pole_start) * prep * reach + (pole_strike - pole_start) * (slash * reach + last)
-		_arm(arms[i], angles, -25.0 - 39.0 * prep * reach + 16.0 * slash * reach, tool)
+		DuelPose.arm(arms[i], angles, -25.0 - 39.0 * prep * reach + 16.0 * slash * reach, tool)
 		legs[i].rotation.x = side * hero_side * (prep * 0.34 - slash * 0.38)
 	puppet.rotation = Vector3(-0.12 * prep + 0.24 * slash, hero_side * (0.45 * prep - 0.52 * slash), hero_side * (0.092 * prep - 0.17 * slash))
 	puppet.position.y = mag * (-0.01 * prep - 0.052 * slash)
@@ -168,33 +159,63 @@ static func _weapon_pose(model: Node3D, attack: Dictionary, elapsed: float, beat
 	if attack.style == "vault" or attack.style == "stamp":
 		var travel: = clampf((local / gap - 0.3) / 0.7, 0, 1)
 		puppet.position.y += 4.0 * travel * (1.0 - travel) * mag * (1.45 if attack.style == "vault" else 0.31)
-	var grip: Node3D = arms[strike_hand].get_meta("grip")
-	if red:
-		var flare: Node3D = model.get_meta("flare")
+
+static func duel_stance(model: Node3D, progress: float) -> void :
+	set_red(model, false)
+	set_blue(model, false)
+	Warning.pulse(model, Moves.Guard.BASIC)
+	DuelPose.phase(model, clampf(progress, 0.0, 1.0))
+
+static func _duel_pose(model: Node3D, attack: Dictionary, elapsed: float, beat_index: int) -> void :
+	DuelPose.apply(model, attack, elapsed, beat_index)
+	var cue: = Moves.Guard.BASIC
+	var left: = 0.0
+	if beat_index < attack.beats.size():
+		var beat: Array = attack.beats[beat_index]
+		left = float(beat[Moves.AT]) - elapsed
+		if left > 0.0:
+			if beat[Moves.GUARD] == Moves.Guard.RED and left <= Moves.RED_WINDOW: cue = Moves.Guard.RED
+			if beat[Moves.GUARD] == Moves.Guard.EVADE and left <= Moves.BLUE_WINDOW: cue = Moves.Guard.EVADE
+	Warning.pulse(model, cue)
+	set_red(model, cue == Moves.Guard.RED)
+	set_blue(model, cue == Moves.Guard.EVADE)
+	var marker: Node3D = model.get_meta("flare")
+	var kind: = int(model.get_meta("kind"))
+	if cue == Moves.Guard.RED and kind in [4, 5]:
+		var hand: = beat_index % 2 if kind == 5 else 0
+		var grip: = Blade.grip(model, hand)
 		var live: = grip.get_node("LiveEdge") as MeshInstance3D
-		live.visible = true
-		(grip.get_node("HotSteel") as MeshInstance3D).visible = true
+		if model.has_meta("live_edge") and model.get_meta("live_edge") != live:
+			var old: MeshInstance3D = model.get_meta("live_edge")
+			old.hide()
+			(old.get_parent().get_node("HotSteel") as Node3D).hide()
+		live.show()
+		(grip.get_node("HotSteel") as Node3D).show()
 		model.set_meta("live_edge", live)
-		var tip: = 0.6 + 0.32 * (1.0 - left / Moves.RED_WINDOW)
-		flare.global_position = grip.to_global(Blade.edge(kind, strike_hand, tip))
-		flare.scale = Vector3.ONE * clampf(mag, 0.85, 1.4) * (1.0 + 0.13 * left / Moves.RED_WINDOW)
+		marker.global_position = grip.to_global(Blade.edge(kind, hand, 0.6 + 0.32 * (1.0 - left / Moves.RED_WINDOW)))
+		marker.scale = Vector3.ONE * clampf(float(model.get_meta("size")), 0.85, 1.4) * (1.0 + 0.13 * left / Moves.RED_WINDOW)
+	elif cue == Moves.Guard.EVADE:
+		var puppet: Node3D = model.get_meta("puppet")
+		if kind == 6:
+			var drill: Node3D = model.get_meta("appendages")[0]
+			marker.global_position = drill.to_global(Vector3(0, 0, 0.85))
+		else:
+			marker.global_position = puppet.to_global(Vector3(0, 1.08, 0.68))
 
 static func pose(model: Node3D, attack: Dictionary, elapsed: float, beat_index: int, stagger: float) -> void :
 	var puppet: = model.get_meta("puppet") as Node3D
 	var mag: = float(model.get_meta("size"))
 	var attachments: Array = model.get_meta("appendages", [])
 	if model.get_meta("boss_duel", false):
-		var cue: = Moves.Guard.BASIC
-		if stagger <= 0.0 and not attack.is_empty() and beat_index < attack.beats.size():
-			var beat: Array = attack.beats[beat_index]
-			var left: = float(beat[Moves.AT]) - elapsed
-			if left > 0.0:
-				if beat[Moves.GUARD] == Moves.Guard.RED and left <= Moves.RED_WINDOW: cue = Moves.Guard.RED
-				if beat[Moves.GUARD] == Moves.Guard.EVADE and left <= Moves.BLUE_WINDOW: cue = Moves.Guard.EVADE
-		Warning.pulse(model, cue)
-		set_blue(model, cue == Moves.Guard.EVADE)
-		if cue == Moves.Guard.EVADE:
-			(model.get_meta("flare") as Node3D).global_position = puppet.to_global(Vector3(0, 1.08, 0.68))
+		if stagger <= 0.0:
+			if attack.is_empty():
+				neutral(model)
+			else:
+				_duel_pose(model, attack, elapsed, beat_index)
+			return
+		set_red(model, false)
+		set_blue(model, false)
+		Warning.pulse(model, Moves.Guard.BASIC)
 	if model.has_meta("boots"):
 		if stagger > 0.0: set_red(model, false)
 		_weapon_pose(model, attack, elapsed, beat_index, stagger)

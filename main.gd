@@ -415,6 +415,7 @@ func _pause() -> void :
 		fight.water.suspend()
 	state = "pause"
 	fight.process_mode = Node.PROCESS_MODE_DISABLED
+	ui.latest = fight.snapshot()
 	ui.show_pause()
 	_tone("click")
 
@@ -430,6 +431,7 @@ func _offer(options: Array) -> void :
 	fight.cancel_charge()
 	state = "upgrade"
 	fight.process_mode = Node.PROCESS_MODE_DISABLED
+	ui.latest = fight.snapshot()
 	ui.show_upgrades(options)
 
 func _upgrade(id: String) -> void :
@@ -611,9 +613,10 @@ func _game_camera(dt: float, snap: bool = false) -> void :
 		return
 	var warning: Dictionary = fight.rush.current_tell(fight)
 	var source = warning.get("mob")
-	if source != null and source != previous_threat:
+	var incoming_beat: = "%s/%s/%d" % [source.get_instance_id(), str(warning.name), int(source.beat_index)] if source != null else ""
+	if source != null and incoming_beat != previous_threat:
 		_tone("blue_tell" if warning.cue == "blue" else "red", 0.72)
-	previous_threat = source
+	previous_threat = incoming_beat
 	var bearing: = Vector2.ZERO
 	if source != null:
 		var flat: = combat_view.forward()

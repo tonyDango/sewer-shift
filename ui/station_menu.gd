@@ -378,7 +378,8 @@ func show_help(origin: String, manual_mode: String = "") -> void :
 	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var back: = button(p, Rect2(887, 550, 141, 46), "返回", u._return_from_sheet, "tab", 20, true, true)
 	back.name = "ReturnFromManual"
-	_focus_loop([wet, melee, back])
+	var notes: = button(p, Rect2(537, 550, 240, 46), "改装图谱" if shooter else "首领招式簿", u.notebook.open.bind("help", chosen), "tab", 20, true)
+	_focus_loop([wet, melee, notes, back])
 	(wet if shooter else melee).grab_focus()
 
 func _rule(p: Control, x: float, y: float, w: float) -> void :
