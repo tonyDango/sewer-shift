@@ -2,6 +2,7 @@ extends CanvasLayer
 
 signal portrait_toggled(close: bool)
 signal portrait_turned(amount: float)
+signal mode_changed(mode: String)
 signal start_requested
 signal resume_requested
 signal restart_requested
@@ -25,6 +26,7 @@ const SKILL_NAMES: = ["破流钻击", "翻潮剪", "逆流断潮"]
 const Motion = preload("res://melee_motion.gd")
 
 var config: = {"accent": 0, "shake": true, "auto": false, "volume": 0.75, "first_person": false, "sensitivity": 1.0}
+var mode: = "shooter"
 var page: = ""
 var return_page: = ""
 var close_portrait: = false
@@ -47,6 +49,9 @@ var damage_fade: Tween
 
 class Sight extends Control:
 	var on_target: = false
+	var blue: = false
+	var scoped: = false
+	var hit: = false
 	var tell: = -1.0
 	var charge: = -1.0
 	var guard_bearing: = Vector2.ZERO
@@ -56,6 +61,14 @@ class Sight extends Control:
 		var center: = size * 0.5
 		var ink: = Color("#102124ce")
 		var line: = Color("#ffcc76") if on_target else Color("#ebf7f1e8")
+		var warning_color: = Color("#56ccff") if blue else Color("#ff514d")
+		if scoped:
+			for i in 4:
+				draw_arc(center, 17.0, PI * 0.5 * i + 0.2, PI * 0.5 * i + 1.36, 12, Color("#80dacbad"), 1.4, true)
+		if hit:
+			for i in 4:
+				var d: = Vector2.ONE.normalized().rotated(PI * 0.5 * i)
+				draw_line(center + d * 6, center + d * 12, Color("#fff3a0"), 2.0, true)
 		draw_circle(center, 2.2, ink)
 		draw_circle(center, 1.05, line)
 		for axis in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
@@ -71,12 +84,12 @@ class Sight extends Control:
 			for side in [-1.0, 1.0]:
 				var point: = center + Vector2(float(side) * span, 0)
 				var outer: = Vector2(float(side) * 6.0, 0)
-				draw_polyline(PackedVector2Array([point + outer + Vector2.UP * 8, point, point + outer + Vector2.DOWN * 8]), Color("#ff514d"), 3.0, true)
+				draw_polyline(PackedVector2Array([point + outer + Vector2.UP * 8, point, point + outer + Vector2.DOWN * 8]), warning_color, 3.0, true)
 		if tell >= 0.0 and guard_bearing.y > -0.72:
 			var tip: = center + guard_bearing * 61.0
 			var back: = tip - guard_bearing * 9.0
 			var side: = guard_bearing.orthogonal() * 5.0
-			draw_colored_polygon(PackedVector2Array([tip, back + side, back - side]), Color("#ff514d"))
+			draw_colored_polygon(PackedVector2Array([tip, back + side, back - side]), warning_color)
 		elif danger.length_squared() > 0.01:
 			var tip: = center + danger * 66.0
 			var back: = tip - danger * 7.5
@@ -282,17 +295,34 @@ func show_menu(settings: Dictionary = {}) -> void :
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title.accessibility_name = "又是类涂🤮"
 	_place(title, stage, _box(44, 146, 566, 165))
-	_label(stage, _box(56, 328, 500, 35), "07 号泵站的最后一班夜勤。", 21, PAPER, true)
-	_label(stage, _box(57, 368, 530, 32), "守住下水道十二分钟，用双搋子撑到泄洪。", 17, MUTED)
-	_rect(stage, _box(57, 430, 403, 1), LINE)
-	_button(stage, _box(56, 461, 402, 61), "开始值守    →", func(): start_requested.emit(), true, 23)
-	_button(stage, _box(56, 538, 194, 48), "个性化整备", func(): _show_settings("menu"))
-	_button(stage, _box(264, 538, 194, 48), "操作手册", func(): _show_help("menu"))
+	_label(stage, _box(56, 313, 500, 35), "07 号泵站的最后一班夜勤。", 21, PAPER, true)
+	_mode_tabs(stage, 56, 365, 414, mode, _pick_mode)
+	var blurb: = "连发滋水枪迎击污潮，守到十二分钟后开闸泄洪。" if mode == "shooter" else "双搋迎战四位首领。读红蓝光，调配体力，逐个击破。"
+	_label(stage, _box(57, 417, 545, 32), blurb, 16, MUTED)
+	_button(stage, _box(56, 472, 414, 57), "开始射击值守    →" if mode == "shooter" else "挑战首领    →", func(): start_requested.emit(), true, 21)
+	_button(stage, _box(56, 543, 200, 44), "个性化整备", func(): _show_settings("menu"))
+	_button(stage, _box(270, 543, 200, 44), "操作手册", func(): _show_help("menu"))
 	_label(stage, _box(57, 660, 405, 28), "地下排水系统    /    应急清淤班", 14, MUTED)
 	if close_portrait:
 		_button(stage, _box(859, 629, 78, 50), "左转", func(): portrait_turned.emit(-0.33), false, 15)
 		_button(stage, _box(947, 629, 78, 50), "右转", func(): portrait_turned.emit(0.33), false, 15)
 	_button(stage, _box(1034, 629, 190, 50), "返回全身" if close_portrait else "查看人物近照", _toggle_portrait, false, 17)
+
+func _mode_tabs(parent: Control, x: float, y: float, width: float, selected: String, action: Callable) -> void :
+	var half: = (width - 8.0) / 2.0
+	var ids: = ["shooter", "boss_rush"]
+	var labels: = ["水枪生存", "近战 Boss Rush"]
+	for i in ids.size():
+		var btn: = _button(parent, _box(x + i * (half + 8.0), y, half, 44), labels[i], action.bind(ids[i]), false, 17)
+		btn.name = "ShooterMode" if i == 0 else "BossRushMode"
+		if ids[i] == selected:
+			btn.add_theme_stylebox_override("normal", _style(Color("#24403c"), _tone(), 3, 2))
+			btn.add_theme_color_override("font_color", _tone())
+
+func _pick_mode(chosen: String) -> void :
+	mode = chosen
+	mode_changed.emit(chosen)
+	show_menu()
 
 func _toggle_portrait() -> void :
 	close_portrait = not close_portrait
@@ -314,31 +344,47 @@ func _return_from_sheet() -> void :
 	else:
 		show_menu()
 
-func _show_help(origin: String) -> void :
+func _show_help(origin: String, manual_mode: String = "") -> void :
 	return_page = origin
+	var chosen: = mode if manual_mode.is_empty() else manual_mode
 	_clear("help", 0.75)
-	var p: = _modal_header(303, 60, 674, 600, "操作手册", "FIELD MANUAL   /   07")
-	var rows: = [
-		["WASD / 方向键", "移动", "按镜头方向移动"], 
-		["鼠标 / V", "视角", "环视，按 V 切换越肩与第一人称"], 
-		["左键 / J", "四段轻击", "连按或按住，衔接四段连招"], 
-		["Shift + 左键", "重突刺", "短按松开突刺，长按蓄力后松开"], 
-		["F → 空中左键", "跳跃攻击", "F 起跳，空中按左键举起双搋，落地砸击"], 
-		["鼠标右键", "招架", "看刀锋亮红光再按，拦刀后反打"], 
-		["空格", "闪避", "配合方向键闪避，迎着命中时机闪开可留影"], 
-		["Q / E", "破流钻击 / 翻潮剪", "前冲三刺或侧移回剪，各自冷却 10 秒"], 
-		["R", "逆流断潮", "压力满后冲阵连击，腾空收锤"], 
-		["Esc", "暂停", "释放鼠标，调整设置或查看操作"]
-	]
+	var p: = _modal_header(271, 32, 738, 656, "操作手册", "FIELD MANUAL   /   07")
+	_mode_tabs(p, 28, 133, 682, chosen, func(value): _show_help(origin, value))
+	var rows: Array
+	var foot: String
+	if chosen == "shooter":
+		rows = [
+			["WASD / 鼠标", "移动 / 环视", "越肩移动，准星指向水束落点"], 
+			["左键", "射水", "点按射一发，按住持续连发"], 
+			["右键", "开镜瞄准", "按住收紧越肩视角，松开回到腰射"], 
+			["R", "换水匣", "弹匣打空自动换匣，也可提前手动更换"], 
+			["F / 空格", "跳跃 / 闪避", "按移动方向闪身，无方向时向后闪避"], 
+			["Q", "水压突进", "向移动方向推进，快速拉开或追击"], 
+			["E", "凝流弹", "朝准星发射控制弹，定住命中区域的敌人"], 
+			["X", "超压光束", "压力满后启动，持续喷射可转向的粗光束"]
+		]
+		foot = "配件升级随本局生效。光束开启期间不消耗水匣。"
+	else:
+		rows = [
+			["WASD / 鼠标 / V", "移动 / 镜头", "V 切换越肩与第一人称"], 
+			["左键 / J", "四段轻击", "连续出招，每段可衔接重突刺"], 
+			["Shift + 左键 / K", "重突刺", "短按松开突刺，按住蓄力再松开"], 
+			["F → 空中左键", "跳跃下砸", "F 起跳，再按左键出空中双搋砸击"], 
+			["右键", "格挡 / 防御", "迎红光点按完美弹刀；继续按住维持防御"], 
+			["空格", "闪避", "蓝光招式穿透防御，迎着命中时机闪避"], 
+			["Q / E", "破流钻击 / 翻潮剪", "突进连刺或侧移回剪，分别冷却十秒"], 
+			["R", "逆流断潮", "压力满时施放近战终结技"]
+		]
+		foot = "攻击、闪避和防御受体力限制。留出余力应对首领下一击。"
 	for i in rows.size():
-		var y: = 118 + i * 37
+		var y: = 193 + i * 42
 		var row: Array = rows[i]
-		_panel(p, _box(26, y, 145, 30), DEEP, LINE)
-		_label(p, _box(28, y, 141, 30), row[0], 14, GOLD, true, HORIZONTAL_ALIGNMENT_CENTER)
-		_label(p, _box(182, y, 138, 30), row[1], 15, PAPER, true)
-		_label(p, _box(325, y, 330, 30), row[2], 14, MUTED)
-	_label(p, _box(29, 492, 622, 33), "没有方向输入时向后闪避。紫色落点请避开，K 也可按住蓄力突刺。", 15, _tone())
-	_button(p, _box(471, 540, 172, 40), "返回", _return_from_sheet)
+		_panel(p, _box(28, y, 149, 32), DEEP, LINE)
+		_label(p, _box(29, y, 147, 32), row[0], 14, GOLD, true, HORIZONTAL_ALIGNMENT_CENTER)
+		_label(p, _box(189, y, 154, 32), row[1], 15, PAPER, true)
+		_label(p, _box(344, y, 368, 32), row[2], 14, MUTED)
+	_label(p, _box(30, 542, 676, 31), foot, 15, _tone())
+	_button(p, _box(538, 592, 170, 40), "返回", _return_from_sheet)
 
 func _show_settings(origin: String) -> void :
 	return_page = origin
@@ -352,12 +398,12 @@ func _show_settings(origin: String) -> void :
 			btn.add_theme_color_override("font_color", PALETTE[i])
 			btn.add_theme_stylebox_override("normal", _style(INK, PALETTE[i], 3, 2))
 	_rect(p, _box(30, 222, 560, 1), LINE)
-	_label(p, _box(30, 238, 260, 39), "战斗视角  ·  V", 18, PAPER, true)
+	_label(p, _box(30, 238, 260, 39), "近战视角  ·  V", 18, PAPER, true)
 	_button(p, _box(385, 240, 205, 37), "第一人称" if config.first_person else "第三人称越肩", _toggle_setting.bind("first_person"), false, 16)
 	_setting_slider(p, 290, "鼠标灵敏度", "sensitivity", 0.45, 2.0, 0.05)
 	_label(p, _box(30, 341, 200, 40), "镜头震动", 18, PAPER, true)
 	_button(p, _box(446, 342, 144, 37), "开启" if config.shake else "关闭", _toggle_setting.bind("shake"), false, 16)
-	_label(p, _box(30, 391, 200, 40), "自动轻击", 18, PAPER, true)
+	_label(p, _box(30, 391, 200, 40), "近战自动轻击", 18, PAPER, true)
 	_button(p, _box(446, 392, 144, 37), "开启" if config.auto else "关闭", _toggle_setting.bind("auto"), false, 16)
 	_setting_slider(p, 445, "主音量", "volume", 0.0, 1.0, 0.01)
 	_rect(p, _box(30, 531, 560, 1), LINE)
@@ -405,33 +451,47 @@ func show_hud() -> void :
 	widgets.target_name = _label(stage, _box(530, 378, 220, 23), "", 13, PAPER, true, HORIZONTAL_ALIGNMENT_CENTER)
 	widgets.target_name.add_theme_constant_override("outline_size", 4)
 	widgets.target_name.add_theme_color_override("font_outline_color", DEEP)
-	var left: = _panel(stage, _box(24, 22, 265, 89), Color("#0b2527ed"), LINE)
-	_rect(left, _box(0, 0, 4, 89), _tone())
+	var rush: = mode == "boss_rush"
+	var left_height: = 118 if rush else 89
+	var left: = _panel(stage, _box(24, 22, 265, left_height), Color("#0b2527ed"), LINE)
+	_rect(left, _box(0, 0, 4, left_height), _tone())
 	_label(left, _box(16, 9, 104, 25), "值勤员生命", 15, PAPER, true)
 	widgets.hp = _label(left, _box(110, 7, 138, 26), "100 / 100", 17, PAPER, true, HORIZONTAL_ALIGNMENT_RIGHT, true)
 	widgets.health_fill = _meter(left, _box(16, 42, 232, 9), RED)
 	widgets.level = _label(left, _box(16, 59, 231, 21), "LV.01    清淤班", 13, _tone(), false, HORIZONTAL_ALIGNMENT_LEFT, true)
+	if rush:
+		widgets.stamina_label = _label(left, _box(16, 53, 231, 23), "体力    100 / 100", 13, Color("#eacf89"), true)
+		widgets.stamina_fill = _meter(left, _box(16, 81, 232, 6), Color("#dfc177"))
+		widgets.level.position.y = 94
 	var middle: = _panel(stage, _box(531, 19, 218, 82), Color("#0b2527ed"), LINE)
 	_rect(middle, _box(74, 0, 70, 2), GOLD)
 	widgets.clock = _label(middle, _box(8, 3, 202, 46), "12:00", 34, PAPER, true, HORIZONTAL_ALIGNMENT_CENTER, true)
 	widgets.wave = _label(middle, _box(3, 49, 212, 24), "泵站值守", 14, _tone(), true, HORIZONTAL_ALIGNMENT_CENTER)
 	var top_right: = _panel(stage, _box(1041, 22, 164, 57), Color("#0b2527ed"), LINE)
-	_label(top_right, _box(13, 8, 66, 40), "已清除", 15, MUTED)
+	_label(top_right, _box(13, 8, 66, 40), "已击破" if rush else "已清除", 15, MUTED)
 	widgets.kills = _label(top_right, _box(76, 8, 75, 40), "0", 23, PAPER, true, HORIZONTAL_ALIGNMENT_RIGHT, true)
 	var pause_hint: = _panel(stage, _box(1212, 22, 46, 57), Color("#0b2527ed"), LINE)
 	_label(pause_hint, _box(0, 4, 46, 22), "ESC", 14, GOLD, true, HORIZONTAL_ALIGNMENT_CENTER, true)
 	_label(pause_hint, _box(0, 28, 46, 19), "暂停", 12, MUTED, false, HORIZONTAL_ALIGNMENT_CENTER)
-	_label(stage, _box(1041, 82, 216, 22), "V   /   切换视角", 13, MUTED, false, HORIZONTAL_ALIGNMENT_RIGHT)
+	_label(stage, _box(1041, 82, 216, 22), "V   /   切换视角" if rush else "右键   /   开镜", 13, MUTED, false, HORIZONTAL_ALIGNMENT_RIGHT)
 	var combo: = _panel(stage, _box(24, 605, 264, 66), Color("#0b2527ed"), LINE)
-	widgets.combo_header = _label(combo, _box(13, 4, 85, 27), "轻击连段", 14, MUTED)
-	widgets.combo_text = _label(combo, _box(98, 4, 150, 27), "", 14, PAPER, true, HORIZONTAL_ALIGNMENT_RIGHT)
-	var segments: Array[ColorRect] = []
-	for i in 4:
-		segments.append(_rect(combo, _box(14 + i * 60, 40, 54, 8), LINE))
-	widgets.segments = segments
+	if rush:
+		widgets.combo_header = _label(combo, _box(13, 4, 85, 27), "轻击连段", 14, MUTED)
+		widgets.combo_text = _label(combo, _box(98, 4, 150, 27), "", 14, PAPER, true, HORIZONTAL_ALIGNMENT_RIGHT)
+		var segments: Array[ColorRect] = []
+		for i in 4:
+			segments.append(_rect(combo, _box(14 + i * 60, 40, 54, 8), LINE))
+		widgets.segments = segments
+	else:
+		widgets.ammo = _label(combo, _box(14, 2, 105, 43), "24", 31, PAPER, true, HORIZONTAL_ALIGNMENT_LEFT, true)
+		widgets.gun_state = _label(combo, _box(111, 4, 138, 39), "连发滋水枪", 16, _tone(), true, HORIZONTAL_ALIGNMENT_RIGHT)
+		widgets.ammo_fill = _meter(combo, _box(14, 50, 236, 5), _tone())
 	var guard_chip: = _panel(stage, _box(302, 622, 151, 49), Color("#0b2527ed"), LINE)
-	_label(guard_chip, _box(12, 7, 83, 30), "右键  招架", 15, PAPER, true)
-	widgets.guard_status = _label(guard_chip, _box(84, 7, 55, 30), "就绪", 13, _tone(), false, HORIZONTAL_ALIGNMENT_RIGHT)
+	if rush:
+		_label(guard_chip, _box(12, 7, 83, 30), "右键  防御", 15, PAPER, true)
+		widgets.guard_status = _label(guard_chip, _box(84, 7, 56, 30), "就绪", 13, _tone(), false, HORIZONTAL_ALIGNMENT_RIGHT)
+	else:
+		_label(guard_chip, _box(12, 7, 126, 30), "R   更换水匣", 15, PAPER, true, HORIZONTAL_ALIGNMENT_CENTER)
 	var evade_chip: = _panel(stage, _box(464, 622, 153, 49), Color("#0b2527ed"), LINE)
 	_label(evade_chip, _box(12, 7, 85, 30), "空格  闪避", 15, PAPER, true)
 	widgets.evade_status = _label(evade_chip, _box(89, 7, 51, 30), "就绪", 13, _tone(), false, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -444,19 +504,19 @@ func show_hud() -> void :
 	for i in 3:
 		var skill: = _panel(stage, _box(744 + i * 173, 599, 166, 72), Color("#0b2527ed"), LINE)
 		var key_chip: = _panel(skill, _box(11, 12, 26, 24), GOLD if i == 2 else _tone())
-		_label(key_chip, _box(0, -1, 26, 24), SKILL_KEYS[i], 16, INK, true, HORIZONTAL_ALIGNMENT_CENTER, true)
-		_label(skill, _box(45, 8, 116, 28), SKILL_NAMES[i], 16, PAPER, true)
+		_label(key_chip, _box(0, -1, 26, 24), ("X" if i == 2 and not rush else SKILL_KEYS[i]), 16, INK, true, HORIZONTAL_ALIGNMENT_CENTER, true)
+		_label(skill, _box(45, 8, 116, 28), (SKILL_NAMES[i] if rush else ["水压突进", "凝流弹", "超压光束"][i]), 16, PAPER, true)
 		charges.append(_label(skill, _box(12, 38, 143, 22), "", 13, MUTED, false, HORIZONTAL_ALIGNMENT_RIGHT))
 		skill_bars.append(_meter(skill, _box(10, 63, 146, 3), GOLD if i == 2 else _tone()))
 	widgets.charges = charges
 	widgets.skill_bars = skill_bars
 	var xp_back: = _panel(stage, _box(24, 680, 1234, 24), Color("#0b2527ed"))
-	_label(xp_back, _box(10, 1, 47, 22), "EXP", 12, _tone(), false, HORIZONTAL_ALIGNMENT_LEFT, true)
+	_label(xp_back, _box(10, 1, 47, 22), "首领" if rush else "EXP", 12, _tone(), false, HORIZONTAL_ALIGNMENT_LEFT, true)
 	widgets.exp_fill = _meter(xp_back, _box(52, 10, 1078, 4), _tone())
 	widgets.xp = _label(xp_back, _box(1133, 0, 91, 24), "0 / 0", 13, PAPER, false, HORIZONTAL_ALIGNMENT_RIGHT, true)
 	var boss: = _panel(stage, _box(472, 114, 336, 45), Color("#211e21ee"), Color("#75483e"))
 	widgets.boss = boss
-	_label(boss, _box(12, 2, 312, 24), "高危污染源", 15, RED, true, HORIZONTAL_ALIGNMENT_CENTER)
+	widgets.boss_title = _label(boss, _box(12, 2, 312, 24), "高危污染源", 15, RED, true, HORIZONTAL_ALIGNMENT_CENTER)
 	widgets.boss_fill = _meter(boss, _box(14, 32, 308, 5), RED)
 	boss.visible = false
 	toast_text = _label(stage, _box(330, 519, 620, 42), "", 23, GOLD, true, HORIZONTAL_ALIGNMENT_CENTER)
@@ -491,20 +551,27 @@ func set_burst_progress(p: float) -> void :
 		cinema_top.position.y = cinema_plate.position.y - 40.0 * (1.0 - amount)
 		cinema_bottom.position.y = cinema_plate.position.y + cinema_plate.size.y - 48.0 * amount
 
-func set_guard_state(threat: Dictionary, guard, bearing: = Vector2.ZERO) -> void :
+func set_guard_state(threat: Dictionary, bearing: = Vector2.ZERO) -> void :
 	if page != "hud" or not widgets.has("guard_status"):
 		return
-	var label: Label = widgets.guard_status
-	label.text = "反击" if guard.success else ("架势" if guard.elapsed >= 0.0 else ("%.1f 秒" % guard.cooldown if guard.cooldown > 0.01 else "就绪"))
-	label.modulate = GOLD if guard.success else (_tone() if guard.cooldown <= 0.01 else MUTED)
 	var cue: Panel = widgets.guard_alert
-	cue.visible = not threat.is_empty()
+	var colored: = str(threat.get("cue", ""))
+	var blue: = colored == "blue"
+	var visible_tell: = not colored.is_empty()
+	cue.visible = visible_tell
 	var sight: Sight = widgets.sight
 	sight.tell = -1.0
 	sight.guard_bearing = bearing
-	if cue.visible:
-		widgets.guard_move.text = "右键招架   ·   " + str(threat.get("name", ""))
-		sight.tell = clampf(float(threat.remaining) / maxf(0.001, float(threat.window)), 0.0, 1.0)
+	sight.blue = blue
+	if visible_tell:
+		var color: = Color("#6ecbff") if blue else Color("#ff7870")
+		var move: = str(threat.get("name", ""))
+		widgets.guard_move.text = ("空格闪避   ·   " if blue else "右键弹刀   ·   ") + move
+		widgets.guard_move.modulate = color
+		if cue.get_meta("cue_color", "") != ("blue" if blue else "red"):
+			cue.set_meta("cue_color", "blue" if blue else "red")
+			cue.add_theme_stylebox_override("panel", _style(Color("#112c3b") if blue else Color("#341e21"), color))
+		sight.tell = clampf(float(threat.get("remaining", 0.1)) / maxf(0.001, float(threat.get("window", 0.3))), 0.0, 1.0)
 	sight.queue_redraw()
 
 func show_damage() -> void :
@@ -536,10 +603,78 @@ func update_hud(s: Dictionary) -> void :
 	widgets.hp.text = "%d / %d" % [ceili(health), ceili(maximum)]
 	_ratio(widgets.health_fill, health, maximum)
 	widgets.health_fill.color = RED if health / maxf(maximum, 1.0) < 0.35 else _tone()
-	widgets.level.text = "LV.%02d    清淤班" % int(s.get("level", 1))
+	widgets.level.text = ("首领连战    /    双搋" if mode == "boss_rush" else "LV.%02d    水枪值守" % int(s.get("level", 1)))
 	widgets.clock.text = _time(float(s.get("duration", 720.0)) - float(s.get("time", 0)))
 	widgets.wave.text = str(s.get("wave", "泵站值守"))
 	widgets.kills.text = str(s.get("kills", 0))
+	if mode == "boss_rush":
+		widgets.clock.text = "%02d  /  %02d" % [int(s.get("boss_index", 1)), int(s.get("boss_total", 4))]
+		var rest: = float(s.get("boss_rest", 0.0))
+		var move: = str(s.get("boss_move", ""))
+		widgets.wave.text = ("下场决斗  %.1f 秒" % rest) if rest > 0.0 else (move if not move.is_empty() else ("狂暴阶段" if s.get("boss_enraged", false) else "首领连战"))
+		widgets.kills.text = str(s.get("boss_cleared", 0))
+		var stamina: = float(s.get("stamina", 100))
+		var top: = float(s.get("max_stamina", 100))
+		_ratio(widgets.stamina_fill, stamina, top)
+		var gs: = str(s.get("guard_state", ""))
+		var word: = "破防" if gs == "broken" else ("体力不足" if float(s.get("stamina_alert", 0)) > 0 else "体力")
+		widgets.stamina_label.text = "%s    %d / %d" % [word, floori(stamina), floori(top)]
+		widgets.stamina_fill.color = Color("#ef9779") if stamina < 24.0 else Color("#dfc177")
+		widgets.guard_status.text = str({"open": "格挡", "hold": "防御", "riposte": "弹刀", "broken": "破防"}.get(gs, "就绪"))
+		widgets.guard_status.modulate = GOLD if gs == "riposte" else _tone()
+		_melee_hud(s)
+	else:
+		_water_hud(s)
+	var cooldown: = float(s.get("dodge_cd", 0.0))
+	widgets.evade_status.text = "闪身" if s.get("dodging", false) else ("%.1f 秒" % cooldown if cooldown > 0.025 else "就绪")
+	widgets.evade_status.modulate = _tone() if cooldown <= 0.025 else MUTED
+	var experience: = float(s.get("xp", 0))
+	var next: = float(s.get("xp_next", 10))
+	widgets.xp.text = "%d / %d" % [floori(experience), ceili(next)]
+	_ratio(widgets.exp_fill, experience, next)
+	if mode == "boss_rush":
+		var cleared: = int(s.get("boss_cleared", 0))
+		var total: = int(s.get("boss_total", 4))
+		widgets.xp.text = "%d / %d" % [cleared, total]
+		_ratio(widgets.exp_fill, cleared, total)
+	var cooldowns: = [float(s.get("q_cd", 0.0)), float(s.get("e_cd", 0.0))]
+	for i in 2:
+		var cd: float = cooldowns[i]
+		widgets.charges[i].text = "%.1f 秒" % cd if cd > 0.02 else "就绪"
+		widgets.charges[i].modulate = Color.WHITE if cd > 0.02 else _tone()
+		_ratio(widgets.skill_bars[i], 10.0 - cd, 10)
+	var pressure: = float(s.get("ult", 0))
+	widgets.charges[2].text = "满压  ·  就绪" if pressure >= 100 else "压力  %d%%" % floori(pressure)
+	_ratio(widgets.skill_bars[2], pressure, 100)
+	if mode == "shooter" and float(s.get("laser_time", 0)) > 0.0:
+		widgets.charges[2].text = "喷射中  %.1f 秒" % float(s.laser_time)
+		_ratio(widgets.skill_bars[2], float(s.laser_time), float(s.get("laser_duration", 6.0)))
+	var boss_max: = float(s.get("boss_max", 0))
+	widgets.boss.visible = boss_max > 0 and float(s.get("boss_hp", 0)) > 0
+	if widgets.boss.visible:
+		widgets.boss_title.text = str(s.get("boss_name", "高危污染源")) if mode == "boss_rush" else "高危污染源"
+		_ratio(widgets.boss_fill, float(s.get("boss_hp", 0)), boss_max)
+
+func _water_hud(s: Dictionary) -> void :
+	var ammo: = int(s.get("ammo", 24))
+	var capacity: = int(s.get("capacity", 24))
+	var reload: = float(s.get("reload_progress", -1.0))
+	var laser: = float(s.get("laser_time", 0))
+	var sight: Sight = widgets.sight
+	sight.scoped = bool(s.get("aiming", false))
+	sight.hit = float(s.get("water_hit", 0.0)) > 0.0
+	sight.queue_redraw()
+	widgets.ammo.text = "∞" if laser > 0.0 else "%02d/%02d" % [ammo, capacity]
+	widgets.gun_state.text = "超压喷射" if laser > 0.0 else ("换匣  %d%%" % roundi(reload * 100.0) if reload >= 0.0 else ("开镜瞄准" if sight.scoped else "连发滋水枪"))
+	widgets.ammo_fill.color = GOLD if reload >= 0.0 or laser > 0.0 else _tone()
+	if laser > 0.0:
+		_ratio(widgets.ammo_fill, laser, float(s.get("laser_duration", 6.0)))
+	elif reload >= 0.0:
+		_ratio(widgets.ammo_fill, reload, 1.0)
+	else:
+		_ratio(widgets.ammo_fill, ammo, capacity)
+
+func _melee_hud(s: Dictionary) -> void :
 	var step: = clampi(int(s.get("combo", 0)), 0, 4)
 	var action: = str(s.get("field_action", ""))
 	var charge: = clampf(float(s.get("charge_ratio", 0.0)), 0.0, 1.0)
@@ -556,26 +691,6 @@ func update_hud(s: Dictionary) -> void :
 	var filled: = ceili(charge * 4.0) if action == "charge" else (0 if not action.is_empty() else step)
 	for i in 4:
 		widgets.segments[i].color = GOLD if i < filled else LINE
-	var cooldown: = float(s.get("dodge_cd", 0.0))
-	widgets.evade_status.text = "闪身" if s.get("dodging", false) else ("%.1f 秒" % cooldown if cooldown > 0.025 else "就绪")
-	widgets.evade_status.modulate = _tone() if cooldown <= 0.025 else MUTED
-	var experience: = float(s.get("xp", 0))
-	var next: = float(s.get("xp_next", 10))
-	widgets.xp.text = "%d / %d" % [floori(experience), ceili(next)]
-	_ratio(widgets.exp_fill, experience, next)
-	var cooldowns: = [float(s.get("q_cd", 0.0)), float(s.get("e_cd", 0.0))]
-	for i in 2:
-		var cd: float = cooldowns[i]
-		widgets.charges[i].text = "%.1f 秒" % cd if cd > 0.02 else "就绪"
-		widgets.charges[i].modulate = Color.WHITE if cd > 0.02 else _tone()
-		_ratio(widgets.skill_bars[i], 10.0 - cd, 10)
-	var pressure: = float(s.get("ult", 0))
-	widgets.charges[2].text = "满压  ·  就绪" if pressure >= 100 else "压力  %d%%" % floori(pressure)
-	_ratio(widgets.skill_bars[2], pressure, 100)
-	var boss_max: = float(s.get("boss_max", 0))
-	widgets.boss.visible = boss_max > 0 and float(s.get("boss_hp", 0)) > 0
-	if widgets.boss.visible:
-		_ratio(widgets.boss_fill, float(s.get("boss_hp", 0)), boss_max)
 
 func show_notice(message: String, tint: Color = GOLD) -> void :
 	if page == "hud" and is_instance_valid(toast_text):
@@ -650,11 +765,19 @@ func _choose(id: String) -> void :
 func show_result(won: bool, s: Dictionary) -> void :
 	latest = s.duplicate()
 	_clear("result", 0.74)
-	var title: = "泵站守住了" if won else "本班值守结束"
+	var rush: = mode == "boss_rush"
+	var title: = ("首领全破" if won else "首领连战结束") if rush else ("泵站守住了" if won else "本班值守结束")
 	var p: = _modal_header(305, 106, 670, 508, title, "SHIFT REPORT   /   07")
-	_label(p, _box(30, 140, 610, 49), "闸门重开，洪峰已经退去。" if won else "污染突破了防线，值勤记录已归档。", 21, PAPER, true)
+	_label(p, _box(30, 140, 610, 49), ("四位首领全部击破。" if won else "连战结束，击破记录已归档。") if rush else ("闸门重开，洪峰已经退去。" if won else "污染突破了防线，值勤记录已归档。"), 21, PAPER, true)
 	var values: = [_time(float(s.get("time", 0))), str(s.get("kills", 0)), str(s.get("level", 1)), str(s.get("parries", 0)), str(s.get("perfect_dodges", 0))]
 	var titles: = ["值守时间", "清除数量", "值勤等级", "完美弹反", "完美闪避"]
+	if rush:
+		values[1] = "%d/%d" % [int(s.get("boss_cleared", 0)), int(s.get("boss_total", 4))]
+		values[2] = str(int(s.get("blocks", 0)))
+		titles = ["挑战时间", "击破首领", "防御成功", "完美弹刀", "完美闪避"]
+	else:
+		values[3] = str(int(s.get("water_shots", 0)))
+		titles[3] = "发射水弹"
 	for i in titles.size():
 		var tile: = _panel(p, _box(30 + i * 123, 218, 118, 100), DEEP, LINE)
 		_label(tile, _box(11, 9, 98, 31), titles[i], 15, MUTED)
@@ -663,6 +786,9 @@ func show_result(won: bool, s: Dictionary) -> void :
 	var records: Dictionary = s.get("records", {})
 	if not records.is_empty():
 		var summary: = "个人最佳  %s       最高击杀  %d       累计通关  %d" % [_time(float(records.get("time", 0))), int(records.get("kills", 0)), int(records.get("wins", 0))]
+		if rush:
+			var best: = float(records.get("rush_best", 0))
+			summary = "最多击破  %d / %d      最快全破  %s      累计全破  %d" % [int(records.get("rush_cleared", 0)), int(s.get("boss_total", 4)), _time(best) if best > 0 else "—", int(records.get("rush_wins", 0))]
 		_label(p, _box(30, 354, 610, 31), summary, 16, _tone(), true)
 	_button(p, _box(30, 389, 296, 59), "再值一班", func(): restart_requested.emit(), true, 21)
 	_button(p, _box(345, 389, 295, 59), "返回主菜单", func(): menu_requested.emit(), false, 19)

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Bind = preload("res://blade_bind.gd")
+const Warning = preload("res://enemy_warning.gd")
 const Blade = preload("res://blade_geometry.gd")
 static var edge_shader: ShaderMaterial
 static var edge_cache: = {}
@@ -8,6 +9,8 @@ const Moves = preload("res://enemy_moves.gd")
 static var flare_material: ShaderMaterial
 static var outline: ShaderMaterial
 static var flare_quad: QuadMesh
+static var blue_flare: ShaderMaterial
+static var blue_rim: ShaderMaterial
 
 static func setup(model: Node3D) -> void :
 	if flare_quad == null:
@@ -15,6 +18,10 @@ static func setup(model: Node3D) -> void :
 		flare_quad.size = Vector2(1.25, 1.25)
 		flare_material = ShaderMaterial.new()
 		flare_material.shader = preload("res://enemy_red_glint.gdshader")
+		blue_flare = ShaderMaterial.new()
+		blue_flare.shader = preload("res://boss_blue_glint.gdshader")
+		blue_rim = ShaderMaterial.new()
+		blue_rim.shader = preload("res://boss_blue_rim.gdshader")
 		outline = ShaderMaterial.new()
 		outline.shader = preload("res://enemy_red_rim.gdshader")
 	if edge_shader == null:
@@ -51,17 +58,32 @@ static func setup(model: Node3D) -> void :
 	model.set_meta("skin_mesh", body_mesh)
 
 static func set_red(model: Node3D, enabled: bool) -> void :
-	enabled = enabled and int(model.get_meta("kind")) in [4, 5]
+	enabled = enabled and model.get_meta("boss_duel", false) and int(model.get_meta("kind")) in [4, 5]
 	if bool(model.get_meta("red", false)) == enabled:
 		return
 	model.set_meta("red", enabled)
-	(model.get_meta("flare") as MeshInstance3D).visible = enabled
+	var marker: = model.get_meta("flare") as MeshInstance3D
+	if enabled:
+		marker.material_override = flare_material
+	marker.visible = enabled or bool(model.get_meta("blue", false))
 	if not enabled and model.has_meta("live_edge"):
 		var edge: = model.get_meta("live_edge") as MeshInstance3D
 		edge.visible = false
 		(edge.get_parent().get_node("HotSteel") as MeshInstance3D).visible = false
 
+static func set_blue(model: Node3D, enabled: bool) -> void :
+	if enabled == bool(model.get_meta("blue", false)): return
+	model.set_meta("blue", enabled)
+	var flare: = model.get_meta("flare") as MeshInstance3D
+	var skin: = model.get_meta("skin_mesh") as MeshInstance3D
+	skin.material_overlay = blue_rim if enabled else null
+	if enabled:
+		flare.material_override = blue_flare
+		flare.scale = Vector3.ONE * clampf(float(model.get_meta("size")) * 1.28, 1.5, 2.28)
+	flare.visible = enabled or bool(model.get_meta("red", false))
+
 static func neutral(model: Node3D) -> void :
+	set_blue(model, false)
 	set_red(model, false)
 	var puppet: = model.get_meta("puppet") as Node3D
 	puppet.rotation = Vector3.ZERO
@@ -120,7 +142,7 @@ static func _weapon_pose(model: Node3D, attack: Dictionary, elapsed: float, beat
 	var prep: = load_pose * (1.0 - swing) * (1.0 - reset)
 	var slash: = swing * (1.0 - reset)
 	var previous_cut: = (1.0 - load_pose) if n > 0 else 0.0
-	var red: bool = (kind == 4 or kind == 5) and beat_index < beats.size() and int(beats[n][Moves.GUARD]) == Moves.Guard.RED and left > 0.0 and left <= Moves.RED_WINDOW
+	var red: bool = model.get_meta("boss_duel", false) and (kind == 4 or kind == 5) and beat_index < beats.size() and int(beats[n][Moves.GUARD]) == Moves.Guard.RED and left > 0.0 and left <= Moves.RED_WINDOW
 	var strike_hand: = n % 2 if kind == 5 else 0
 	var hero_side: = -1.0 if strike_hand == 0 else 1.0
 	var both: bool = attack.style in ["stamp", "vault"] or (kind == 4 and n == 2)
@@ -161,6 +183,18 @@ static func pose(model: Node3D, attack: Dictionary, elapsed: float, beat_index: 
 	var puppet: = model.get_meta("puppet") as Node3D
 	var mag: = float(model.get_meta("size"))
 	var attachments: Array = model.get_meta("appendages", [])
+	if model.get_meta("boss_duel", false):
+		var cue: = Moves.Guard.BASIC
+		if stagger <= 0.0 and not attack.is_empty() and beat_index < attack.beats.size():
+			var beat: Array = attack.beats[beat_index]
+			var left: = float(beat[Moves.AT]) - elapsed
+			if left > 0.0:
+				if beat[Moves.GUARD] == Moves.Guard.RED and left <= Moves.RED_WINDOW: cue = Moves.Guard.RED
+				if beat[Moves.GUARD] == Moves.Guard.EVADE and left <= Moves.BLUE_WINDOW: cue = Moves.Guard.EVADE
+		Warning.pulse(model, cue)
+		set_blue(model, cue == Moves.Guard.EVADE)
+		if cue == Moves.Guard.EVADE:
+			(model.get_meta("flare") as Node3D).global_position = puppet.to_global(Vector3(0, 1.08, 0.68))
 	if model.has_meta("boots"):
 		if stagger > 0.0: set_red(model, false)
 		_weapon_pose(model, attack, elapsed, beat_index, stagger)

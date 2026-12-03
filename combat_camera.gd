@@ -13,16 +13,23 @@ var follow: = Vector3.ZERO
 var aim_hot: = false
 var aim_kind: = -1
 var rear_danger: = Vector2.ZERO
+var scope_blend: = 0.0
+var duel_frame: = 0.0
+var beam_frame: = 0.0
 
 func reset() -> void :
 	yaw = 0.0
 	pitch = deg_to_rad(-10.5)
+	scope_blend = 0.0
+	duel_frame = 0.0
+	beam_frame = 0.0
 	aim_hot = false
 	rear_danger = Vector2.ZERO
 
 func rotate_mouse(pixels: Vector2, sensitivity: float) -> void :
-	yaw = wrapf(yaw - pixels.x * SENSITIVITY * sensitivity, - PI, PI)
-	pitch = clampf(pitch - pixels.y * SENSITIVITY * sensitivity, deg_to_rad(-65), deg_to_rad(57))
+	var gain: = sensitivity * lerpf(1.0, 0.62, scope_blend)
+	yaw = wrapf(yaw - pixels.x * SENSITIVITY * gain, - PI, PI)
+	pitch = clampf(pitch - pixels.y * SENSITIVITY * gain, deg_to_rad(-65), deg_to_rad(57))
 
 func forward() -> Vector3:
 	return Vector3( - sin(yaw), 0, - cos(yaw))
@@ -40,6 +47,14 @@ func _clip_arm(pivot: Vector3, wanted: Vector3) -> Vector3:
 	return pivot.lerp(wanted, fraction)
 
 func update(camera: Camera3D, fight, dt: float, first: bool, shake: float, clock: float, snap: bool) -> void :
+	var shooting: bool = fight.is_shooter()
+	var scoped: = 1.0 if shooting and fight.water.aiming else 0.0
+	scope_blend = scoped if snap else lerpf(scope_blend, scoped, 1.0 - exp(-14.0 * dt))
+	var beam_wanted: = 1.0 if shooting and fight.water.laser_time > 0.0 else 0.0
+	beam_frame = beam_wanted if snap else lerpf(beam_frame, beam_wanted, 1.0 - exp(-9.0 * dt))
+	if shooting:
+		first = false
+		camera.fov = lerpf(64.0, 43.5, scope_blend)
 	var player: Vector3 = fight.hero.global_position
 	var flat: = forward()
 	var right: = flat.cross(Vector3.UP)
@@ -51,9 +66,21 @@ func update(camera: Camera3D, fight, dt: float, first: bool, shake: float, clock
 	if first:
 		eye = player + Vector3.UP * (2.33 + height) + flat * 0.09
 	else:
-		var pivot: = follow + right * RIGHT_SHOULDER
-		eye = _clip_arm(pivot, pivot - direction * BOOM + Vector3.UP * 0.2)
+		var shoulder: = lerpf(RIGHT_SHOULDER, 0.6, scope_blend) + beam_frame * lerpf(0.69, 0.2, scope_blend)
+		var pivot: = follow + right * shoulder + Vector3.UP * (0.24 * scope_blend + 0.12 * beam_frame)
+		eye = _clip_arm(pivot, pivot - direction * lerpf(BOOM, 1.55, scope_blend) + Vector3.UP * 0.2)
 		eye.y = maxf(eye.y, 0.95 if Vector2(eye.x, eye.z).length() < 20.6 else 1.43)
+	if not first and not shooting:
+		var near_target: = 0.0
+		if not fight.mobs.is_empty() and fight.skill_id != "r":
+			var offset: Vector3 = fight.mobs[0].body.global_position - player
+			near_target = (1.0 - smoothstep(2.8, 5.6, offset.length())) * smoothstep(0.1, 0.7, flat.dot(offset.normalized()))
+		duel_frame = near_target if snap else lerpf(duel_frame, near_target, 1.0 - exp(-7.0 * dt))
+		if duel_frame > 0.001:
+
+			var focus: = eye + direction * 5.0
+			eye = _clip_arm(follow, eye + (right * 1.32 + Vector3.UP * 0.46 - direction * 0.72) * duel_frame)
+			direction = eye.direction_to(focus)
 	if shake > 0.002:
 		var strength: = shake * (0.27 if first else 0.52)
 		eye += right * sin(clock * 97.0) * strength + Vector3.UP * sin(clock * 83.0) * strength * 0.44
@@ -94,4 +121,11 @@ func update(camera: Camera3D, fight, dt: float, first: bool, shake: float, clock
 	var ground_offset: = Vector3(aim.x - player.x, 0, aim.z - player.z)
 	if ground_offset.dot(flat) < 0.4 and not aim_hot:
 		aim = player + flat * 2.5
-	fight.set_view_aim(flat, Vector3(aim.x, 0, aim.z))
+	if shooting:
+		fight.water.set_ray(eye, direction)
+		var hit: Dictionary = fight.water.trace(fight, eye, direction, fight.water.BASE_RANGE + 2.5 * fight._rank("nozzle"))
+		aim_hot = hit.mob != null
+		aim_kind = int(hit.mob.kind) if aim_hot else -1
+		fight.set_view_aim(flat, hit.end)
+	else:
+		fight.set_view_aim(flat, Vector3(aim.x, 0, aim.z))

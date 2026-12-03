@@ -1,6 +1,7 @@
 extends RefCounted
 
 const RED_WINDOW: = 0.34
+const BLUE_WINDOW: = 0.15
 enum Form{CONE, LANE, RING, BOLT, FAN, GEYSER}
 enum Guard{BASIC, RED, EVADE}
 

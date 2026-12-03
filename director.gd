@@ -6,6 +6,11 @@ signal clashed(at: Vector3, incoming: Vector3)
 signal feedback(cue: String, power: float)
 signal impacted(at: Vector3, direction: Vector3, lethal: bool, tint: Color, heavy: bool)
 
+const BossDuels = preload("res://boss_duels.gd")
+var rush: = BossDuels.new()
+var water = preload("res://water_combat.gd").new()
+var mode: = "shooter"
+
 const EnemyMoves = preload("res://enemy_moves.gd")
 const EnemyVisual = preload("res://enemy_visual.gd")
 const EnemyWarning = preload("res://enemy_warning.gd")
@@ -37,6 +42,16 @@ const UPGRADE_DATA: = {
 	"capacitor": ["回压护瓣", "施放 Q 或 E 后，下一次重击获得护盾并回复 12 压力。", "质变 · 水力"], 
 	"patch": ["加焊护片", "最大生命 +8，恢复 16 生命。", "储备"], 
 	"rim": ["加固钢圈", "全部攻击伤害提高 3%。", "储备"]
+}
+const WATER_UPGRADES: = {
+	"force": ["增压活塞", "水枪与水束伤害提高 20%。", "水枪"], 
+	"cadence": ["快回阀", "基础射速提高 11%。", "射速"], 
+	"tank": ["扩容水匣", "水匣容量增加 4 发。", "供水"], 
+	"nozzle": ["聚流喷口", "水弹射程 +2.5 米，大招水束半径 +0.085 米。", "喷流"], 
+	"filter": ["速换接头", "手动与自动换匣速度提高 13%。", "供水"], 
+	"speed": UPGRADE_DATA.speed, "charge": UPGRADE_DATA.charge, "magnet": UPGRADE_DATA.magnet, 
+	"vital": UPGRADE_DATA.vital, "repair": UPGRADE_DATA.repair, "patch": UPGRADE_DATA.patch, 
+	"rim": ["增压垫圈", "全部攻击伤害提高 3%。", "储备"]
 }
 const UNIQUE_UPGRADES: = ["blades", "blast", "capacitor"]
 const RESERVE_UPGRADES: = ["patch", "rim"]
@@ -141,7 +156,17 @@ func set_settings(value: Dictionary) -> void :
 	settings = value.duplicate()
 	accent = COLORS[clampi(int(settings.get("accent", 0)), 0, 2)]
 
-func start_run(value: Dictionary) -> void :
+func is_shooter() -> bool:
+	return mode == "shooter"
+
+func upgrade_title(id: String) -> String:
+	var table: = WATER_UPGRADES if is_shooter() else UPGRADE_DATA
+	return str(table[id][0]) if table.has(id) else id
+
+func start_run(value: Dictionary, selected_mode: String = "shooter") -> void :
+	water.stop()
+	mode = "boss_rush" if selected_mode == "boss_rush" else "shooter"
+	rush.reset()
 	guard.reset()
 	evade.reset()
 	field.reset()
@@ -199,6 +224,10 @@ func start_run(value: Dictionary) -> void :
 	_sync_melee_pose()
 	hero.rotation.y = atan2(facing.x, facing.z)
 	running = true
+	if not is_shooter():
+		rush.summon(self)
+		return
+	water.start(self)
 	for i in 6:
 		var angle: = TAU * float(i) / 6.0 + rng.randf_range(-0.2, 0.2)
 		_spawn_at(5 if i == 0 else 0, Vector3(cos(angle), 0, sin(angle)) * rng.randf_range(6.5, 10.0))
@@ -210,13 +239,19 @@ func snapshot() -> Dictionary:
 		if mob.kind == 4:
 			boss_hp += maxf(mob.hp, 0.0)
 			boss_max += mob.life
-	return {"hp": hp, "max_hp": max_hp, "xp": xp, "xp_next": xp_next, "level": level, "kills": kills, 
+	var out: = {"mode": mode, "hp": hp, "max_hp": max_hp, "xp": xp, "xp_next": xp_next, "level": level, "kills": kills, 
 		"skill_id": skill_id, "skill_progress": skill_progress(), 
 		"dodge_cd": evade.cooldown, "dodging": evade.busy(), "perfect_dodges": evade.count, 
 		"field_action": field_action(), "field_progress": field_progress(), "charge_ratio": field.charge_ratio(), 
 		"time": clock, "duration": DURATION, "combo": combo, "parries": guard.count, "q_cd": q_cd, "e_cd": e_cd, "ult": ult, 
 		"wave": WAVE_NAMES[wave], "boss_hp": boss_hp, "boss_max": boss_max, "shield": shield, 
 		"build": stacks.duplicate(), "charged": capacitor_ready, "heavy_active": attack_heavy and attack_timer > 0.0}
+	if is_shooter():
+		out.merge(water.snapshot(), true)
+	else:
+		out.merge(rush.describe(self), true)
+		out.merge({"stamina": guard.stamina, "max_stamina": guard.CAPACITY, "guard_state": guard.state_name(), "stamina_alert": guard.alert, "blocks": guard.blocks})
+	return out
 
 func choose_upgrade(id: String) -> void :
 	if running or not chosen_ids.has(id):
@@ -243,8 +278,9 @@ func _offer_if_ready() -> void :
 	level += 1
 	xp_next = floorf(8.0 + level * 4.0 + pow(level, 1.4))
 	var pool: Array = []
-	for id: String in UPGRADE_DATA:
-		if id in RESERVE_UPGRADES:
+	var table: = WATER_UPGRADES if is_shooter() else UPGRADE_DATA
+	for id: String in table:
+		if id in RESERVE_UPGRADES or ( not is_shooter() and id in ["magnet", "blast"]):
 			continue
 		if id == "repair":
 			if hp < max_hp * 0.92 or not shield:
@@ -258,23 +294,24 @@ func _offer_if_ready() -> void :
 	pool.shuffle()
 	var cards: Array = []
 	for id in pool.slice(0, 3):
-		var data: Array = UPGRADE_DATA[id]
+		var data: Array = table[id]
 		chosen_ids.append(id)
 		cards.append({"id": id, "title": data[0], "desc": data[1], "tag": data[2]})
 	running = false
+	if is_shooter(): water.suspend()
 	feedback.emit("level", 0.8)
 	upgrades_offered.emit(cards)
 
 func _physics_process(dt: float) -> void :
 	if not running or not is_instance_valid(hero):
 		return
-	if guard.freeze > 0.0:
+	if not is_shooter() and guard.freeze > 0.0:
 		guard.freeze = maxf(0.0, guard.freeze - dt)
 		return
 	clock += dt
 	phase += dt
 	wave = 4 if clock >= 540.0 else (3 if clock >= 250.0 else (2 if clock >= 115.0 else (1 if clock >= 45.0 else 0)))
-	if clock >= DURATION:
+	if is_shooter() and clock >= DURATION:
 		clock = DURATION
 		_end(true)
 		return
@@ -286,11 +323,14 @@ func _physics_process(dt: float) -> void :
 	if chain_timer <= 0:
 		combo = 0
 	evade.tick(self, dt)
-	guard.tick(self, dt)
-	_advance_attack(dt)
-	_tick_input(dt)
-	_tick_skills(dt)
-	_tick_blades(dt)
+	if is_shooter():
+		water.tick(self, dt)
+	else:
+		guard.tick(self, dt)
+		_advance_attack(dt)
+		_tick_input(dt)
+		_tick_skills(dt)
+		_tick_blades(dt)
 	_tick_mobs(dt)
 	if not running:
 		return
@@ -303,6 +343,7 @@ func _physics_process(dt: float) -> void :
 
 func _end(won: bool) -> void :
 	running = false
+	if is_shooter(): water.suspend()
 	_clear_skill()
 	link_next = 0
 	link_at = 1.0
@@ -312,10 +353,10 @@ func _end(won: bool) -> void :
 	finished.emit(won)
 
 func parry_busy() -> bool:
-	return guard.elapsed >= 0.0
+	return not is_shooter() and guard.busy()
 
 func try_parry(mob: Mob, contact_pos: Vector3) -> bool:
-	return guard.contact(self, mob, contact_pos)
+	return not is_shooter() and guard.contact(self, mob, contact_pos)
 
 func attack_progress() -> float:
 	if attack_timer <= 0.0:
@@ -349,6 +390,7 @@ func _tick_input(dt: float) -> void :
 	if evade.busy():
 		return
 	if parry_busy():
+		guard.move_guard(self, dt)
 		_sync_melee_pose()
 		Cast.animate_hero(hero, phase, 0.0, 0.0, 1, false)
 		return
@@ -360,7 +402,7 @@ func _tick_input(dt: float) -> void :
 	var forward: = _view_direction()
 	var walk: = forward.cross(Vector3.UP) * stick.x - forward * stick.y
 	facing = _aim_direction(forward)
-	if not field_busy() and grace_time <= 0.0 and Input.is_action_just_pressed("jump"):
+	if not field_busy() and grace_time <= 0.0 and Input.is_action_just_pressed("jump") and guard.pay(self, "jump"):
 		interrupt_melee()
 		field.start_jump()
 		feedback.emit("jump", 0.48)
@@ -429,7 +471,7 @@ func _present_melee(dt: float, walking: float) -> void :
 		Cast.animate_hero(hero, phase, walking, t, attack_stage, attack_heavy)
 
 func _tick_jump(dt: float, walk: Vector3) -> void :
-	if field.id == "jump" and not field.grounded and Input.is_action_just_pressed("light"):
+	if field.id == "jump" and not field.grounded and Input.is_action_just_pressed("light") and guard.pay(self, "dive"):
 		field.dive()
 		atk_dir = facing
 		burst_available = _rank("blast") > 0
@@ -519,6 +561,11 @@ func _auto_target(direction: Vector3) -> bool:
 	return false
 
 func _begin_attack(heavy: bool, direction: Vector3) -> void :
+	if not guard.pay(self, "heavy" if heavy else "light", field.power):
+		cancel_charge()
+		link_next = 0
+		light_buffer = 0.0
+		return
 	atk_dir = Vector3(direction.x, 0, direction.z).normalized()
 	if atk_dir.length_squared() < 0.01:
 		atk_dir = _view_direction()
@@ -691,7 +738,7 @@ func _hit(mob: Mob, damage: float, impulse: Vector3, charge: = true, heavy_strik
 	if mob.hp <= 0:
 		return
 	mob.hp -= damage * (1.0 + 0.2 * _rank("force") + 0.03 * _rank("rim"))
-	mob.shove += impulse * (0.25 if mob.kind == 4 else (0.55 if mob.kind == 2 else 1.0))
+	mob.shove += impulse * (0.25 if not is_shooter() or mob.kind == 4 else (0.55 if mob.kind == 2 else 1.0))
 	var hit_dir: = impulse.normalized()
 	if hit_dir.length_squared() < 0.001:
 		hit_dir = hero.position.direction_to(mob.body.position)
@@ -701,6 +748,10 @@ func _hit(mob: Mob, damage: float, impulse: Vector3, charge: = true, heavy_strik
 		_gain_pressure(0.68)
 	if mob.hp <= 0:
 		kills += 1
+		if not is_shooter():
+			_arc(mob.body.position, Vector3.FORWARD, 2.9, 180, accent, 0.5, 0.48)
+			feedback.emit("kill", 1.0)
+			return
 		if charge:
 			_gain_pressure(18.0 if mob.kind == 4 else 1.6)
 		_drop(mob.body.position, XP_BASE[mob.kind])
@@ -731,11 +782,15 @@ func _clear_skill() -> void :
 		hero.set_meta("skill_progress", 0.0)
 
 func cast_skill(id: String) -> bool:
+	if is_shooter():
+		return water.cast(self, id)
 	if not SkillMotion.NAMES.has(id) or not running or not is_instance_valid(hero):
 		return false
 	if not skill_id.is_empty() or parry_busy() or field_busy() or evade.busy() or grace_time > 0.0:
 		return false
 	if (id == "q" and q_cd > 0) or (id == "e" and e_cd > 0) or (id == "r" and ult < 99.99):
+		return false
+	if not guard.pay(self, id):
 		return false
 	skill_id = id
 	skill_elapsed = 0.0
@@ -833,8 +888,8 @@ func skill_evades() -> bool:
 	var p: = skill_progress()
 	return skill_id == "r" or (skill_id == "q" and p >= 0.13 and p <= 0.73) or (skill_id == "e" and p >= 0.1 and p <= 0.39)
 
-func _take_damage(amount: float) -> void :
-	if invuln > 0 or grace_time > 0 or not running or skill_evades() or evade.invincible():
+func _take_damage(amount: float, pierce_dodge: bool = false) -> void :
+	if invuln > 0 or grace_time > 0 or not running or skill_evades() or (evade.invincible() and not pierce_dodge):
 		return
 	invuln = 0.72
 	if shield:
@@ -847,6 +902,9 @@ func _take_damage(amount: float) -> void :
 		_end(false)
 
 func _tick_spawning(dt: float) -> void :
+	if not is_shooter():
+		rush.tick(self, dt)
+		return
 	if boss_count < 3:
 		var threshold: float = [200.0, 430.0, 635.0][boss_count]
 		if clock >= threshold:
@@ -875,7 +933,7 @@ func _spawn_position() -> Vector3:
 			break
 	return candidate
 
-func _spawn_at(kind: int, pos: Vector3) -> void :
+func _spawn_at(kind: int, pos: Vector3) -> Mob:
 	var mob: = Mob.new()
 	mob.kind = kind
 	mob.phase = rng.randf_range(0, TAU)
@@ -890,6 +948,7 @@ func _spawn_at(kind: int, pos: Vector3) -> void :
 	arena_content.add_child(mob.body)
 	mob.body.position = _bound(pos, LIMIT - mob.size * 0.5)
 	mobs.append(mob)
+	return mob
 
 func _tick_mobs(dt: float) -> void :
 	var grid: = {}
@@ -906,6 +965,7 @@ func _tick_mobs(dt: float) -> void :
 			EnemyWarning.clear(mob.body)
 			mob.body.queue_free()
 			mobs.remove_at(i)
+			if not is_shooter(): rush.cleared_boss(self)
 			continue
 		var delta: = hero.position - mob.body.position
 		var distance: = delta.length()
@@ -956,6 +1016,14 @@ func _separate(mob: Mob, grid: Dictionary) -> Vector3:
 	return steer.limit_length(1.3) * 6.5
 
 func _wants_attack(mob: Mob, distance: float) -> bool:
+	if not is_shooter():
+		var next: = rush.choose(mob.pattern, mob.hp < mob.life * 0.5)
+		var reach: = float(next.beats[0][EnemyMoves.REACH])
+		if next.style in ["vault", "bore", "dash"]:
+			reach = 6.5
+		elif next.style in ["royal", "cut", "hook"]:
+			reach += 0.5
+		return mob.timer <= 0.0 and distance <= reach
 	if mob.timer > 0.0 or distance > float(EnemyMoves.START_RANGE[mob.kind]):
 		return false
 	if mob.kind == 4:
@@ -973,7 +1041,10 @@ func _begin_enemy_attack(mob: Mob) -> void :
 	mob.target = hero.position
 	var distance: = mob.origin.distance_to(mob.target)
 	mob.attack_dir = mob.origin.direction_to(mob.target) if distance > 0.002 else Vector3.FORWARD
-	mob.move = EnemyMoves.choose(mob.kind, mob.pattern, distance, mob.hp < mob.life * 0.5)
+	if is_shooter():
+		mob.move = EnemyMoves.choose(mob.kind, mob.pattern, distance, mob.hp < mob.life * 0.5)
+	else:
+		mob.move = rush.choose(mob.pattern, mob.hp < mob.life * 0.5)
 	mob.pattern += 1
 	mob.beat_index = 0
 	mob.attack_elapsed = 0.0
@@ -988,6 +1059,9 @@ func _begin_enemy_attack(mob: Mob) -> void :
 			mob.landing = mob.target
 		"lunge":
 			mob.landing += mob.attack_dir * clampf(distance - 0.65, 0.0, 1.1)
+	if not is_shooter() and mob.kind in [4, 5] and mob.move.style in ["cut", "hook", "royal", "vault"]:
+		var fencing_distance: = 1.58 if mob.kind == 5 else 2.3
+		mob.landing = mob.target - mob.attack_dir * fencing_distance
 	mob.landing = _bound(mob.landing, LIMIT - mob.size * 0.48)
 	mob.body.rotation.y = atan2(mob.attack_dir.x, mob.attack_dir.z)
 	next_enemy_commit = clock + (0.31 if wave < 2 else 0.19)
@@ -1021,7 +1095,7 @@ func _advance_enemy(mob: Mob, dt: float) -> void :
 		if mob.beat_index < beats.size():
 			_show_enemy_beat(mob)
 	if mob.attack_elapsed >= float(beats[-1][EnemyMoves.AT]) + float(mob.move.rest):
-		mob.timer = float(mob.move.wait)
+		mob.timer = float(mob.move.wait) * (0.78 if not is_shooter() and mob.hp < mob.life * 0.5 else 1.0)
 		mob.move = {}
 		mob.tell = 0.0
 		EnemyVisual.neutral(mob.body)
@@ -1050,11 +1124,12 @@ func _enemy_reaches_at(mob: Mob, beat: Array, at: Vector3, height: float) -> boo
 		return false
 	if offset.length_squared() >= 0.12 and mob.attack_dir.dot(offset.normalized()) < cos(deg_to_rad(width)):
 		return false
-	if beat[EnemyMoves.GUARD] == EnemyMoves.Guard.RED:
+	if not is_shooter() and beat[EnemyMoves.GUARD] == EnemyMoves.Guard.RED:
 		return EnemyVisual.Bind.safe_distance(mob.body, mob.landing, at, mob.beat_index)
 	return true
 
 func parry_threat() -> Dictionary:
+	if is_shooter(): return {}
 	var result: = {}
 	var soonest: = EnemyMoves.RED_WINDOW + 1e-05
 	var nearest: = INF
@@ -1091,6 +1166,7 @@ func _enemy_contact(mob: Mob, beat: Array) -> bool:
 	var shape: = int(beat[EnemyMoves.FORM])
 	var power: = float(beat[EnemyMoves.POWER])
 	var damage: float = DAMAGE_BASE[mob.kind] * (1.0 + clock / DURATION * 0.28) * power
+	if not is_shooter(): damage = float(BossDuels.ROSTER[rush.index].power) * power
 	var dir: = mob.attack_dir
 	var p: = mob.body.position
 	if shape == EnemyMoves.Form.BOLT:
@@ -1101,18 +1177,25 @@ func _enemy_contact(mob: Mob, beat: Array) -> bool:
 			_spawn_shot(p, dir.rotated(Vector3.UP, float(beat[EnemyMoves.WIDTH]) * step), float(beat[EnemyMoves.REACH]), damage)
 		return false
 	var connects: = _enemy_reaches(mob, beat)
-	if evade.perfect_open() and (connects or _enemy_reaches_at(mob, beat, evade.origin, 0.0)):
-		evade.perfect(self)
-	if connects and beat[EnemyMoves.GUARD] == EnemyMoves.Guard.RED and try_parry(mob, p):
+	var blue: = not is_shooter() and int(beat[EnemyMoves.GUARD]) == EnemyMoves.Guard.EVADE
+	var perfect: = false
+	if (is_shooter() or blue) and evade.perfect_open() and (connects or _enemy_reaches_at(mob, beat, evade.origin, 0.0)):
+		evade.perfect(self, blue)
+		perfect = evade.rewarded
+	if not is_shooter() and connects and beat[EnemyMoves.GUARD] == EnemyMoves.Guard.RED and try_parry(mob, p):
 		return true
 	var ring: = shape in [EnemyMoves.Form.RING, EnemyMoves.Form.GEYSER]
 	var color: = EnemyWarning.VIOLET if ring else EnemyWarning.AMBER
+	if not is_shooter():
+		if blue: color = EnemyWarning.AZURE
+		elif beat[EnemyMoves.GUARD] == EnemyMoves.Guard.RED: color = EnemyWarning.CRIMSON
 	if shape == EnemyMoves.Form.LANE:
 		_streak(mob.origin + Vector3.UP * 0.26, mob.landing + dir * float(beat[EnemyMoves.REACH]) + Vector3.UP * 0.26, color, float(beat[EnemyMoves.WIDTH]) * 0.6, 0.12)
 	else:
 		_arc(mob.landing, dir, float(beat[EnemyMoves.REACH]), 180.0 if ring else float(beat[EnemyMoves.WIDTH]), color, 0.22, 0.17)
-	if connects:
-		_take_damage(damage)
+	if connects and not perfect:
+		if is_shooter() or not guard.absorb(self, mob, beat, damage):
+			_take_damage(damage, blue)
 	if shape == EnemyMoves.Form.GEYSER:
 		for i in 8:
 			_spawn_shot(mob.landing, dir.rotated(Vector3.UP, TAU * i / 8.0), 4.3, damage * 0.45)

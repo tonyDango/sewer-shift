@@ -1,5 +1,6 @@
 extends Node3D
 
+const WaterRig = preload("res://water_rig.gd")
 const World = preload("res://world.gd")
 const Cast = preload("res://cast.gd")
 const Fight = preload("res://director.gd")
@@ -26,7 +27,7 @@ var state: String = "menu":
 				score_voice.stream_paused = value != "play"
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if value == "play" else Input.MOUSE_MODE_VISIBLE
 var prefs: = {"accent": 0, "shake": true, "auto": false, "volume": 0.72, "first_person": false, "sensitivity": 1.0}
-var records: = {"time": 0.0, "kills": 0, "wins": 0}
+var records: = {"time": 0.0, "kills": 0, "wins": 0, "rush_cleared": 0, "rush_best": 0.0, "rush_wins": 0}
 var camera: = Camera3D.new()
 var menu_air: Environment
 var ui = Interface.new()
@@ -34,6 +35,9 @@ var fight = Fight.new()
 var impacts = Impacts.new()
 var display_set: = Node3D.new()
 var mannequin: Node3D
+var mode: = "shooter"
+var display_gun = WaterRig.new()
+var display_armed: = false
 var inspection: = false
 var portrait_mix: = 0.0
 var portrait_angle: = -0.28
@@ -101,6 +105,7 @@ func _ready() -> void :
 	add_child(ui)
 	ui.portrait_toggled.connect(_view_portrait)
 	ui.portrait_turned.connect(_turn_portrait)
+	ui.mode_changed.connect(_select_mode)
 	ui.start_requested.connect(_start)
 	ui.restart_requested.connect(_start)
 	ui.pause_requested.connect(_pause)
@@ -118,7 +123,7 @@ func _bind_controls() -> void :
 	var keys: = {"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT], 
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN], 
 		"light": [KEY_J], "heavy": [KEY_K], "thrust_modifier": [KEY_SHIFT], "jump": [KEY_F], "dodge": [KEY_SPACE], 
-		"parry": [], "skill_q": [KEY_Q], "skill_e": [KEY_E], "ultimate": [KEY_R]}
+		"parry": [], "fire": [], "aim": [], "reload": [KEY_R], "shoot_ultimate": [KEY_X], "skill_q": [KEY_Q], "skill_e": [KEY_E], "ultimate": [KEY_R]}
 	for action in keys:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
@@ -127,7 +132,7 @@ func _bind_controls() -> void :
 			var event: = InputEventKey.new()
 			event.physical_keycode = code
 			InputMap.action_add_event(action, event)
-	for entry in [["light", MOUSE_BUTTON_LEFT], ["parry", MOUSE_BUTTON_RIGHT]]:
+	for entry in [["light", MOUSE_BUTTON_LEFT], ["parry", MOUSE_BUTTON_RIGHT], ["fire", MOUSE_BUTTON_LEFT], ["aim", MOUSE_BUTTON_RIGHT]]:
 		var click: = InputEventMouseButton.new()
 		click.button_index = entry[1]
 		InputMap.action_add_event(entry[0], click)
@@ -198,7 +203,7 @@ func _prepare_display() -> void :
 func _audio() -> void :
 	if DisplayServer.get_name() == "headless":
 		return
-	for cue in ["light", "heavy", "q", "e", "ult", "hurt", "kill", "level", "click", "boss", "red", "guard", "parry", "concrete_step", "grate_step", "charge_start", "charge_ready", "thrust", "charged_thrust", "jump", "dodge", "perfect_dodge"]:
+	for cue in ["light", "heavy", "q", "e", "ult", "hurt", "kill", "level", "click", "boss", "red", "blue_tell", "guard", "parry", "concrete_step", "grate_step", "charge_start", "charge_ready", "thrust", "charged_thrust", "jump", "dodge", "perfect_dodge"]:
 		clips[cue] = load("res://audio/%s.wav" % cue)
 	slip_voice = AudioStreamPlayer.new()
 	add_child(slip_voice)
@@ -262,7 +267,7 @@ func _tone(cue: String, strength: float = 1.0) -> void :
 	voice.play()
 
 func _feedback(cue: String, power: float) -> void :
-	if cue == "ult":
+	if cue == "ult" and mode == "boss_rush":
 		burst_camera.prepare(fight)
 	if cue == "hurt" and state == "play":
 		ui.show_damage()
@@ -272,8 +277,14 @@ func _feedback(cue: String, power: float) -> void :
 	if cue == "perfect_dodge" and state == "play":
 		slip_pulse = 0.23
 		ui.show_notice("完美闪避", Color("#a7e9ee"))
-	if cue == "boss" and state == "play":
+	if cue == "boss" and state == "play" and mode == "shooter":
 		ui.show_notice("主渠警报  ·  冠冕污王入侵")
+	if cue == "guard_break" and state == "play":
+		ui.show_notice("体力耗尽  ·  破防", Color("#f79480"))
+	elif cue == "exhausted" and state == "play":
+		ui.show_notice("体力不足", Color("#efc79a"))
+	elif cue == "block" and state == "play":
+		_tone("guard", 0.48)
 	if cue == "kill":
 		if clock - last_kill_tone < 0.14:
 			return
@@ -283,6 +294,8 @@ func _feedback(cue: String, power: float) -> void :
 		rumble = maxf(rumble, minf(0.24, power * 0.18))
 
 func _menu() -> void :
+	if mode == "shooter" and is_instance_valid(fight.hero):
+		fight.water.suspend()
 	state = "menu"
 	portrait_light.visible = false
 	previous_threat = null
@@ -304,7 +317,20 @@ func _menu() -> void :
 	rumble = 0
 	camera.fov = 39.0
 	_menu_camera()
+	_select_mode(mode)
 	ui.show_menu(prefs)
+
+func _select_mode(chosen: String) -> void :
+	if chosen not in ["shooter", "boss_rush"]:
+		return
+	mode = chosen
+	ui.mode = mode
+	if mode == "shooter" and not display_armed:
+		display_gun.mount(mannequin)
+		display_armed = true
+	elif mode == "boss_rush" and display_armed:
+		display_gun.unmount(mannequin)
+		display_armed = false
 
 func _view_portrait(close: bool) -> void :
 	inspection = close
@@ -341,20 +367,22 @@ func _start() -> void :
 	impacts.clear_effects()
 	combat_view.reset()
 	fight.view_forward = combat_view.forward()
-	fight.start_run(prefs)
+	fight.start_run(prefs, mode)
 	_set_layers(fight.hero, BODY_LAYER)
 	_apply_perspective()
 	announced_wave = ""
 	rumble = 0.0
 	_game_camera(0.0, true)
+	ui.latest = fight.snapshot()
 	ui.show_hud()
-	ui.update_hud(fight.snapshot())
-	ui.show_notice("刀锋亮红光按右键招架   ·   空格闪避   ·   F 跳跃")
+	ui.show_notice("按住右键开镜   ·   左键射水   ·   R 换水匣" if mode == "shooter" else "红光点按右键弹刀   ·   蓝光按空格闪避")
 
 func _pause() -> void :
 	if state != "play":
 		return
 	fight.cancel_charge()
+	if mode == "shooter":
+		fight.water.suspend()
 	state = "pause"
 	fight.process_mode = Node.PROCESS_MODE_DISABLED
 	ui.show_pause()
@@ -377,7 +405,7 @@ func _offer(options: Array) -> void :
 func _upgrade(id: String) -> void :
 	if state != "upgrade" or not fight.chosen_ids.has(id):
 		return
-	var label_text: = str(fight.UPGRADE_DATA[id][0])
+	var label_text: String = fight.upgrade_title(id)
 	state = "play"
 	fight.process_mode = Node.PROCESS_MODE_INHERIT
 	fight.choose_upgrade(id)
@@ -391,10 +419,17 @@ func _finished(won: bool) -> void :
 	state = "result"
 	fight.process_mode = Node.PROCESS_MODE_DISABLED
 	var report: Dictionary = fight.snapshot()
-	records.time = maxf(float(records.time), float(report.time))
-	records.kills = maxi(int(records.kills), int(report.kills))
-	if won:
-		records.wins += 1
+	if mode == "boss_rush":
+		records.rush_cleared = maxi(int(records.rush_cleared), int(report.boss_cleared))
+		if won:
+			records.rush_wins += 1
+			if float(records.rush_best) <= 0.0 or float(report.time) < float(records.rush_best):
+				records.rush_best = float(report.time)
+	else:
+		records.time = maxf(float(records.time), float(report.time))
+		records.kills = maxi(int(records.kills), int(report.kills))
+		if won:
+			records.wins += 1
 	_save()
 	report["records"] = records.duplicate()
 	ui.show_result(won, report)
@@ -406,7 +441,7 @@ func _input(event: InputEvent) -> void :
 		fight.view_forward = combat_view.forward()
 		get_viewport().set_input_as_handled()
 		return
-	if state == "play" and fight.skill_id != "r" and event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_V or event.keycode == KEY_V):
+	if state == "play" and mode == "boss_rush" and fight.skill_id != "r" and event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_V or event.keycode == KEY_V):
 		var first: = not bool(prefs.first_person)
 		ui.config.first_person = first
 		_settings({"first_person": first})
@@ -432,7 +467,7 @@ func _set_layers(root: Node3D, layer_mask: int) -> void :
 		(visual as VisualInstance3D).layers = layer_mask
 
 func _apply_perspective() -> void :
-	var first: = bool(prefs.first_person)
+	var first: = mode == "boss_rush" and bool(prefs.first_person)
 	camera.cull_mask = 1 | ENEMY_LAYER | ECHO_LAYER | (HANDS_LAYER if first else BODY_LAYER)
 	camera.near = 0.035 if first else 0.1
 	camera.fov = 78.0 if first else 62.5
@@ -486,13 +521,13 @@ func _shoulder_guard(dt: float) -> void :
 		camera.look_at(camera.global_position + forward.slerp(toward, 0.43 * guard_frame), Vector3.UP)
 
 func _game_camera(dt: float, snap: bool = false) -> void :
-	var first: = bool(prefs.first_person)
+	var first: = mode == "boss_rush" and bool(prefs.first_person)
 	_footfalls(snap)
 	var burst: bool = fight.skill_id == "r"
 	_apply_perspective()
 	_frame_guard(first, dt)
 	combat_view.update(camera, fight, dt, first, 0.0 if burst else rumble, clock, snap)
-	if not first and not burst:
+	if mode == "boss_rush" and not first and not burst:
 		_shoulder_guard(dt)
 	else:
 		guard_frame = 0.0
@@ -538,20 +573,23 @@ func _game_camera(dt: float, snap: bool = false) -> void :
 			fight.attack_timer > 0.0, fight.link_next, fight.link_at, prepared)
 		fight.guard.first_person(hands)
 	var target_name: = str(Fight.EnemyMoves.NAMES[combat_view.aim_kind]) if combat_view.aim_kind >= 0 else ""
+	if mode == "boss_rush" and combat_view.aim_hot and fight.rush.index >= 0:
+		target_name = fight.BossDuels.ROSTER[fight.rush.index].name
 	ui.set_aim_state(combat_view.aim_hot, combat_view.rear_danger, target_name)
-	var warning: Dictionary = {}
-	if fight.skill_id.is_empty() and ( not fight.field_busy() or fight.field_action() == "charge") and not fight.evade.busy() and not fight.parry_busy() and fight.guard.cooldown <= 0.0:
-		warning = fight.parry_threat()
+	if mode == "shooter":
+		return
+	var warning: Dictionary = fight.rush.current_tell(fight)
 	var source = warning.get("mob")
 	if source != null and source != previous_threat:
-		_tone("red", 0.75)
+		_tone("blue_tell" if warning.cue == "blue" else "red", 0.72)
 	previous_threat = source
 	var bearing: = Vector2.ZERO
 	if source != null:
 		var flat: = combat_view.forward()
 		var incoming: Vector3 = warning.direction
 		bearing = Vector2(incoming.dot(flat.cross(Vector3.UP)), - incoming.dot(flat)).normalized()
-	ui.set_guard_state(warning, fight.guard, bearing)
+	ui.set_guard_state(warning, bearing)
+
 
 func _process(dt: float) -> void :
 	clock += dt
@@ -559,6 +597,8 @@ func _process(dt: float) -> void :
 		portrait_mix = lerpf(portrait_mix, 1.0 if inspection else 0.0, 1.0 - exp(-9.0 * dt))
 		_menu_camera()
 		Cast.animate_hero(mannequin, clock, 0, 0, 1, false)
+		if display_armed:
+			display_gun.pose(mannequin, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0)
 		for i in mascots.size():
 			Cast.animate_enemy(mascots[i], clock * 0.8 + i, 0.32)
 	elif state == "play" and is_instance_valid(fight.hero):

@@ -2,6 +2,8 @@ extends RefCounted
 
 const Moves = preload("res://enemy_moves.gd")
 const AMBER: = Color("#ffd27a")
+const CRIMSON: = Color("#ff2d50")
+const AZURE: = Color("#37beff")
 const VIOLET: = Color("#c58aff")
 static var materials: = {}
 
@@ -29,13 +31,23 @@ static func clear(body: Node3D) -> void :
 		node.queue_free()
 	body.remove_meta("attack_warning")
 
+static func pulse(body: Node3D, guard: int) -> void :
+	if not body.has_meta("attack_warning"): return
+	var node: = body.get_meta("attack_warning") as MeshInstance3D
+	if guard == Moves.Guard.RED:
+		node.material_override = _material(CRIMSON)
+	elif guard == Moves.Guard.EVADE:
+		node.material_override = _material(AZURE)
+	else:
+		node.material_override = null
+
 static func show(body: Node3D, arena: Node3D, center: Vector3, aim: Vector3, beat: Array, travel: float) -> void :
 	clear(body)
 	var mesh: = ImmediateMesh.new()
 	var radius: = float(beat[Moves.REACH])
 	var width: = float(beat[Moves.WIDTH])
 	var form: = int(beat[Moves.FORM])
-	var tint: = VIOLET if beat[Moves.GUARD] == Moves.Guard.EVADE else AMBER
+	var tint: = VIOLET if not body.get_meta("boss_duel", false) and beat[Moves.GUARD] == Moves.Guard.EVADE else AMBER
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _material(tint))
 	match form:
 		Moves.Form.LANE:
