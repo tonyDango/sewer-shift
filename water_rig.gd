@@ -7,6 +7,8 @@ var gun: Node3D
 var cartridge: Node3D
 var water_level: MeshInstance3D
 var mats := {}
+var attachment: Node3D
+var installed_nozzle := "none"
 
 func material(key: String, color: String, metal: float = 0.0, light: float = 0.0) -> StandardMaterial3D:
 	if mats.has(key):
@@ -186,7 +188,45 @@ func level(fraction: float) -> void:
 	water_level.position.y = lerpf(-0.053,-0.005,clampf(fraction,0.0,1.0))
 
 func muzzle() -> Vector3:
-	return gun.to_global(MUZZLE)
+	return gun.to_global(Vector3(0.0,MUZZLE.y,0.97) if installed_nozzle!="" else MUZZLE)
+
+func set_nozzle(id: String) -> void:
+	if not is_instance_valid(gun) or id==installed_nozzle: return
+	installed_nozzle=id
+	if is_instance_valid(attachment):
+		attachment.hide()
+		attachment.queue_free()
+	attachment=Node3D.new()
+	attachment.name="NozzleAssembly"
+	gun.add_child(attachment)
+	var steel:=material("nozzle_steel","#54717a",0.75)
+	var port:=material("port","#253639",0.54)
+	var brass:=material("brass","#cb8f42",0.68)
+	var core_color: String = {"ember":"#ff7026","frost":"#baf6ff","bore":"#58f5ce"}.get(id,"#35d5e6")
+	var fill:=material(id+"_fluid",core_color,0.18,0.68)
+	water_level.material_override=fill
+	var y:=MUZZLE.y
+	match id:
+		"ember":
+			tube(attachment,steel,Vector3(0,y,0.65),Vector3(0,y,0.96),0.14,0.176)
+			tube(attachment,port,Vector3(0,y,0.962),Vector3(0,y,0.972),0.153,0.15)
+			for i in 8:
+				var d:=Vector3(cos(TAU*i/8.0),sin(TAU*i/8.0),0)
+				tube(attachment,brass,Vector3(0,y,0.61)+d*0.103,Vector3(0,y,0.96)+d*0.161,0.022,0.025)
+			for i in 5:
+				var d:=Vector3(cos(TAU*i/5.0),sin(TAU*i/5.0),0)
+				tube(attachment,fill,Vector3(0,y,0.969)+d*0.077,Vector3(0,y,0.981)+d*0.077,0.032,0.026)
+		"frost":
+			tube(attachment,port,Vector3(0,y,0.66),Vector3(0,y,0.91),0.13,0.069)
+			for i in 6:
+				var d:=Vector3(cos(TAU*i/6.0),sin(TAU*i/6.0),0)
+				tube(attachment,steel,Vector3(0,y,0.61)+d*0.10,Vector3(0,y,0.89)+d*0.153,0.036,0.025)
+				tube(attachment,fill,Vector3(0,y,0.89)+d*0.153,Vector3(0,y,1.05)+d*0.07,0.027,0.002)
+		"bore":
+			for i in 3:
+				var d:=Vector3(cos(TAU*i/3.0),sin(TAU*i/3.0),0)
+				tube(attachment,steel,Vector3(0,y,0.58)+d*0.094,Vector3(0,y,1.01)+d*0.057,0.048,0.032)
+				tube(attachment,fill,Vector3(0,y,0.75)+d*0.127,Vector3(0,y,0.985)+d*0.082,0.011,0.008)
 
 func pose(hero: Node3D, pitch: float, ads: float, recoil: float, reload_progress: float, dash: float, control: float) -> void:
 	if not is_instance_valid(gun):

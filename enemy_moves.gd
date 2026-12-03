@@ -43,13 +43,6 @@ const PATTERNS := [
 	[SICKLES,REAP], [BORE,SCRAPE,BORE], [VAULT,BOUNCE]
 ]
 const START_RANGE := [2.30,3.55,7.70,11.3,9.0,2.45,5.80,5.2]
-const ENCOUNTERS := [
-	[0,0,0,0,0,1,3,5,5],
-	[0,0,0,1,1,2,3,5,5,7],
-	[0,0,0,1,1,2,2,3,5,5,6,7],
-	[0,0,1,1,2,2,3,3,5,5,6,7,7],
-	[0,1,1,2,2,3,3,5,5,6,6,7]
-]
 
 static func choose(kind: int, index: int, distance: float, below_half: bool, wave: int = 0) -> Dictionary:
 	if kind == 3:

@@ -156,7 +156,7 @@ func absorb(fight, mob, beat: Array, damage: float) -> bool:
 	brace_kick = 1.0
 	fight.feedback.emit("block",0.70 if red else 0.52)
 	if red:
-		fight._take_damage(damage * 0.15)
+		fight._take_damage(damage * 0.15, false, mob.body.position-fight.hero.position)
 	return true
 
 func contact(fight, mob, at: Vector3) -> bool:

@@ -2,14 +2,14 @@ extends RefCounted
 
 # Magnitudes are relative to the shared, 1.335 m high unarmed sludge mesh.
 # Boots lift a fighter's torso. The smaller multiplier preserves that silhouette.
-const SCALES := [2.52,2.40,2.42,2.58,3.12,2.05,2.60,2.53]
+const SCALES := [2.15,2.07,2.42,2.20,3.12,1.88,2.47,2.25]
 const MOUTH := Vector3(0.0,0.415,0.65)
 const CAST_OFFSETS := [Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT,Vector2.UP,Vector2(0.707,0.707),Vector2(-0.707,0.707),Vector2(-0.707,-0.707),Vector2(0.707,-0.707)]
 static var triangles: Dictionary[Mesh,TriangleMesh] = {}
 
 static func fit(body: Node3D, kind: int) -> float:
 	var scale_factor := float(SCALES[kind])
-	var width := 1.13 if kind==1 else 1.0
+	var width := 1.06 if kind==1 else 1.0
 	body.scale = Vector3(width,1.0,width)
 	body.set_meta("size",scale_factor)
 	var puppet := body.get_meta("puppet") as Node3D

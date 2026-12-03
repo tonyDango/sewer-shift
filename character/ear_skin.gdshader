@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode ambient_light_disabled, cull_disabled;
+render_mode unshaded, cull_disabled;
 uniform sampler2D source_ear : source_color, filter_linear_mipmap, repeat_disable;
 uniform float side = 1.0;
 uniform vec3 anchor;
@@ -14,9 +14,5 @@ void vertex() {
 	exposure = smoothstep(-0.15, 0.40, dot(NORMAL, normalize(vec3(side*0.952,0.015,0.305))));
 }
 void fragment() {
-	vec3 pigment=mix(COLOR.rgb, texture(source_ear, ear_uv).rgb, exposure * 0.60);
-	ALBEDO=pigment;
-	EMISSION=pigment*.62;
-	ROUGHNESS=.77;
+	ALBEDO = mix(COLOR.rgb, texture(source_ear, ear_uv).rgb, exposure * 0.86);
 }
-#include "res://character/head_skin_light.gdshaderinc"

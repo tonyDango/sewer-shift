@@ -2,6 +2,7 @@ extends CanvasLayer
 
 signal portrait_toggled(close: bool)
 signal portrait_turned(amount: float)
+signal portrait_faced(angle: float)
 signal mode_changed(mode: String)
 signal start_requested
 signal resume_requested
@@ -27,6 +28,7 @@ var mode := "shooter"
 var page := ""
 var return_page := ""
 var close_portrait := false
+var portrait_detail := true
 var latest := {}
 var upgrade_keys: Array[String] = []
 var cinema: Control
@@ -69,6 +71,10 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	regular = _font(false)
 	bold = _font(true)
+	var title_face := FontVariation.new()
+	title_face.base_font = display_font
+	title_face.fallbacks = [bold]
+	display_font = title_face
 	mono = SystemFont.new()
 	mono.font_names = PackedStringArray(["Cascadia Mono", "Consolas", "DejaVu Sans Mono", "Microsoft YaHei UI", "Noto Sans CJK SC"])
 	mono.font_weight = 650
@@ -128,7 +134,7 @@ func _clear(next: String, darkness := 0.0) -> void:
 	cinema.visible = false
 	var previous := page
 	page = next
-	printed_scene.visible = next == "menu" or (next in ["help","settings"] and return_page == "menu")
+	printed_scene.visible = (next == "menu" and not close_portrait) or (next in ["help","settings"] and return_page == "menu")
 	if page_turn and page_turn.is_valid():
 		page_turn.kill()
 	stage.modulate.a = 1.0
@@ -248,7 +254,12 @@ func _pick_mode(chosen: String) -> void:
 
 func _toggle_portrait() -> void:
 	close_portrait = not close_portrait
+	portrait_detail = true
 	portrait_toggled.emit(close_portrait)
+	show_menu()
+
+func _toggle_portrait_framing() -> void:
+	portrait_detail = not portrait_detail
 	show_menu()
 
 func _return_from_sheet() -> void:
@@ -263,15 +274,19 @@ func _choose(id: String) -> void:
 	page = "choosing"
 	upgrade_chosen.emit(id)
 
-func show_damage() -> void:
+func show_damage(bearing: Vector2, power: float, absorbed: bool) -> void:
 	if page != "hud" or not widgets.has("damage_edge"):
 		return
 	var edge: ColorRect = widgets.damage_edge
+	var ink := edge.material as ShaderMaterial
+	edge.show()
 	if damage_fade and damage_fade.is_valid():
 		damage_fade.kill()
-	edge.modulate.a = 1.0
+	ink.set_shader_parameter("bearing", bearing)
+	ink.set_shader_parameter("shielded", absorbed)
+	ink.set_shader_parameter("impact", 0.52 + power * 0.48)
 	damage_fade = edge.create_tween()
-	damage_fade.tween_property(edge,"modulate:a",0.0,0.36)
+	damage_fade.tween_property(ink,"shader_parameter/impact",0.0,0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func show_notice(message: String, tint: Color = GOLD) -> void:
 	if page == "hud" and is_instance_valid(toast_text):

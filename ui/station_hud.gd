@@ -24,6 +24,7 @@ class Sight extends Control:
 	var on_target := false
 	var blue := false
 	var scoped := false
+	var focus := 0.0
 	var melee := false
 	var hit_pulse := 0.0
 	var kill_pulse := 0.0
@@ -52,6 +53,11 @@ class Sight extends Control:
 					for side in [-1,1]:
 						var x:=float(side)
 						stroke(center+Vector2(15*x,-3),center+Vector2(15*x,3),Color("#aedfd2"),1.1)
+					for quadrant in [0,1]:
+						var a := -PI * 0.72 + float(quadrant) * PI
+						draw_arc(center,21,a,a+1.38,22,ink,3.2,true)
+						if focus > 0.015:
+							draw_arc(center,21,a,a+1.38*focus,22,Color("#ffcc79") if focus>=0.99 else Color("#9edfd6"),2.1,true)
 			draw_circle(center,2.45,ink,true,-1,true)
 			draw_circle(center,1.25,ivory,true,-1,true)
 		elif tell<0:
@@ -146,7 +152,6 @@ func show_hud() -> void:
 	var mat:=ShaderMaterial.new()
 	mat.shader=preload("res://damage_edge.gdshader")
 	edge.material=mat
-	edge.modulate.a=0
 	u._place(edge,u.stage,Rect2(0,0,1280,720))
 	w.damage_edge=edge
 	var sight:=Sight.new()
@@ -168,7 +173,7 @@ func show_hud() -> void:
 	w.guard_move=w.guard_alert
 	var vital:=_panel_group(Rect2(20,17,290,96),Vector2(-1,-1))
 	_art(vital,"seal",Rect2(0,4,63,65))
-	_text(vital,Rect2(66,0,64,27),"生命",17,PAPER,"title")
+	w.vital_title=_text(vital,Rect2(66,0,96,27),"生命",17,PAPER,"title")
 	w.hp=_text(vital,Rect2(192,-4,75,33),"120",27,PAPER,"number",HORIZONTAL_ALIGNMENT_RIGHT)
 	w.health_fill=_art(vital,"health_pipe",Rect2(60,27,212,16))
 	if rush:
@@ -184,8 +189,8 @@ func show_hud() -> void:
 			w.route_marks[id]=mark
 		w.build_state=_text(vital,Rect2(65,71,385,27),"",15,COPPER)
 		w.level=_text(vital,Rect2(68,46,82,23),"工阶 01",15,MUTED)
-		w.exp_fill=_art(vital,"xp_pipe",Rect2(146,54,78,6))
-		w.xp=_text(vital,Rect2(225,46,42,22),"0/8",14,MUTED,"number",HORIZONTAL_ALIGNMENT_RIGHT)
+		w.exp_fill=_art(vital,"xp_pipe",Rect2(142,54,74,6))
+		w.xp=_text(vital,Rect2(218,46,71,22),"",14,MUTED,"number",HORIZONTAL_ALIGNMENT_RIGHT)
 	var status:=_panel_group(Rect2(945,13,311,91),Vector2(1,-1))
 	if rush:
 		w.clock=_text(status,Rect2(116,-1,194,37),"第一战",25,PAPER,"title",HORIZONTAL_ALIGNMENT_RIGHT)
@@ -236,6 +241,13 @@ func show_hud() -> void:
 		states.append(_text(slot,Rect2(73,27,62,24),"",16,MUTED))
 	w.skill_bars=glyphs
 	w.charges=states
+	var flag:=_panel_group(Rect2(862,586,391,39),Vector2(1,1))
+	flag.hide()
+	w.ready_flag=flag
+	var stripe: ColorRect=u._rect(flag,Rect2(75,1,316,36),Color("#13231ef2"))
+	u._rect(stripe,Rect2(0,0,316,2),GOLD)
+	u._rect(stripe,Rect2(0,3,4,30),GOLD)
+	w.ready_label=_text(flag,Rect2(85,0,298,38),"",20,GOLD,"title",HORIZONTAL_ALIGNMENT_CENTER)
 	u.toast_text=_text(u.stage,Rect2(274,519,732,42),"",22,GOLD,"title",HORIZONTAL_ALIGNMENT_CENTER)
 	if not u.latest.is_empty():
 		update_hud(u.latest)
@@ -247,7 +259,13 @@ func update_hud(s: Dictionary) -> void:
 		return
 	var hp:=float(s.get("hp",100))
 	var maximum:=maxf(1,float(s.get("max_hp",100)))
+	var deficit := 0.35 - hp/maximum
+	var critical := smoothstep(0.0,0.035,deficit) * (0.45 + 0.55 * clampf(deficit/0.21,0.0,1.0))
+	w.damage_edge.material.set_shader_parameter("critical",critical)
+	w.damage_edge.visible = critical>0.0 or (u.damage_fade != null and u.damage_fade.is_running())
 	w.hp.text=str(ceili(hp))
+	w.vital_title.text="生命 · 盾" if s.get("shield",false) else "生命"
+	w.vital_title.modulate=BLUE if s.get("shield",false) else Color.WHITE
 	w.hp.tooltip_text="生命 %d / %d" % [ceili(hp),ceili(maximum)]
 	w.health_fill.update_state(hp/maximum,Color("#ff9171") if hp/maximum<.3 else Color("#cb563a"),hp/maximum<.3)
 	var rush:bool=u.mode=="boss_rush"
@@ -307,13 +325,12 @@ func update_hud(s: Dictionary) -> void:
 		w.level.text="工阶 %02d" % int(s.get("level",1))
 		var xp:=float(s.get("xp",0.0))
 		var target:=maxf(1,float(s.get("xp_next",8.0)))
-		w.exp_fill.update_state(xp/target,u._tone())
+		w.exp_fill.update_state(xp/target,GOLD if xp/target >= 0.82 else u._tone(),xp/target >= 0.82)
 		w.xp.text="%d/%d" % [floori(xp),ceili(target)]
 		var rig: Dictionary=s.get("build",{})
-		w.skill_names[0].text="破堤冲撞" if rig.has("ram_master") else ("冲泵突进" if rig.has("ram_core") else "水压突进")
-		w.skill_names[1].text="凝网弹" if rig.has("foam_core") else "凝流弹"
-		var beam_name:="贯流联电" if rig.has("bore_master") and rig.has("foam_master") else ("联电水束" if rig.has("foam_master") else "贯流水束")
-		w.skill_names[2].text=beam_name if rig.has("foam_master") or rig.has("bore_master") else "超压光束"
+		w.skill_names[0].text=str(s.get("water_skill_q","水压突进"))
+		w.skill_names[1].text=str(s.get("water_skill_e","凝流弹"))
+		w.skill_names[2].text=str(s.get("water_skill_x","超压光束"))
 		var primary:=str(s.get("water_primary",""))
 		var status_text:=str(s.get("water_status",""))
 		var offset:=64
@@ -332,12 +349,14 @@ func update_hud(s: Dictionary) -> void:
 		var capacity:=maxi(1,int(s.get("capacity",24)))
 		var reload:=float(s.get("reload_progress",-1.0))
 		var ads:=bool(s.get("aiming",false))
-		if w.sight.scoped!=ads:
+		var focus:=clampf(float(s.get("water_focus",0)),0,1)
+		if w.sight.scoped!=ads or not is_equal_approx(w.sight.focus,focus):
 			w.sight.scoped=ads
+			w.sight.focus=focus
 			w.sight.queue_redraw()
 		w.ammo.text="∞" if active_laser>0 else "%02d" % ammo
 		w.capacity.text="无限水量" if active_laser>0 else "/ %d" % capacity
-		w.gun_state.text="超压喷射" if active_laser>0 else ("换匣  %d%%" % roundi(reload*100) if reload>=0 else ("开镜  ·  R 换匣" if ads else "R  换水匣"))
+		w.gun_state.text=str(w.skill_names[2].text) if active_laser>0 else ("换匣  %d%%" % roundi(reload*100) if reload>=0 else (("聚焦就绪" if focus>=0.99 else "稳住准星") if ads else "R  换水匣"))
 		var amount:=active_laser/laser_duration if active_laser>0 else (reload if reload>=0 else float(ammo)/capacity)
 		w.ammo_fill.update_state(amount,GOLD if reload>=0 or active_laser>0 else u._tone())
 		w.ammo_dial.update_state(amount,u._tone(),active_laser>0.0)
@@ -356,6 +375,20 @@ func update_hud(s: Dictionary) -> void:
 	if w.boss.visible:
 		w.boss_title.text=str(s.get("boss_name","高危污染源")) if rush else "冠冕污王"
 		w.boss_fill.update_state(boss_hp/maxf(1,boss_max),RED)
+
+func signal_ready() -> void:
+	if u.page != "hud" or not u.widgets.has("ready_flag"):
+		return
+	var flag: Control = u.widgets.ready_flag
+	var key := "R" if u.mode=="boss_rush" else "X"
+	u.widgets.ready_label.text = "%s 满压   ·   %s" % [u.widgets.skill_names[2].text,key]
+	flag.modulate.a = 0.2
+	flag.show()
+	var ink := flag.create_tween()
+	ink.tween_property(flag,"modulate:a",1.0,0.14)
+	ink.tween_interval(2.05)
+	ink.tween_property(flag,"modulate:a",0.0,0.40)
+	ink.tween_callback(flag.hide)
 
 func set_water_impact(hit: float,killed: float) -> void:
 	if u.page!="hud" or not u.widgets.has("sight"): return

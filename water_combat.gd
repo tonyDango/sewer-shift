@@ -12,6 +12,8 @@ const DASH_TRAVEL := 5.4
 const BASE_RANGE := 30.0
 
 var rig := Rig.new()
+var patterns := preload("res://nozzle_combat.gd").new()
+var nozzle := ""
 var fx: Node3D
 var ammo := MAGAZINE
 var capacity := MAGAZINE
@@ -76,6 +78,8 @@ func start(fight) -> void:
 	fx = Effects.new()
 	fx.name = "WaterEffects"
 	fight.arena_content.add_child(fx)
+	patterns.mount(fx)
+	rig.set_nozzle(nozzle)
 
 func suspend() -> void:
 	buffered = 0
@@ -98,6 +102,8 @@ func stop() -> void:
 
 func refresh_build(fight) -> void:
 	active_build = fight.stacks.duplicate()
+	nozzle = Builds.nozzle(active_build)
+	if is_instance_valid(rig.gun): rig.set_nozzle(nozzle)
 	route_snapshot = Builds.routes(active_build)
 	var leader := Builds.primary(active_build)
 	primary_route = "" if leader.is_empty() else str(Builds.ROUTE_DATA[leader][0])
@@ -120,6 +126,27 @@ func grant(fight, id: String) -> void:
 			fight.hp = minf(fight.max_hp, fight.hp + 20.0)
 	refresh_build(fight)
 
+func skill_names() -> Array:
+	var q := "水压突进"
+	var e := "凝流弹"
+	var x := "超压光束"
+	match nozzle:
+		"bore":
+			if active_build.has("bore_q"): q="回身穿井"
+			if active_build.has("bore_e"): e="卷扬水索"
+			if active_build.has("bore_master"): x="长虹总管"
+		"ember":
+			if active_build.has("ember_q"): q="火犁水遁"
+			if active_build.has("ember_e"): e="负压燃烧"
+			if active_build.has("ember_master"): x="熔炉泄洪"
+		"frost":
+			if active_build.has("frost_q"): q="冰轮换位"
+			if active_build.has("frost_e"): e="骤冷凝弹"
+			if active_build.has("frost_master"): x="极夜排枪"
+	if q=="水压突进" and active_build.has("ram_master"): q="破堤冲锋"
+	if e=="凝流弹" and active_build.has("foam_core"): e="凝网脉冲"
+	return [q,e,x]
+
 func _status() -> String:
 	var states: Array[String] = []
 	if fan_charges > 0:
@@ -132,8 +159,11 @@ func _status() -> String:
 	return "  /  ".join(states)
 
 func snapshot() -> Dictionary:
+	var skills := skill_names()
 	return {"ammo":ammo,"capacity":capacity,"reload_progress":reload_progress(),"aiming":aiming,
 		"laser_time":laser_time,"laser_duration":LASER_DURATION,"water_hit":hit_flash,"water_kill":kill_flash,"water_shots":shots_fired,
+		"water_nozzle":nozzle,"water_focus":patterns.focus,
+		"water_skill_q":skills[0],"water_skill_e":skills[1],"water_skill_x":skills[2],
 		"water_routes":route_snapshot,"water_status":_status(),"water_primary":primary_route}
 
 func reload_progress() -> float:
@@ -234,22 +264,26 @@ func _arc_chain(fight, source, charge: bool) -> bool:
 		var a: Vector3 = previous.body.position + Vector3.UP * previous.size
 		var b: Vector3 = nearby.body.position + Vector3.UP * nearby.size
 		fx.arc_link(a, b)
+		patterns.arc_contact(self,fight,nearby)
 		fight._hit(nearby, damage, Vector3.ZERO, charge)
 		lethal = lethal or nearby.hp <= 0.0
 		if active_build.has("foam_seed") and nearby.hp > 0.0:
 			_mark(fight, nearby, 3.0)
 		visited[nearby] = true
 		previous = nearby
+	if previous!=source:
+		patterns.arc_finish(self,fight,previous,charge)
+		patterns._feedback(self,"arc")
 	return lethal
 
 func _jet(fight, origin: Vector3, heading: Vector3, reach: float, damage: float,
-		limit: int, falloff: float, hits: Dictionary, boosted := false) -> int:
+		limit: int, falloff: float, hits: Dictionary, boosted := false, style := "water", charge := true) -> int:
 	var length := ray_length(origin, heading, reach)
 	var contacts := []
 	for mob in fight.mobs:
 		if mob.hp <= 0.0:
 			continue
-		var distance := hit_distance(mob, origin, heading)
+		var distance := hit_distance(mob, origin, heading, 0.15 if boosted else 0.03)
 		if distance < length:
 			contacts.append([distance, mob])
 	contacts.sort_custom(func(a,b): return a[0] < b[0])
@@ -258,14 +292,18 @@ func _jet(fight, origin: Vector3, heading: Vector3, reach: float, damage: float,
 		var mob = contacts[i][1]
 		var distance: float = contacts[i][0]
 		var amount := damage if i == 0 else damage * falloff
-		fight._hit(mob, amount, heading.slide(Vector3.UP) * 0.78)
+		fight._hit(mob, amount*patterns.weak_multiplier(self,fight,mob), heading.slide(Vector3.UP)*0.78, charge)
+		patterns.fallen(self,fight,mob)
 		fx.body_splash(origin + heading * distance, -heading, mob.hp <= 0.0)
 		hits[mob] = minf(hits.get(mob, INF), distance)
 		if i + 1 == limit:
 			length = distance
 	var end := origin + heading * length
-	fx.pulse(origin, end, boosted)
-	if count == 0:
+	match style:
+		"rail": patterns.fx.line(origin,end,patterns.Visuals.RAIL,0.16 if boosted else 0.065,0.145)
+		"ice": patterns.fx.needle(origin,end,boosted)
+		_: fx.pulse(origin,end,boosted)
+	if count == 0 and style=="water":
 		fx.spray(end, -heading, 0.65, 4)
 	return count
 
@@ -280,20 +318,23 @@ func fire(fight) -> bool:
 	var heading: Vector3 = shot.direction
 	ammo -= 1
 	shots_fired += 1
-	var boosted := active_build.has("bore_pulse") and shots_fired % 4 == 0
-	var piercing := 1 + int(active_build.has("bore_core")) + int(active_build.has("bore_master")) + int(boosted)
+	var focused := aiming and patterns.focus>=0.999
+	if focused: patterns.focus=0.0
 	var hits := {}
-	var count := _jet(fight, origin, heading, shot.range, 18.0 if boosted else 11.0,
-		piercing, 1.0 if active_build.has("bore_master") else 0.7, hits, boosted)
-	if active_build.has("bore_return") and count >= 2:
-		ammo = mini(capacity, ammo + 2)
-	if fan_charges > 0:
-		var angles := [-18, -9, 9, 18] if active_build.has("ram_master") else [-11, 11]
-		for angle in angles:
-			_jet(fight, origin, heading.rotated(Vector3.UP, deg_to_rad(angle)), 9.0, 6.0, 1, 1.0, hits)
-		fan_charges -= 1
-		if fan_charges == 0:
-			fan_time = 0.0
+	patterns.primary(self,fight,shot,hits,focused)
+	if fan_charges>0:
+		patterns.fan(self,fight,origin,heading,hits)
+		fan_charges-=1
+		if fan_charges==0: fan_time=0.0
+	if active_build.has("foam_hook") and patterns.probe:
+		patterns.probe=false
+		for mob in hits:
+			if mob.hp>0.0: _mark(fight,mob,4.5)
+	if active_build.has("foam_redline") and shots_fired%6==0:
+		for mob in fight.mobs:
+			if mob.hp>0.0 and _marked(fight,mob):
+				_arc_chain(fight,mob,true)
+				break
 	var marked = null
 	var nearest := INF
 	var defeated := false
@@ -309,28 +350,35 @@ func fire(fight) -> bool:
 			fight.e_cd = maxf(0.0, fight.e_cd - 0.5)
 		var chain_kill := _arc_chain(fight, marked, true)
 		defeated = defeated or chain_kill
-	fx.sound("shot")
 	if not hits.is_empty():
 		_confirm_hit(defeated)
 	recoil = 1.0
-	cooldown = SHOT_PERIOD / (1.0 + 0.11 * fight._rank("cadence"))
+	cooldown = 0.16 if nozzle=="ember" else (0.18 if nozzle=="frost" else SHOT_PERIOD)
 	if ammo == 0:
+		if active_build.has("ram_reserve") and patterns.reserve_timer<=0.0:
+			fight.q_cd=0.0
+			patterns.reserve_timer=8.0
 		reload(fight)
 	return true
 
 func _ram_segment(fight, a: Vector3, b: Vector3) -> void:
-	if not active_build.has("ram_master") or a.distance_squared_to(b) < 0.00001:
+	var ram := active_build.has("ram_master")
+	var hot := active_build.has("ember_q")
+	if (not ram and not hot and not active_build.has("frost_ram")) or a.distance_squared_to(b)<0.00001:
 		return
 	var contact := false
 	var lethal := false
 	for mob in fight.mobs:
 		if mob.hp <= 0.0 or dash_touched.has(mob):
 			continue
+		if not ram and not hot and patterns.mark_until(mob,"ice_until")<=fight.clock:
+			continue
 		var point := Geometry3D.get_closest_point_to_segment(mob.body.position, a, b)
-		if point.distance_squared_to(mob.body.position) > pow(0.7 + mob.size * 0.6, 2):
+		if point.distance_squared_to(mob.body.position) > pow((2.2 if hot else 0.7) + mob.size * 0.6, 2):
 			continue
 		dash_touched[mob] = true
-		fight._hit(mob, 18.0, dash_direction * 2.5, laser_time <= 0.0)
+		patterns.dash_contact(self,fight,mob)
+		if ram: fight._hit(mob,18.0,dash_direction*2.5,laser_time<=0.0)
 		fx.body_splash(mob.body.position + Vector3.UP * mob.size, -dash_direction, mob.hp <= 0.0)
 		contact = true
 		lethal = lethal or mob.hp <= 0.0
@@ -360,7 +408,8 @@ func cast(fight,id: String) -> bool:
 			if active_build.has("ram_tank"):
 				reload_elapsed = -1.0
 				ammo = mini(capacity, ammo + 6)
-			fight.q_cd = 10.0
+			fight.q_cd = 2.0 if laser_time>0 and active_build.has("ram_redline") else 10.0
+			patterns.dash_start(self,fight)
 			fx.sound("dash")
 		"e":
 			if fight.e_cd>0.0:
@@ -374,6 +423,12 @@ func cast(fight,id: String) -> bool:
 			recoil = 0.95
 			fight.e_cd = 10.0
 			var center: Vector3 = contact.end
+			if active_build.has("ember_e"):
+				patterns.fx.nova(center,3.7,patterns.Visuals.FLAME)
+				patterns._feedback(self,"blast")
+			elif active_build.has("frost_e"):
+				patterns.fx.nova(center,3.7,patterns.Visuals.ICE)
+				patterns._feedback(self,"shatter")
 			var struck := false
 			var defeated := false
 			for mob in fight.mobs:
@@ -389,6 +444,7 @@ func cast(fight,id: String) -> bool:
 					fx.bind_target(mob.body,mob.size,duration)
 					if active_build.has("foam_core"):
 						_mark(fight, mob, 4.5)
+					patterns.control_hit(self,fight,mob,center)
 				struck = true
 				defeated = defeated or mob.hp<=0.0
 			if struck:
@@ -396,6 +452,8 @@ func cast(fight,id: String) -> bool:
 		"r":
 			if fight.ult<100.0 or laser_time>0.0:
 				return false
+			patterns.volley_timer=0.0
+			if active_build.has("ram_redline"): fight.q_cd=minf(fight.q_cd,2.0)
 			laser_time = LASER_DURATION
 			laser_tick = 0.0
 			reload_elapsed = -1.0
@@ -417,33 +475,35 @@ func _beam(fight,dt: float) -> void:
 		width *= 1.6
 		damage *= 1.25
 	var end := origin+heading*distance
-	fx.beam_live(origin,end,width,fight.phase)
-	laser_tick -= dt
+	laser_tick-=dt
+	var hits:={}
+	var elemental:=patterns.ultimate(self,fight,shot,hits,dt)
+	if not elemental: fx.beam_live(origin,end,width,fight.phase)
 	if laser_tick<=0.0:
-		laser_tick += 0.095
-		var struck := false
-		var defeated := false
-		var source = null
-		var nearest := INF
-		for mob in fight.mobs:
-			if mob.hp<=0.0:
-				continue
-			var contact := hit_distance(mob,origin,heading,width*0.48)
-			if contact<distance:
-				if active_build.has("foam_master") and arc_cd <= 0.0 and contact < nearest and _marked(fight, mob):
-					source = mob
-					nearest = contact
+		laser_tick+=0.115 if elemental else 0.095
+		if not elemental:
+			for mob in fight.mobs:
+				if mob.hp<=0.0: continue
+				var contact:=hit_distance(mob,origin,heading,width*0.48)
+				if contact>=distance: continue
 				fight._hit(mob,damage,heading.slide(Vector3.UP)*0.65,false)
 				fx.spray(origin+heading*contact,-heading,0.83,6)
-				struck = true
-				defeated = defeated or mob.hp<=0.0
-		if source != null:
-			arc_cd = 0.4
-			var chain_kill := _arc_chain(fight, source, false)
-			defeated = defeated or chain_kill
-		if struck:
-			_confirm_hit(defeated,true)
-		fx.spray(end,-heading,1.4,9)
+				hits[mob]=contact
+			fx.spray(end,-heading,1.4,9)
+		var defeated:=false
+		var source=null
+		var nearest:=INF
+		for mob in hits:
+			defeated=defeated or mob.hp<=0.0
+			if mob.hp>0 and active_build.has("foam_live"): _mark(fight,mob,2.0)
+			if active_build.has("foam_master") and arc_cd<=0.0 and hits[mob]<nearest and _marked(fight,mob):
+				source=mob
+				nearest=hits[mob]
+		if source!=null:
+			arc_cd=0.4
+			var chain_kill:=_arc_chain(fight,source,false)
+			defeated=defeated or chain_kill
+		if not hits.is_empty(): _confirm_hit(defeated,true)
 	laser_time = maxf(0.0,laser_time-dt)
 	if laser_time<=0.0:
 		fx.stop_beam()
@@ -468,6 +528,7 @@ func tick(fight, dt: float) -> void:
 				if mob.hp > 0.0 and _marked(fight, mob):
 					marked_count += 1
 	fx.tick(dt)
+	patterns.tick(self,fight,dt)
 	cooldown = maxf(0.0,cooldown-dt)
 	hit_flash = maxf(0.0,hit_flash-dt)
 	kill_flash = maxf(0.0,kill_flash-dt)
@@ -482,6 +543,7 @@ func tick(fight, dt: float) -> void:
 		if reload_elapsed>=reload_length:
 			reload_elapsed = -1.0
 			ammo = capacity
+			patterns.probe=true
 	if not Input.is_action_pressed("fire") or Input.is_action_just_pressed("fire"):
 		press_armed = true
 	if Input.is_action_just_pressed("fire") and press_armed and reload_elapsed<0.0:
@@ -497,6 +559,7 @@ func tick(fight, dt: float) -> void:
 	var dodge: bool = fight.evade.busy()
 	aiming = Input.is_action_pressed("aim") and not dodge and reload_elapsed<0.0 and dash_elapsed<0.0
 	ads = lerpf(ads,float(aiming),1-exp(-14.0*dt))
+	patterns.acquire_focus(self,dt)
 	var stick := Input.get_vector("move_left","move_right","move_up","move_down")
 	var flat: Vector3 = fight._view_direction()
 	var walk := flat.cross(Vector3.UP)*stick.x-flat*stick.y
@@ -522,11 +585,14 @@ func tick(fight, dt: float) -> void:
 			if dash_spray<=0.0:
 				dash_spray = 0.037
 				fx.spray(fight.hero.position+Vector3.UP*0.20,-dash_direction,1.2,7)
+				if active_build.has("ember_q"):
+					patterns.fx.flare(fight.hero.position+Vector3.UP*0.65,-dash_direction,2.3,0.4,false)
 			if t>=1.0:
+				patterns.dash_end(self,fight)
 				dash_elapsed = -1.0
 				dash_touched.clear()
 		else:
-			var pace := (3.0 if aiming else 4.85)*(1.0+0.10*float(fight._rank("speed")))
+			var pace := (3.0 if aiming and not active_build.has("optic_breath") else 4.85)*(1.0+0.10*float(fight._rank("speed")))
 			fight.hero.position = fight._bound(fight.hero.position+walk*pace*dt,fight.LIMIT-0.5)
 		fight.facing = flat
 		fight.hero.rotation.y = lerp_angle(fight.hero.rotation.y,atan2(flat.x,flat.z),1-exp(-25.0*dt))

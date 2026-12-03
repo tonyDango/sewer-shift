@@ -4,6 +4,7 @@ uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform vec4 dermis : source_color = vec4(.7,.51,.42,1.);
 uniform bool finger=false;
 uniform bool articulate=false;
+uniform bool nape=false;
 uniform vec4 wrist_spin=vec4(0.,0.,0.,1.);
 uniform vec3 wrist_slide=vec3(0.);
 varying vec3 local_point;
@@ -44,4 +45,16 @@ void fragment(){
 		tint*=vec3(1.+knuckle*.046,1.-knuckle*.022,1.-knuckle*.028)*(1.-crease*.10);
 	}
 	ALBEDO=tint+vec3(.020,.012,.008)*rim;
+	if(nape){
+		float rear=smoothstep(.008,.071,-local.z);
+		float joins=rear*smoothstep(2.075,2.164,local.y);
+		vec3 match_skin=mix(vec3(.558,.416,.342),vec3(.626,.470,.390),smoothstep(.022,.091,abs(local.x)));
+		ALBEDO=mix(ALBEDO,match_skin*(1.+.014*grain_value.r),joins);
+		float mastoid=smoothstep(.044,.068,abs(local.x))*smoothstep(.009,.036,-local.z);
+		float exposed=(local.y-2.169)/.012;
+		float edge=(local.y-2.174)/.012;
+		float under=(local.y-2.154)/.007;
+		vec3 warmth=mix(vec3(.013,-.011,-.023),vec3(.036,.004,-.006),smoothstep(-.025,.025,local.x));
+		ALBEDO+=mastoid*(vec3(.094,.091,.079)*exp(-exposed*exposed)+warmth*exp(-edge*edge)-vec3(.059,.073,.069)*exp(-under*under));
+	}
 }

@@ -72,7 +72,7 @@ const SHEARS_TEETH := {
 }
 
 const SHEARS := {
-	"name":"环锯剪匠", "outfit":"shears", "kind":5, "hp":650.0, "power":20.0, "speed":3.68, "scale":1.45,
+	"name":"环锯剪匠", "outfit":"shears", "kind":5, "hp":835.0, "power":20.0, "speed":3.68, "scale":1.45,
 	"phases":["对齿","绞合"], "deck":[SHEARS_MARK, SHEARS_SEAM, SHEARS_POUNCE, SHEARS_JAW, SHEARS_HINGE],
 	"fury":SHEARS_MILL, "encore":SHEARS_TEETH,
 	"far":5.25, "cadence":[1,4,3,2,0]
@@ -151,7 +151,7 @@ const BELL_FUNERAL := {
 }
 
 const BELL := {
-	"name":"沉钟刽子手", "outfit":"bell", "kind":4, "hp":765.0, "power":23.0, "speed":2.95, "scale":1.00,
+	"name":"沉钟刽子手", "outfit":"bell", "kind":4, "hp":985.0, "power":23.0, "speed":2.95, "scale":1.00,
 	"phases":["试鸣","丧钟"], "deck":[BELL_MEASURE, BELL_TOLL, BELL_HANG, BELL_RAIL, BELL_ECHO, BELL_SWING],
 	"fury":BELL_VESPERS, "encore":BELL_FUNERAL,
 	"far":5.65, "cadence":[1,4,5,3,2,0]
@@ -246,7 +246,7 @@ const ADMIRAL_TEMPEST := {
 }
 
 const ADMIRAL := {
-	"name":"黑潮提督", "outfit":"admiral", "kind":5, "hp":920.0, "power":25.0, "speed":3.85, "scale":1.59,
+	"name":"黑潮提督", "outfit":"admiral", "kind":5, "hp":1200.0, "power":25.0, "speed":3.85, "scale":1.59,
 	"phases":["巡航","封港"], "deck":[ADMIRAL_SALUTE, ADMIRAL_CROSS, ADMIRAL_BOARD, ADMIRAL_ANCHOR, ADMIRAL_CHART, ADMIRAL_WAKE, ADMIRAL_FLAG],
 	"fury":ADMIRAL_BLOCKADE, "encore":ADMIRAL_TEMPEST,
 	"far":5.25, "cadence":[1,4,5,3,6,2,0]

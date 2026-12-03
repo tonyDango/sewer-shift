@@ -4,13 +4,27 @@ const Form = preload("res://character/head_form.gd")
 
 # The boundary vertices are shared in position with the photographed facial mask.
 # The remaining rings model the cranial vault, occiput and underside of the jaw.
+static var rim_uv := PackedVector2Array([
+	Vector2(0.383427,0.052039), Vector2(0.501910,0.042423), Vector2(0.611403,0.048891), Vector2(0.725857,0.077564),
+	Vector2(0.813808,0.129226), Vector2(0.881881,0.198138), Vector2(0.926496,0.271820), Vector2(0.955592,0.363587),
+	Vector2(0.963995,0.448969), Vector2(0.965615,0.533565), Vector2(0.956147,0.623117), Vector2(0.922375,0.716176),
+	Vector2(0.863820,0.788466), Vector2(0.795432,0.838507), Vector2(0.713182,0.881848), Vector2(0.643113,0.911325),
+	Vector2(0.569039,0.936147), Vector2(0.490742,0.955031), Vector2(0.401624,0.963181), Vector2(0.324898,0.958763),
+	Vector2(0.275789,0.943586), Vector2(0.243303,0.922652), Vector2(0.215791,0.897747), Vector2(0.182885,0.862817),
+	Vector2(0.159546,0.825272), Vector2(0.137013,0.765025), Vector2(0.115923,0.680748), Vector2(0.102492,0.598028),
+	Vector2(0.093549,0.519337), Vector2(0.080777,0.439189), Vector2(0.070216,0.352287), Vector2(0.071303,0.279335),
+	Vector2(0.088110,0.206533), Vector2(0.128135,0.144163), Vector2(0.197784,0.096730), Vector2(0.279519,0.068814),
+])
+
 class Surface:
 	var points := PackedVector3Array()
 	var shades := PackedColorArray()
 	var normals := PackedVector3Array()
+	var coordinates := PackedVector2Array()
 	var indices := PackedInt32Array()
 
-	func vertex(p: Vector3, c: Color) -> int:
+	func vertex(p: Vector3, c: Color, coord:=Vector2.ZERO) -> int:
+		coordinates.append(coord)
 		points.append(p)
 		shades.append(c)
 		normals.append(Vector3.ZERO)
@@ -44,6 +58,7 @@ class Surface:
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = points
 		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_TEX_UV] = coordinates
 		arrays[Mesh.ARRAY_COLOR] = shades
 		arrays[Mesh.ARRAY_INDEX] = indices
 		var mesh := ArrayMesh.new()
@@ -94,6 +109,12 @@ static func attach(parent: Node3D, outline: Array, lm: Dictionary) -> void:
 			var p := pa.cubic_interpolate(pb,_along(prev,segment,t),_along(after,segment,t),u)
 			# The scanned face border is piecewise linear at its original landmarks.
 			p = pa.lerp(pb,u).lerp(p,smoothstep(0.0,0.12,float(ring)/(ring_count-1)))
+			# Follow the curve of the submental pad and lift the jaw angle in
+			# front of the ear. Keep the first ring welded to the fitted GLB.
+			var underside := 1.0 - smoothstep(0.035,0.106,p.y)
+			var pad := exp(-pow((p.z-0.030)/0.044,2.0))
+			var angle := exp(-pow((p.z+0.065)/0.037,2.0))
+			p.y += (-0.011*pad+0.012*angle)*underside*smoothstep(0.0,7.0,float(ring))
 			p = Form.skin(p)
 			var seam := skin
 			if seam_colors.size()==outline.size():
@@ -102,7 +123,7 @@ static func attach(parent: Node3D, outline: Array, lm: Dictionary) -> void:
 			var blend := smoothstep(0.0,12.0,float(ring))
 			var color := seam.lerp(warm,blend)
 			color.a = blend
-			shell.vertex(p,color)
+			shell.vertex(p,color,rim_uv[section].lerp(rim_uv[(section+1)%rim_uv.size()],u))
 		if ring == 0:
 			continue
 		for i in count:

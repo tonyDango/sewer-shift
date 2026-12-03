@@ -310,12 +310,16 @@ func _portrait_menu(stage: Control) -> void:
 	var pg:=surface("ticket",Rect2(42,48,229,63),stage)
 	pg.rotation=-0.025
 	label(pg,Rect2(11,9,80,41),"夜勤",19,OXIDE,true,true)
-	label(pg,Rect2(105,9,111,41),"值勤员近照",16,SOOT,true)
-	var back:=button(stage,Rect2(44,631,214,54),"返回全身",u._toggle_portrait,"lead",22)
+	label(pg,Rect2(105,9,111,41),"值勤员近照" if u.portrait_detail else "值勤员全身",16,SOOT,true)
+	var back:=button(stage,Rect2(44,631,205,54),"返回主菜单",u._toggle_portrait,"lead",22)
 	back.name="ReturnFullBody"
+	var frame:=button(stage,Rect2(268,639,143,45),"看全身" if u.portrait_detail else "看头部",u._toggle_portrait_framing,"sign",17)
+	var front:=button(stage,Rect2(500,642,98,42),"正面",func(): u.portrait_faced.emit(0.0),"sign",17)
+	var side:=button(stage,Rect2(611,642,98,42),"侧面",func(): u.portrait_faced.emit(-PI/2.0),"sign",17)
+	var rear:=button(stage,Rect2(722,642,98,42),"背面",func(): u.portrait_faced.emit(PI),"sign",17)
 	var left:=button(stage,Rect2(947,642,118,42),"向左转",func(): u.portrait_turned.emit(-0.33),"sign",17)
 	var right:=button(stage,Rect2(1082,642,118,42),"向右转",func(): u.portrait_turned.emit(0.33),"sign",17)
-	_focus_loop([back,left,right])
+	_focus_loop([back,frame,front,side,rear,left,right])
 	back.grab_focus()
 
 func _focus_loop(items: Array) -> void:
@@ -356,11 +360,11 @@ func show_help(origin: String, manual_mode: String = "") -> void:
 	if shooter:
 		rows=[
 			["左键","射水","点按射一发，按住持续连发。"],
-			["右键","开镜","按住瞄准，松开回到腰射。"],
+			["右键","聚焦瞄准","稳住准星蓄满聚焦。主喷头决定聚焦射击方式。"],
 			["R","更换水匣","打空会自动换匣，也可提前手动更换。"],
-			["Q","水压突进","向移动方向推进，无移动输入时向前冲。"],
-			["E","凝流弹","朝准星发射，束缚命中处附近的敌人。"],
-			["X","超压光束","满压后启动，持续喷射期间不耗弹。"]
+			["Q","水压突进","向移动方向推进。改装能改变突进的攻击方式。"],
+			["E","凝流弹","朝准星发射控制弹。改装能改变命中效果。"],
+			["X","超压喷射","满压后听到鸣铃，按 X 释放当前喷头的大招。"]
 		]
 	else:
 		rows=[

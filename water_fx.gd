@@ -33,7 +33,15 @@ var water_mat := StandardMaterial3D.new()
 var foam_mat := StandardMaterial3D.new()
 var electric_mat := StandardMaterial3D.new()
 var rng := RandomNumberGenerator.new()
-const AUDIO := {"shot":preload("res://audio/water_shot.wav"),"reload":preload("res://audio/water_reload.wav"),"lock":preload("res://audio/water_lock.wav"),"dash":preload("res://audio/water_dash.wav"),"control":preload("res://audio/water_control.wav"),"overdrive":preload("res://audio/water_overdrive.wav")}
+const WATER_SHOTS := [preload("res://audio/water_shot.wav"),preload("res://audio/water_shot_b.wav"),preload("res://audio/water_shot_c.wav")]
+const AUDIO := {
+	"reload":preload("res://audio/water_reload.wav"), "lock":preload("res://audio/water_lock.wav"),
+	"dash":preload("res://audio/water_dash.wav"), "control":preload("res://audio/water_control.wav"), "overdrive":preload("res://audio/water_overdrive.wav"),
+	"flame":preload("res://audio/flame.wav"), "frost":preload("res://audio/frost.wav"), "rail":preload("res://audio/rail.wav"),
+	"arc":preload("res://audio/arc.wav"), "blast":preload("res://audio/blast.wav"), "shatter":preload("res://audio/shatter.wav")
+}
+const SHOT_VOLUME := {"shot":-11.0,"flame":-13.3,"frost":-12.2,"rail":-9.0,"arc":-12.0,"blast":-11.0,"shatter":-10.0}
+var water_sample := 0
 
 func _ready() -> void:
 	rng.randomize()
@@ -122,9 +130,13 @@ func sound(id: String) -> void:
 		return
 	var voice := audio_slots[next_slot]
 	next_slot = (next_slot+1)%audio_slots.size()
-	voice.stream = AUDIO[id]
+	if id == "shot":
+		water_sample = (water_sample + rng.randi_range(1,2)) % WATER_SHOTS.size()
+		voice.stream = WATER_SHOTS[water_sample]
+	else:
+		voice.stream = AUDIO[id]
 	voice.pitch_scale = rng.randf_range(0.97,1.04)
-	voice.volume_db = -10.5 if id=="shot" else -7.0
+	voice.volume_db = float(SHOT_VOLUME.get(id,-7.0))
 	voice.play()
 
 func confirm_hit(lethal: bool, sustained: bool) -> void:

@@ -43,6 +43,7 @@ var display_gun = WaterRig.new()
 var display_armed := false
 var inspection := false
 var portrait_mix := 0.0
+var portrait_detail_mix := 1.0
 var portrait_angle := -0.28
 var mascots: Array[Node3D] = []
 var clock := 0.0
@@ -71,6 +72,12 @@ var hazard_voices: Array[AudioStreamPlayer3D] = []
 var next_hazard_voice := 0
 var pool_slot := 0
 var last_kill_tone := -1.0
+var xp_voices: Array[AudioStreamPlayer] = []
+var xp_slot := 0
+var xp_note := -1.0
+var xp_wait := 0.0
+var ready_voice: AudioStreamPlayer
+var ready_pending := false
 
 func _ready() -> void:
 	DisplayServer.window_set_min_size(Vector2i(800, 450))
@@ -110,6 +117,7 @@ func _ready() -> void:
 	add_child(ui)
 	ui.portrait_toggled.connect(_view_portrait)
 	ui.portrait_turned.connect(_turn_portrait)
+	ui.portrait_faced.connect(func(angle: float): portrait_angle = angle)
 	ui.mode_changed.connect(_select_mode)
 	ui.start_requested.connect(_start)
 	ui.restart_requested.connect(_start)
@@ -121,6 +129,7 @@ func _ready() -> void:
 	fight.upgrades_offered.connect(_offer)
 	fight.finished.connect(_finished)
 	fight.feedback.connect(_feedback)
+	fight.struck.connect(_struck)
 	fight.hazard_sounded.connect(_hazard_sound)
 	_audio()
 	_menu()
@@ -213,6 +222,17 @@ func _audio() -> void:
 		clips[cue] = load("res://audio/%s.wav" % cue)
 	for cue in ["sludge_inhale","sludge_jet","seismic_windup","seismic_impact"]:
 		clips[cue] = load("res://audio/%s.wav" % cue)
+	for cue in ["xp_pickup","ult_ready","shield_hit","sludge_pop","sludge_burst"]:
+		clips[cue] = load("res://audio/%s.wav" % cue)
+	for i in 3:
+		var droplet := AudioStreamPlayer.new()
+		add_child(droplet)
+		droplet.stream = clips.xp_pickup
+		xp_voices.append(droplet)
+	ready_voice = AudioStreamPlayer.new()
+	add_child(ready_voice)
+	ready_voice.stream = clips.ult_ready
+	ready_voice.volume_db = -5.5
 	for i in 5:
 		var source := AudioStreamPlayer3D.new()
 		source.unit_size = 7.5
@@ -293,10 +313,17 @@ func _tone(cue: String, strength: float = 1.0) -> void:
 	voice.play()
 
 func _feedback(cue: String, power: float) -> void:
+	if cue == "xp_pickup":
+		xp_note = maxf(xp_note,power)
+		return
+	if cue == "ult_ready":
+		ready_pending = true
+		return
+	if cue == "level" and xp_note >= 0.0:
+		xp_wait = 0.0
+		_play_notices(0.0)
 	if cue == "ult" and mode == "boss_rush":
 		burst_camera.prepare(fight)
-	if cue == "hurt" and state == "play":
-		ui.show_damage()
 	if cue == "parry" and state == "play":
 		clash_kick = 0.22
 		ui.show_notice("完美弹反")
@@ -312,14 +339,37 @@ func _feedback(cue: String, power: float) -> void:
 	elif cue == "block" and state == "play":
 		_tone("guard", 0.48)
 	if cue == "kill":
-		if mode == "shooter":
-			return
-		if clock - last_kill_tone < 0.14:
+		if power < 0.95 and clock - last_kill_tone < 0.095:
 			return
 		last_kill_tone = clock
+		_tone("sludge_burst" if power >= 0.58 else "sludge_pop",power)
+		return
 	_tone(cue, power)
 	if prefs.shake and cue in ["heavy","charged_thrust","hurt","q","e","ult","parry"]:
 		rumble = maxf(rumble, minf(0.24, power * 0.18))
+
+func _struck(toward_source: Vector3, strength: float, absorbed: bool) -> void:
+	var forward := combat_view.forward()
+	var bearing := Vector2(toward_source.dot(forward.cross(Vector3.UP)), -toward_source.dot(forward))
+	ui.show_damage(bearing.normalized(), strength, absorbed)
+
+func _play_notices(dt: float) -> void:
+	xp_wait = maxf(0.0, xp_wait - dt)
+	if xp_note >= 0.0 and xp_wait <= 0.0:
+		if not xp_voices.is_empty():
+			var voice := xp_voices[xp_slot]
+			xp_slot = (xp_slot + 1) % xp_voices.size()
+			voice.pitch_scale = 0.76 * pow(2.0, 1.35 * xp_note)
+			voice.volume_db = lerpf(-16.5, -11.2, xp_note)
+			voice.play()
+		xp_note = -1.0
+		xp_wait = 0.065
+	if ready_pending and ui.page == "hud":
+		ready_pending = false
+		if fight.ult >= 100.0:
+			ui.hud.signal_ready()
+			if ready_voice:
+				ready_voice.play()
 
 func _menu() -> void:
 	if mode == "shooter" and is_instance_valid(fight.hero):
@@ -360,26 +410,40 @@ func _select_mode(chosen: String) -> void:
 	elif mode == "boss_rush" and display_armed:
 		display_gun.unmount(mannequin)
 		display_armed = false
+	_show_inspection_gear()
 
 func _view_portrait(close: bool) -> void:
 	inspection = close
 	if not close:
 		portrait_angle = -0.28
+	_show_inspection_gear()
 	_tone("click", 0.6)
+
+func _show_inspection_gear() -> void:
+	if display_armed:
+		display_gun.gun.visible = not inspection
+	for arm in mannequin.get_meta("arms"):
+		arm[2].get_node("Plunger").visible = not inspection and not display_armed
+	for mob in mascots:
+		mob.visible = not inspection
 
 func _turn_portrait(amount: float) -> void:
 	portrait_angle = wrapf(portrait_angle + amount, -PI, PI)
 
 func _menu_camera() -> void:
 	var wide := Vector3(0.12 + 0.03*sin(clock*0.16), 1.75, 4.04)
-	var near := Vector3(0.04, 2.14, 1.74)
-	var subject := Vector3(-0.97, 1.39, 0).lerp(Vector3(-0.32, 2.277, 0.015), portrait_mix)
-	camera.fov = lerpf(36.8, 28.5, portrait_mix)
-	camera.position = MENU_ORIGIN + wide.lerp(near, portrait_mix)
+	var stand := Vector3(0,1.36,5.05).lerp(Vector3(0,2.25,1.32),portrait_detail_mix)
+	var inspect_at := Vector3(0,1.18,0).lerp(Vector3(0,2.277,0.015),portrait_detail_mix)
+	var subject := Vector3(-0.97, 1.39, 0).lerp(inspect_at,portrait_mix)
+	camera.fov = lerpf(36.8,lerpf(36.8,27.0,portrait_detail_mix),portrait_mix)
+	camera.position = MENU_ORIGIN + wide.lerp(stand,portrait_mix)
 	camera.look_at(MENU_ORIGIN + subject)
 	mannequin.rotation.y = portrait_angle
 
 func _start() -> void:
+	ready_pending = false
+	xp_note = -1.0
+	xp_wait = 0.0
 	if is_instance_valid(score_voice):
 		score_voice.stop()
 		clash_voice.stop()
@@ -646,14 +710,19 @@ func _process(dt: float) -> void:
 	clock += dt
 	if state == "menu":
 		portrait_mix = lerpf(portrait_mix, 1.0 if inspection else 0.0, 1.0 - exp(-9.0*dt))
+		portrait_detail_mix = lerpf(portrait_detail_mix,float(ui.portrait_detail),1.0-exp(-10.0*dt))
 		_menu_camera()
-		Cast.animate_hero(mannequin, clock, 0, 0, 1, false)
-		if display_armed:
+		if inspection:
+			Cast.Wardrobe.inspect_pose(mannequin,clock)
+		else:
+			Cast.animate_hero(mannequin,clock,0,0,1,false)
+		if display_armed and not inspection:
 			display_gun.pose(mannequin,0.0,0.0,0.0,-1.0,0.0,0.0)
 		for i in mascots.size():
 			Cast.animate_enemy(mascots[i], clock * 0.8 + i, 0.32)
 	elif state == "play" and is_instance_valid(fight.hero):
 		_game_camera(dt)
+		_play_notices(dt)
 		refresh -= dt
 		if refresh <= 0.0:
 			refresh = 0.06

@@ -10,7 +10,7 @@ Windows 游戏程序嵌入 Godot Engine。引擎采用 MIT 许可。Copyright ©
 
 | 使用位置 | 作者和修改 | 许可 |
 | --- | --- | --- |
-| v2.4 界面字体 Station Ledger Serif | Noto Serif SC 的静态字重子集，已改名。Copyright © 2017–2023 Adobe。 | [SIL Open Font License 1.1](ui/type/OFL.txt) |
+| Station Ledger Serif 界面字体 | Noto Serif SC 的静态字重子集，已改名。Copyright © 2017–2023 Adobe。 | [SIL Open Font License 1.1](ui/type/OFL.txt) |
 | ZCOOL XiaoWei | 旧版界面用字。Copyright © 2018 The ZCOOL XiaoWei Project Authors。 | [SIL Open Font License 1.1](ui/type/OFL.txt) |
 | 标题中文字形 | Ma Shan Zheng，Copyright © 2018 The Ma Shan Zheng Project Authors。标题将四个字的轮廓转换为固定 SVG 路径。 | [SIL Open Font License 1.1](licenses/ma-shan-zheng-OFL.txt) |
 

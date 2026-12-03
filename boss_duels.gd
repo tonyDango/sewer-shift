@@ -13,6 +13,7 @@ const FOLLOW_THROUGH := 0.30
 var index := -1
 var cleared := 0
 var break_left := 0.0
+var reward_pending := false
 var phase := 1
 var transition_left := 0.0
 var phase_casts := 0
@@ -27,6 +28,7 @@ func reset() -> void:
 	index = -1
 	cleared = 0
 	break_left = 0.0
+	reward_pending = false
 	_reset_opponent()
 
 func _reset_opponent() -> void:
@@ -212,22 +214,26 @@ static func catalog(slot: int) -> Array[Dictionary]:
 
 func cleared_boss(fight) -> void:
 	cleared += 1
+	break_left = 0.92 if cleared == ROSTER.size() else RESPITE
 	if cleared == ROSTER.size():
 		return
-	break_left = RESPITE
+	reward_pending = true
 	fight.hp = minf(fight.max_hp,fight.hp+24.0)
 	fight._gain_pressure(18.0)
-	fight.xp = fight.xp_next
 
 func tick(fight,dt: float) -> void:
 	if not fight.mobs.is_empty() or fight.xp>=fight.xp_next:
 		return
+	break_left = maxf(0.0,break_left-dt)
+	if reward_pending and break_left <= RESPITE-0.76:
+		reward_pending = false
+		fight.xp = fight.xp_next
+		return
+	if break_left > 0.0: return
 	if cleared == ROSTER.size():
 		fight._end(true)
 		return
-	break_left = maxf(0.0,break_left-dt)
-	if break_left<=0.0:
-		summon(fight)
+	summon(fight)
 
 func current_tell(fight) -> Dictionary:
 	if index < 0 or fight.mobs.is_empty(): return {}

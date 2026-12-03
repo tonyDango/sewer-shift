@@ -135,13 +135,13 @@ const KING_CODA := {
 }
 
 const ROSTER := [
-	{"name": "双镰守闸人", "kind": 5, "hp": 275.0, "power": 12.0, "speed": 3.4, "scale": 1.12,
+	{"name": "双镰守闸人", "kind": 5, "hp": 345.0, "power": 12.0, "speed": 3.4, "scale": 1.12,
 	"phases": ["交镰", "绞潮"], "deck": [SICKLE_DRAW, SICKLE_FOLD, SICKLE_CHASE, SICKLE_HILT], "fury": SICKLE_WEAVE},
-	{"name": "沉渠钻师", "kind": 6, "hp": 340.0, "power": 14.0, "speed": 3.0, "scale": 1.31,
+	{"name": "沉渠钻师", "kind": 6, "hp": 430.0, "power": 14.0, "speed": 3.0, "scale": 1.31,
 	"phases": ["引线", "断层"], "deck": [DRILL_LANCE, DRILL_COIL, DRILL_RETURN, DRILL_JACK], "fury": DRILL_FAULT},
-	{"name": "九折泵胆", "kind": 7, "hp": 414.0, "power": 16.5, "speed": 3.38, "scale": 1.42,
+	{"name": "九折泵胆", "kind": 7, "hp": 530.0, "power": 16.5, "speed": 3.38, "scale": 1.42,
 	"phases": ["蓄压", "过载"], "deck": [PUMP_DROP, PUMP_TWIN, PUMP_SWEEP, PUMP_KNOCK], "fury": PUMP_OVERRUN},
-	{"name": "冠冕污王", "kind": 4, "hp": 566.0, "power": 19.0, "speed": 3.08, "scale": 1.0,
+	{"name": "冠冕污王", "kind": 4, "hp": 720.0, "power": 19.0, "speed": 3.08, "scale": 1.0,
 	"phases": ["御闸", "宣诏"], "deck": [KING_DRAW, KING_TRIPLET, KING_GATE, KING_SEAL], "fury": KING_CODA},
 	Late.SHEARS, Late.BELL, Late.ADMIRAL
 ]

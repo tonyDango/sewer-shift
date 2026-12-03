@@ -4,6 +4,7 @@ signal upgrades_offered(options: Array)
 signal finished(won: bool)
 signal clashed(at: Vector3, incoming: Vector3)
 signal feedback(cue: String, power: float)
+signal struck(toward_source: Vector3, strength: float, absorbed: bool)
 signal hazard_sounded(cue: String, at: Vector3)
 signal impacted(at: Vector3, direction: Vector3, lethal: bool, tint: Color, heavy: bool)
 
@@ -14,7 +15,11 @@ var mode := "shooter"
 
 const SurvivalTarget = preload("res://survival_target.gd")
 const SurvivalAttacks = preload("res://survival_attacks.gd")
+const SurvivalTide = preload("res://survival_tide.gd")
+const SludgeRupture = preload("res://sludge_rupture.gd")
 var hazards := SurvivalAttacks.new()
+var tide := SurvivalTide.new()
+var ruptures: SludgeRupture
 const EnemyMoves = preload("res://enemy_moves.gd")
 const EnemyVisual = preload("res://enemy_visual.gd")
 const EnemyWarning = preload("res://enemy_warning.gd")
@@ -50,12 +55,11 @@ const UPGRADE_DATA := {
 const WaterBuilds = preload("res://water_builds.gd")
 const UNIQUE_UPGRADES := ["blades","blast","capacitor"]
 const RESERVE_UPGRADES := ["patch","rim"]
-const WAVE_NAMES := ["初段 · 支渠渗漏", "二段 · 急流来袭", "三段 · 沉积重压", "四段 · 污流喷涌", "末段 · 王冠暴潮"]
-const HP_BASE := [19.0, 13.0, 75.0, 29.0, 750.0, 33.0, 62.0, 45.0]
-const SPEED_BASE := [2.25, 3.65, 1.4, 1.85, 1.65, 2.65, 1.86, 2.17]
+const HP_BASE := [21.0, 16.0, 92.0, 35.0, 1050.0, 42.0, 77.0, 55.0]
+const SPEED_BASE := [2.55, 4.13, 1.60, 2.16, 1.90, 3.06, 2.22, 2.52]
 const XP_BASE := [2.0, 2.0, 7.0, 4.0, 60.0, 4.0, 6.0, 5.0]
 const BODY_SIZE := [0.47, 0.38, 0.79, 0.52, 1.15, 0.53, 0.74, 0.58]
-const DAMAGE_BASE := [9.0, 7.0, 19.0, 10.0, 25.0, 11.0, 16.0, 13.0]
+const DAMAGE_BASE := [11.0, 9.0, 22.0, 12.0, 29.0, 14.0, 19.0, 15.0]
 
 class Mob:
 	var body: Node3D
@@ -90,12 +94,18 @@ var hp := 120.0
 var max_hp := 120.0
 var xp := 0.0
 var xp_next := 8.0
+var last_med_offer := -3
 var level := 1
 var kills := 0
 var combo := 0
 var q_cd := 0.0
 var e_cd := 0.0
-var ult := 20.0
+var ult := 20.0:
+	set(value):
+		var filled := ult < 100.0 and value >= 100.0
+		ult = clampf(value, 0.0, 100.0)
+		if filled:
+			feedback.emit("ult_ready", 1.0)
 var settings := {}
 var stacks := {}
 var mobs: Array[Mob] = []
@@ -109,7 +119,6 @@ var arena_content: Node3D
 var accent := Color("#35e0cc")
 var invuln := 0.0
 var shield := false
-var spawn_clock := 0.0
 var next_enemy_commit := 0.0
 var boss_count := 0
 var wave := 0
@@ -201,6 +210,8 @@ func start_run(value: Dictionary, selected_mode: String = "shooter") -> void:
 		arena_content.queue_free()
 	arena_content = Node3D.new()
 	add_child(arena_content)
+	ruptures = SludgeRupture.new()
+	arena_content.add_child(ruptures)
 	set_settings(value)
 	mobs.clear()
 	drops.clear()
@@ -216,7 +227,8 @@ func start_run(value: Dictionary, selected_mode: String = "shooter") -> void:
 	kills = 0
 	level = 1
 	xp = 0.0
-	xp_next = 4.0 if is_shooter() else 8.0
+	last_med_offer = -3
+	xp_next = SurvivalTide.xp_cost(level) if is_shooter() else 8.0
 	combo = 0
 	q_cd = 0.0
 	e_cd = 0.0
@@ -244,7 +256,7 @@ func start_run(value: Dictionary, selected_mode: String = "shooter") -> void:
 	aim_pos = Vector3.ZERO
 	has_view_aim = false
 	grace_time = 0.0
-	spawn_clock = 1.2
+	tide.reset()
 	hero = Cast.make_hero(accent)
 	arena_content.add_child(hero)
 	_sync_melee_pose()
@@ -254,9 +266,11 @@ func start_run(value: Dictionary, selected_mode: String = "shooter") -> void:
 		rush.summon(self)
 		return
 	water.start(self)
-	for i in 6:
-		var angle := TAU * float(i) / 6.0 + rng.randf_range(-0.2,0.2)
-		_spawn_at(5 if i == 0 else (3 if i == 5 else 0),Vector3(cos(angle),0,sin(angle))*rng.randf_range(6.5,10.0))
+	# Start with a visible firing lane and an open side for the first dodge.
+	var opening := [0,0,1,0,3]
+	var offset := [-0.38,0.03,0.36,1.73,1.95]
+	for i in opening.size():
+		_spawn_at(opening[i],facing.rotated(Vector3.UP,offset[i])*rng.randf_range(8.5,11.0))
 
 func snapshot() -> Dictionary:
 	var boss_hp := 0.0
@@ -270,7 +284,8 @@ func snapshot() -> Dictionary:
 		"dodge_cd":evade.cooldown,"dodging":evade.busy(),"perfect_dodges":evade.count,
 		"field_action":field_action(),"field_progress":field_progress(),"charge_ratio":field.charge_ratio(),
 		"time":clock,"duration":DURATION,"combo":combo,"parries":guard.count,"q_cd":q_cd,"e_cd":e_cd,"ult":ult,
-		"wave":WAVE_NAMES[wave],"boss_hp":boss_hp,"boss_max":boss_max,"shield":shield,
+		"wave":"汛段 %d/%d · %s" % [wave+1,SurvivalTide.CHAPTERS.size(),SurvivalTide.CHAPTERS[wave].name],
+		"boss_hp":boss_hp,"boss_max":boss_max,"shield":shield,
 		"build":stacks.duplicate(),"charged":capacitor_ready,"heavy_active":attack_heavy and attack_timer > 0.0}
 	if is_shooter():
 		out.merge(water.snapshot(),true)
@@ -309,8 +324,12 @@ func _offer_if_ready() -> void:
 	level += 1
 	var cards: Array
 	if is_shooter():
-		xp_next = floorf(6.0 + level * 2.5 + pow(level, 1.20))
+		xp_next = SurvivalTide.xp_cost(level)
 		cards = WaterBuilds.offers(stacks, level, rng)
+		if level > 2 and hp < max_hp * 0.35 and level - last_med_offer >= 3:
+			if not cards.any(func(option): return option.id == "supply_med"):
+				cards[2] = WaterBuilds.card("supply_med", stacks)
+			last_med_offer = level
 	else:
 		xp_next = floorf(8.0 + level * 4.0 + pow(level, 1.4))
 		cards = _melee_cards()
@@ -351,7 +370,7 @@ func _physics_process(dt: float) -> void:
 		return
 	clock += dt
 	phase += dt
-	wave = 4 if clock >= 540.0 else (3 if clock >= 250.0 else (2 if clock >= 115.0 else (1 if clock >= 45.0 else 0)))
+	wave = SurvivalTide.chapter_at(clock) if is_shooter() else 0
 	if is_shooter() and clock >= DURATION:
 		clock = DURATION
 		_end(true)
@@ -808,9 +827,13 @@ func _hit(mob: Mob, damage: float, impulse: Vector3, charge := true, heavy_strik
 		_gain_pressure(0.68)
 	if mob.hp <= 0:
 		kills += 1
+		var boss := not is_shooter() or mob.kind == 4
+		mob.body.hide()
+		EnemyWarning.clear(mob.body)
+		ruptures.burst(mob.body.position,float(mob.body.get_meta("size")),mob.kind,hit_dir,boss)
+		feedback.emit("kill",1.0 if boss else (0.60 if mob.kind in [2,6] else 0.30))
 		if not is_shooter():
 			_arc(mob.body.position,Vector3.FORWARD,2.9,180,accent,0.5,0.48)
-			feedback.emit("kill",1.0)
 			return
 		if charge:
 			_gain_pressure(18.0 if mob.kind == 4 else 1.6)
@@ -818,7 +841,6 @@ func _hit(mob: Mob, damage: float, impulse: Vector3, charge := true, heavy_strik
 		if mob.kind == 4:
 			hp = minf(max_hp,hp+30)
 			_arc(mob.body.position,Vector3.FORWARD,3,180,Color("#ffb369"),0.6,0.5)
-		feedback.emit("kill",0.20 if mob.kind != 4 else 1.0)
 		if heavy_strike and burst_available:
 			burst_available = false
 			var center := mob.body.position
@@ -984,16 +1006,19 @@ func skill_evades() -> bool:
 	var p := skill_progress()
 	return skill_id=="r" or (skill_id=="q" and p>=0.13 and p<=0.73) or (skill_id=="e" and p>=0.1 and p<=0.39)
 
-func _take_damage(amount: float, pierce_dodge: bool = false) -> void:
+func _take_damage(amount: float, pierce_dodge: bool = false, toward_source := Vector3.ZERO) -> void:
 	if invuln > 0 or grace_time > 0 or not running or skill_evades() or (evade.invincible() and not pierce_dodge):
 		return
 	invuln = 0.72
+	var absorbed := shield
 	if shield:
 		shield = false
 		_arc(hero.position,Vector3.FORWARD,1.4,180,accent,0.8,0.4)
 	else:
 		hp = maxf(0,hp-amount)
-	feedback.emit("hurt",0.76)
+	var strength := clampf(0.28 + amount / max_hp * 2.8, 0.28, 1.0)
+	struck.emit(toward_source, strength, absorbed)
+	feedback.emit("shield_hit" if absorbed else "hurt", strength)
 	if hp <= 0:
 		_end(false)
 
@@ -1001,40 +1026,14 @@ func _tick_spawning(dt: float) -> void:
 	if not is_shooter():
 		rush.tick(self,dt)
 		return
-	if boss_count < 3:
-		var threshold: float = [200.0,430.0,635.0][boss_count]
-		if clock >= threshold:
-			boss_count += 1
-			_spawn_at(4,_spawn_position())
-			feedback.emit("boss",1.0)
-	spawn_clock -= dt
-	if spawn_clock > 0:
-		return
-	var progress := clock/DURATION
-	spawn_clock = maxf(0.28,1.32-1.04*progress)
-	var burst := 1 + int(clock >= 70.0) + int(clock >= 340.0) + int(clock >= 580.0)
-	for i in burst:
-		if mobs.size() >= 32+int(24*progress):
-			break
-		var pool: Array = EnemyMoves.ENCOUNTERS[wave]
-		var kind: int = pool[rng.randi_range(0,pool.size()-1)]
-		_spawn_at(kind,_spawn_position())
-
-func _spawn_position() -> Vector3:
-	var candidate := Vector3.ZERO
-	for attempt in 12:
-		var angle := rng.randf_range(0,TAU)
-		candidate = _bound(hero.position+Vector3(cos(angle),0,sin(angle))*rng.randf_range(11.5,16.5),LIMIT-0.65)
-		if candidate.distance_squared_to(hero.position) >= 85.0:
-			break
-	return candidate
+	tide.tick(self,dt)
 
 func _spawn_at(kind: int, pos: Vector3) -> Mob:
 	var mob := Mob.new()
 	mob.kind = kind
 	mob.phase = rng.randf_range(0,TAU)
-	mob.speed = SPEED_BASE[kind] * rng.randf_range(0.94,1.06) * (1.0+clock/DURATION*0.15)
-	mob.life = HP_BASE[kind]*(1.0+clock/DURATION*(0.85 if kind == 4 else 1.4))
+	mob.speed = SPEED_BASE[kind] * rng.randf_range(0.94,1.06) * (1.0+clock/DURATION*0.20)
+	mob.life = HP_BASE[kind]*(1.0+clock/DURATION*(1.08 if kind == 4 else 1.55))
 	mob.hp = mob.life
 	mob.size = BODY_SIZE[kind]
 	mob.timer = rng.randf_range(0.7,1.8)
@@ -1060,7 +1059,6 @@ func _tick_mobs(dt: float) -> void:
 	for i in range(mobs.size()-1,-1,-1):
 		var mob := mobs[i]
 		if mob.hp <= 0:
-			EnemyWarning.clear(mob.body)
 			mob.body.queue_free()
 			mobs.remove_at(i)
 			if not is_shooter(): rush.cleared_boss(self)
@@ -1134,7 +1132,7 @@ func _wants_attack(mob: Mob, distance: float) -> bool:
 	for other in mobs:
 		if other.hp > 0.0 and not other.move.is_empty():
 			busy += 1
-	return busy < (2 if wave < 2 else 3)
+	return busy < (2 if wave == 0 else (3 if wave < 3 else 4))
 
 func _begin_enemy_attack(mob: Mob) -> void:
 	mob.origin = mob.body.position
@@ -1170,7 +1168,7 @@ func _begin_enemy_attack(mob: Mob) -> void:
 			mob.landing=mob.target-mob.attack_dir*space
 	mob.landing = _bound(mob.landing,LIMIT-mob.size*0.48)
 	mob.body.rotation.y = atan2(mob.attack_dir.x,mob.attack_dir.z)
-	next_enemy_commit = clock + (0.31 if wave<2 else 0.19)
+	next_enemy_commit = clock + (0.35 if wave == 0 else (0.25 if wave < 3 else 0.19))
 	_show_enemy_beat(mob)
 	EnemyVisual.pose(mob.body,mob.move,0.0,0,0.0)
 
@@ -1334,7 +1332,7 @@ func _enemy_contact(mob: Mob, beat: Array) -> bool:
 		_arc(mob.landing,dir,_body_reach(mob,beat),180.0 if ring else float(beat[EnemyMoves.WIDTH]),color,0.22,0.17)
 	if connects and not perfect:
 		if is_shooter() or not guard.absorb(self,mob,beat,damage):
-			_take_damage(damage,blue)
+			_take_damage(damage,blue,mob.body.position-hero.position)
 	if shape == EnemyMoves.Form.GEYSER:
 		for i in 8:
 			_spawn_shot(mob.landing+Vector3.UP*0.65,dir.rotated(Vector3.UP,TAU*i/8.0),4.3,damage*0.45)
@@ -1377,7 +1375,7 @@ func _tick_shots(dt: float) -> void:
 		if evade.perfect_open() and (hit or _shot_passes(previous,body.position,evade.origin,0.0)):
 			evade.perfect(self)
 		if hit:
-			_take_damage(float(shot.damage))
+			_take_damage(float(shot.damage),false,-Vector3(shot.velocity))
 		if hit or float(shot.life) <= 0 or body.position.y<0.08 or body.position.length_squared() > (LIMIT+1.0)*(LIMIT+1.0):
 			body.queue_free()
 			shots.remove_at(i)
@@ -1415,6 +1413,7 @@ func _drop(pos: Vector3, value: float) -> void:
 func _tick_drops(dt: float) -> void:
 	var radius := 3.8 + 1.8*_rank("magnet")
 	var aim := hero.position+Vector3.UP*0.55
+	var before := xp
 	for i in range(drops.size()-1,-1,-1):
 		var drop := drops[i]
 		var body: Node3D = drop.body
@@ -1430,6 +1429,8 @@ func _tick_drops(dt: float) -> void:
 			xp += float(drop.value)*(1.0+0.10*_rank("magnet"))
 			body.queue_free()
 			drops.remove_at(i)
+	if xp > before:
+		feedback.emit("xp_pickup", clampf(xp / xp_next, 0.0, 1.0))
 
 func _mat(color: Color) -> StandardMaterial3D:
 	var key := color.to_html()

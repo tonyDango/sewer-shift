@@ -14,6 +14,7 @@
 | [v2.2](https://github.com/tonyDango/sewer-shift/releases/tag/v2.2) | 七号泵站主题主菜单、战斗 HUD、暂停牌和改装登记簿。 | 留存原包 |
 | [v2.3](https://github.com/tonyDango/sewer-shift/releases/tag/v2.3) | 四位首领的固定连段、反击窗口，以及贯流、冲泵、凝网三路改装。 | 留存原包 |
 | [v2.4](https://github.com/tonyDango/sewer-shift/releases/tag/v2.4) | 七场决斗、中键锁定与追踪大招、角色头部重塑和改装路线色章。 | 留存原包 |
+| [v2.5](https://github.com/tonyDango/sewer-shift/releases/tag/v2.5) | 三种主喷头、六系改装、聚焦射击与技能进化，重排十二分钟敌潮。恢复 v2.3 正脸，依照新三视图调整侧面、背面和服装。两个模式均新增低血边框、满压提示和污怪爆裂反馈。 | 从本版源码导出 |
 
 ## 两个含有不同构建的版本
 

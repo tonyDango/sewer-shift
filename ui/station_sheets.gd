@@ -369,7 +369,7 @@ func show_upgrades(options: Array) -> void:
 	preview_host=Control.new()
 	preview_host.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	u._place(preview_host,book,Rect2(30,138,357,333))
-	_label(book,33,478,350,33,"集齐同系核心与两种部件，解锁质变。" if u.mode=="shooter" else "装配后，改装效果持续至本局结束。",16,MUTED_LIGHT)
+	_label(book,33,478,350,33,"主喷头三选一，辅助回路可以混装。" if u.mode=="shooter" else "装配后，改装效果持续至本局结束。",16,MUTED_LIGHT)
 	_label(book,462,29,380,59,"签领一项配件",34,INK,true,HORIZONTAL_ALIGNMENT_LEFT,true)
 	_label(book,847,43,180,31,"数字键或点击领取",15,FADED,true,HORIZONTAL_ALIGNMENT_RIGHT)
 	_rule(book,465,97,560,Color("#635b46"),2)
@@ -495,8 +495,14 @@ func _preview_route(option: Dictionary) -> void:
 		if candidate.id == option.route_id:
 			route = candidate
 			break
-	_art(preview_host,Rect2(20,-4,317,128),str(option.get("art","wrench")))
 	var id:=str(option.route_id)
+	if id in ["bore","ember","frost"]:
+		var cut:=NozzlePrint.new()
+		cut.route=id
+		cut.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		u._place(cut,preview_host,Rect2(6,4,340,105))
+	else:
+		_art(preview_host,Rect2(20,-4,317,128),str(option.get("art","wrench")))
 	if RouteSeal.INKS.has(id):
 		u.route_seal(preview_host,Rect2(9,125,37,37),id,true)
 		_label(preview_host,57,121,294,48,str(option.route)+" · "+str(RouteSeal.ACTIONS[id]),26,RouteSeal.ink(id,true),true,HORIZONTAL_ALIGNMENT_LEFT,true)
@@ -508,4 +514,47 @@ func _preview_route(option: Dictionary) -> void:
 	_label(preview_host,8,176,328,30,"本局装配   %d / %d" % [route.points,route.cap],17,COPPER,true)
 	_rule(preview_host,8,213,326,Color("#79806b"))
 	u._paragraph(preview_host,Rect2(8,226,334,53),str(route.summary),17,PALE)
-	u._paragraph(preview_host,Rect2(8,286,334,49),str(route.next) if route.evolved else "可装　"+str(route.next),15,MUTED_LIGHT)
+	var needs:=str(option.get("requires",""))
+	u._paragraph(preview_host,Rect2(8,286,334,49),"条件　"+needs if not needs.is_empty() else str(route.next),15,MUTED_LIGHT)
+
+class NozzlePrint extends Control:
+	var route := "bore"
+
+	func _draw() -> void:
+		var ink:=RouteSeal.ink(route,true)
+		var faint:=Color(ink,0.24)
+		var center:=Vector2(0,58)
+		for x in range(12,333,16):
+			draw_line(Vector2(x,13),Vector2(x,17 if x%32==12 else 20),faint,1)
+		draw_line(Vector2(10,14),Vector2(332,14),faint,1.0)
+		draw_rect(Rect2(10,43,68,27),Color("#192823"))
+		draw_rect(Rect2(10,43,68,27),ink,false,2)
+		for x in [17,24,31,38]:
+			draw_line(Vector2(x,47),Vector2(x,66),faint,2)
+		draw_rect(Rect2(75,49,20,16),ink,false,2)
+		draw_line(Vector2(14,76),Vector2(52,76),faint,2)
+		var muzzle:=center+Vector2(96,0)
+		match route:
+			"bore":
+				for x in [157,217,275]:
+					draw_arc(center+Vector2(x,0),13,-PI,PI,32,faint,2,true)
+				draw_line(muzzle,center+Vector2(313,0),ink,3.5,true)
+				draw_polyline(PackedVector2Array([Vector2(301,51),Vector2(316,58),Vector2(301,65)]),ink,2,true)
+			"ember":
+				for side in [-1,1]:
+					draw_line(muzzle,Vector2(292,58+side*36),faint,1.8,true)
+				for j in range(-2,3):
+					var points:=PackedVector2Array([muzzle])
+					for k in range(1,28):
+						var t:=k/27.0
+						points.append(muzzle+Vector2((188.0-absf(j)*17.0)*t,t*j*13+sin(t*16+j)*t*5))
+					draw_polyline(points,ink,2.4 if j==0 else 1.6,true)
+			"frost":
+				for i in 6:
+					var x:=116+i*28
+					var y:=58 if i<3 else 58-(i-2)*8
+					var p:=Vector2(x,y)
+					draw_colored_polygon(PackedVector2Array([p+Vector2(-9,0),p+Vector2(0,-3),p+Vector2(12,0),p+Vector2(0,3)]),ink)
+				for i in 7:
+					var dir:=Vector2.RIGHT.rotated(-1.15+i*.32)
+					draw_line(Vector2(271,36)+dir*7,Vector2(271,36)+dir*(15+i%3*5),ink,1.8,true)

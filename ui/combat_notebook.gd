@@ -57,7 +57,7 @@ func _draw_book() -> void:
 	u.sheets._rule(paper,35,131,350,Color("#8a8468"))
 	var focus: Button
 	for i in headings.size():
-		var box:=Rect2(38,142+42*i,345,37) if boss else Rect2(38,154+55*i,345,44)
+		var box:=Rect2(38,142+42*i,345,37)
 		var b: Button = u.sheets._action(paper,box,headings[i],_browse.bind(i,0),i==selection,false,"" if boss else str(Builds.ROUTES[i]))
 		if i==selection:
 			focus=b
@@ -71,8 +71,8 @@ func _draw_book() -> void:
 				entry_list.append(card)
 	var note := "红 · 点按右键弹刀　　蓝 · 空格闪避\n素招可防御。看清起手，最后一拍过去再反击。" if boss else str(routes[selection].summary)
 	if not boss and (source=="pause" or (source=="help" and u.return_page=="pause" and u.mode==mode)):
-		note += "\n已装配 %d / 4　　%s" % [routes[selection].points,"质变完成" if routes[selection].evolved else "本局有效"]
-	u._paragraph(paper,Rect2(40,446 if boss else 344,345,93),note,18,PRINT.PALE)
+		note += "\n已装配 %d / %d" % [routes[selection].points,routes[selection].cap]
+	u._paragraph(paper,Rect2(40,446 if boss else 412,345,102),note,18,PRINT.PALE)
 	u.sheets._action(paper,Rect2(38,548,189,45),"返回",close,false,false)
 	var heading_x:=478
 	var ink: Color = PRINT.INK
@@ -104,7 +104,11 @@ func _draw_book() -> void:
 			detail = str(entry.desc)
 		u.sheets._label(paper,482,y,310,32,name,23,PRINT.INK,true,HORIZONTAL_ALIGNMENT_LEFT,true)
 		u.sheets._label(paper,769,y,275,31,caption,16,PRINT.VERDIGRIS if boss else ink,true,HORIZONTAL_ALIGNMENT_RIGHT)
-		u._paragraph(paper,Rect2(485,y+39,554,59),detail,17,PRINT.FADED)
+		if boss:
+			u._paragraph(paper,Rect2(485,y+39,554,59),detail,17,PRINT.FADED)
+		else:
+			u._paragraph(paper,Rect2(485,y+33,554,44),detail,16,PRINT.FADED)
+			u.sheets._label(paper,485,y+73,554,22,"条件　"+str(entry.get("requires","")),14,ink,true)
 		u.sheets._rule(paper,483,y+95,560,Color("#93886b"))
 	var pages := maxi(1,ceili(float(entry_list.size())/PER_PAGE))
 	if pages>1:

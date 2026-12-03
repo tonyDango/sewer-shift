@@ -103,7 +103,9 @@ func _touch(fight,h: Dictionary,hit: bool,at_origin: bool) -> void:
 	if fight.evade.perfect_open():
 		fight.evade.perfect(fight)
 	h.resolved=true
-	if hit: fight._take_damage(float(h.damage))
+	if hit:
+		var source: Vector3 = h.center if h.has("center") else h.owner.body.position
+		fight._take_damage(float(h.damage),false,source-fight.hero.position)
 
 func tick(fight,dt: float) -> void:
 	for i in range(jets.size()-1,-1,-1):

@@ -8,10 +8,10 @@ class Geometry:
 	var colors := PackedColorArray()
 	var lifts := PackedFloat32Array()
 	var faces := PackedInt32Array()
-	func vertex(p:Vector3,n:Vector3,c:Color,lift:float=0.0) -> void:
+	func vertex(p:Vector3,n:Vector3,c:Color,lift:float=0.0, coverage:float=1.0) -> void:
 		points.append(p)
 		normals.append(n.normalized())
-		colors.append(c)
+		colors.append(Color(c,coverage))
 		lifts.append(lift)
 	func quad(k:int, stride:int) -> void:
 		faces.append_array(PackedInt32Array([k,k+1,k+stride,k+1,k+stride+1,k+stride]))
@@ -26,8 +26,6 @@ class Geometry:
 		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		result.surface_set_material(0,material)
 		return result
-
-const FRONT_FRAME_OFFSET := Vector3(0,0,0.014)
 
 static var frame_material: StandardMaterial3D
 static var frames_cache: Dictionary = {}
@@ -48,22 +46,26 @@ static func _random(i:int,k:int = 0) -> float:
 static func _edge(a:float) -> float:
 	a = wrapf(a,-PI,PI)
 	var u := absf(a)
-	var front := 1.135 - 0.040*sin(a*2.1+0.15)
+	var front := 1.135 - 0.040*sin(2.1*a+0.15)
 	# Expose a small window of forehead at the parted end of the fringe.
 	front -= 0.034*exp(-pow((a-0.64)/0.25,2))
-	var temple := lerpf(front,1.49,smoothstep(0.64,1.13,u))
-	var sideburn := 0.125*exp(-pow((u-1.32)/0.095,2))
-	var ear_cut := -0.14*exp(-pow((u-1.63)/0.23,2))
-	var nape := (0.65+0.048*cos(a*2.0)-0.029*cos(a*6.0))*smoothstep(1.68,2.43,u)
-	return temple+sideburn+ear_cut+nape+0.022*sin(a*13+0.5)+0.011*cos(a*21)
+	# The measured temple point sits just below the arm; the helix stays exposed.
+	var temple := lerpf(front,1.545,smoothstep(0.67,1.23,u))
+	var sideburn := 0.116*exp(-pow((u-1.41)/0.145,2))
+	var above_ear := -0.11*exp(-pow((u-1.76)/0.18,2))
+	# The nape descends from the mastoid towards the center of the neck.
+	var nape := 0.55*smoothstep(1.84,2.44,u) + 0.31*smoothstep(2.35,3.00,u)
+	var waviness := 0.018*sin(a*13.0+0.5)+0.011*cos(a*21.0)
+	return temple+sideburn+above_ear+nape+waviness
+
 
 static func _cap(a:float,phi:float) -> Vector3:
 	var rise := cos(phi)
 	var radial := sin(phi)
 	var crown := pow(maxf(rise,0.0),4.0)
 	var track := a + (0.34+0.12*cos(a+0.4))*maxf(0.0,1.0-phi/2.1)
-	var gutter := 0.0075*sin(29.0*track+0.66*sin(7*track))
-	gutter += 0.0036*cos(51.0*track+1.1*phi)
+	var gutter := lerpf(.0037,.0075,smoothstep(.2,.88,cos(a)))*sin(29.0*track+0.66*sin(7*track))
+	gutter += lerpf(.0016,.0036,smoothstep(.2,.88,cos(a)))*cos(51.0*track+1.1*phi)
 	var body := 1.0 + gutter*minf(radial*2,1)
 	var front := cos(a)
 	var brow := maxf(front,0.0)*smoothstep(0.6,1.25,phi)
@@ -92,7 +94,7 @@ static func _shell(g:Geometry) -> void:
 			var phi := lerpf(0.002,_edge(a),t)
 			var n := _normal(a,phi)
 			var pos := _cap(a,phi)
-			g.vertex(pos,n,_cap_color(a,phi))
+			g.vertex(pos,n,_cap_color(a,phi),0.0,1.0-0.97*smoothstep(0.91,1.0,t))
 			if row<ROWS and col<COLUMNS:
 				g.quad(row*(COLUMNS+1)+col,COLUMNS+1)
 
@@ -108,7 +110,7 @@ static func _lock(g:Geometry,id:int,total:int) -> void:
 	var front := smoothstep(0.33,0.85,cos(a))
 	var seed := _random(id,1)
 	var start := lerpf(0.055,0.28,_random(id,2))
-	var end := _edge(a)+lerpf(0.033,0.084,seed)+front*lerpf(0.022,0.126,seed)
+	var end := _edge(a)+lerpf(0.012,0.060,seed)+front*lerpf(0.016,0.111,seed)
 	# At the widest part clumps overlap the opaque base. Only the slender fringe
 	# projects past that base, keeping the individual tips clean in silhouette.
 	var width := TAU/total*lerpf(0.62,0.90,_random(id,3))
@@ -125,12 +127,12 @@ static func _lock(g:Geometry,id:int,total:int) -> void:
 			var theta := center+side*width*taper
 			var n := _normal(theta,phi)
 			var ridge := maxf(0.0,1.0-side*side)
-			var lift := (0.003+0.015*pow(ridge,1.4))*(0.48+0.52*sin(t*PI))*minf(1.0,0.08+t*12.0)
+			var lift := (0.0025+0.009*pow(ridge,1.4))*(0.48+0.52*sin(t*PI))*minf(1.0,0.08+t*12.0)
 			var pos := _cap(theta,phi)+n*lift
 			var across := (_cap(theta+0.009,phi)-_cap(theta-0.009,phi)).normalized()
 			var normal := (n+across*side*(0.17+0.14*ridge)*taper).normalized()
 			var dye := color.lerp(Color("#49494b"),ridge*0.13*minf(t*4,1.0))
-			g.vertex(pos,normal,dye,lift)
+			g.vertex(pos,normal,dye,lift,1.0-0.94*smoothstep(0.80,1.0,t))
 			if col<COLS and row<ROWS:
 				g.quad(offset+row*(COLS+1)+col,COLS+1)
 
@@ -139,7 +141,7 @@ static func _fiber(g:Geometry,id:int) -> void:
 	var around := -PI + TAU*fmod((id+0.5)*0.61803398875,1.0)
 	var front := smoothstep(0.48,0.90,cos(around))
 	var start := lerpf(0.09,0.95,_random(id,8))
-	var end := _edge(around)+lerpf(0.01,0.10,_random(id,9))+front*0.16*_random(id,10)
+	var end := _edge(around)+lerpf(0.005,0.044,_random(id,9))+front*0.105*_random(id,10)
 	var drift := lerpf(-0.07,0.07,_random(id,11))
 	var width := lerpf(0.0020,0.0047,_random(id,12))
 	var shade := Color("#26272a").lerp(Color("#525254"),pow(_random(id,13),2.5)*0.77)
@@ -184,9 +186,42 @@ static func _bang(g:Geometry,id:int) -> void:
 			var lift := 0.012+0.023*ridge*sin(PI*t)
 			var x := _cap(theta,phi) + n*lift
 			var dye := base.lerp(Color("#55524e"),0.11*ridge)
-			g.vertex(x,(n+across*side*taper*0.22).normalized(),dye,lift)
+			g.vertex(x,(n+across*side*taper*0.22).normalized(),dye,lift,1.0-0.92*smoothstep(0.70,1.0,t))
 			if col<COLS and row<ROWS:
 				g.quad(offset+row*(COLS+1)+col,COLS+1)
+
+# Small, individually curved sections emerge from an off-center crown. Roots
+# overlap the opaque crop, but the raised tips break the top silhouette in 3D.
+static func _crown_lock(g:Geometry,id:int,total:int) -> void:
+	const STEPS := 12
+	const SIDES := 4
+	var angle := TAU*(id+_random(id,46)*0.75)/total-PI
+	var root_phi := lerpf(.16,.51,_random(id,47))
+	var length := lerpf(.30,.71,_random(id,48))
+	var sweep := lerpf(.30,.94,_random(id,49))
+	var width := lerpf(.025,.072,_random(id,50))
+	var height := lerpf(.015,.051,pow(_random(id,51),1.4))
+	var forward := .5+.5*cos(angle)
+	var tint := Color("#222123").lerp(Color("#484341"),.62*_random(id,52))
+	var start := g.points.size()
+	for row in STEPS+1:
+		var t := float(row)/STEPS
+		var theta := angle+sweep*(1.-t)+.05*sin(PI*t)
+		var phi := root_phi+length*t
+		var taper := (0.25+.75*smoothstep(0.,.26,t))*(1.-.996*smoothstep(.50,1.,t))
+		for col in SIDES+1:
+			var side := col*2.0/SIDES-1.0
+			var a := theta+side*width*taper
+			var n := _normal(a,phi)
+			var p := _cap(a,phi)
+			var lift := .005 + height*smoothstep(.05,.88,t)*(1.-.16*t)
+			p+=n*(lift+.012*(1.-side*side)*sin(PI*t))
+			p.y+=height*(.36+.42*forward)*smoothstep(.38,1.,t)
+			p.x-=.037*(1.-t)
+			p.z-=.115*(1.-t)*(1.-t)
+			g.vertex(p,n,tint,lift,1.-.77*smoothstep(.82,1.,t))
+			if row<STEPS and col<SIDES:
+				g.quad(start+row*(SIDES+1)+col,SIDES+1)
 
 static func _fit_skull(g:Geometry,lm:Dictionary,skull:TriangleMesh) -> void:
 	if skull==null:
@@ -201,7 +236,7 @@ static func _fit_skull(g:Geometry,lm:Dictionary,skull:TriangleMesh) -> void:
 		if query.is_empty():
 			continue
 		var skin:Vector3 = query.position
-		var clearance := w*(0.018+0.53*g.lifts[i])
+		var clearance := w*(0.010+0.45*g.lifts[i])
 		var min_length := center.distance_to(skin)+clearance
 		if min_length>length:
 			g.points[i] = center + direction*min_length
@@ -215,6 +250,8 @@ static func _hair(lm:Dictionary,skull:TriangleMesh) -> ArrayMesh:
 		_fiber(g,i)
 	for i in 34:
 		_bang(g,i)
+	for i in 85:
+		_crown_lock(g,i,85)
 	_fit_cap(g,lm)
 	_fit_skull(g,lm,skull)
 	return g.mesh(_material(0.58,0.0,0.20))
@@ -232,7 +269,7 @@ static func _fit_cap(g:Geometry, lm:Dictionary) -> void:
 	var eye_y := (left.y+right.y)*0.5
 	var equator := eye_y + (crown.y-chin.y)*0.018
 	var width := w*0.525
-	var height := crown.y-equator
+	var height := crown.y-equator-.017
 	var depth_front := maxf(w*0.39,(forehead.z-center.z+w*0.058)/0.978)
 	var depth_back := minf(maxf(w*0.48,depth-depth_front),maxf(w*0.53,1.40*(center.z-nape.z)))
 	var top_correction := Vector3(crown.x-center.x+0.095*width,0,crown.z-center.z+0.14*depth_back)
@@ -246,8 +283,15 @@ static func _fit_cap(g:Geometry, lm:Dictionary) -> void:
 		pos += top_correction*pow(maxf(0.0,v.y),3)
 		pos.z += tail_z*low_back
 		var rear := smoothstep(0.018,0.145,-pos.z)
-		pos.z -= 0.029*rear*exp(-pow((pos.y-0.202)/0.18,2))
-		pos.x *= 1.0+0.035*rear
+		pos.z -= 0.012*rear*exp(-pow((pos.y-0.202)/0.18,2))
+		# The back is fullest above the ear. The clipped lower half narrows
+		# on the way to the nape instead of carrying crown width to the neck.
+		var nape_taper := (1.-smoothstep(.065,.186,pos.y))*rear
+		var parietal := exp(-pow((pos.y-.229)/.098,2.0))
+		pos.x *= 1.0+.018*rear+.066*parietal*smoothstep(-.055,.075,-pos.z)-.071*nape_taper
+		pos.z -= .008*parietal*rear
+		pos.y += .017*maxf(v.y,0.0)*smoothstep(-.03,.077,pos.z)
+		pos.z += .014*nape_taper
 		pos.y += (nape.y - (equator-height*0.50))*low_back
 		g.points[i] = pos
 		g.normals[i] = Vector3(n.x/width,n.y/height,n.z/depth_axis).normalized()
@@ -378,8 +422,6 @@ static func attach(parent:Node3D, lm:Dictionary) -> void:
 			if fallback:
 				controls = _fallback_rim(lm,sgn)
 			var curve := _smooth(controls,true)
-			for j in curve.size():
-				curve[j] += FRONT_FRAME_OFFSET
 			_tube(metal,curve,width,"rim")
 			_lens(glass,curve)
 			if fallback:
@@ -396,17 +438,10 @@ static func attach(parent:Node3D, lm:Dictionary) -> void:
 				var ear:Vector3 = lm.get("ear_l" if i==0 else "ear_r",Vector3(sgn*width*0.51,0.162,-0.051))
 				var temple:Vector3 = Vector3(ear.x,ear.y+width*0.13,hinge.z-width*0.20)
 				arm = [hinge,temple,ear+Vector3(sgn*width*0.018,width*0.12,0),ear+Vector3(0,width*0.043,-width*0.10)]
-			var temple_curve := _smooth(arm,false)
-			for j in temple_curve.size():
-				# The hinge follows the front while the hook stays seated on the ear.
-				temple_curve[j] += FRONT_FRAME_OFFSET*smoothstep(-0.022,0.086,temple_curve[j].z)
-			_tube(metal,temple_curve,width,"arm")
+			_tube(metal,_smooth(arm,false),width,"arm")
 		if bridge.size()<2:
 			bridge = [fallback_bridge[0],(fallback_bridge[0]+fallback_bridge[1])*0.5+Vector3(0,width*0.015,width*0.009),fallback_bridge[1]]
-		var bridge_curve := _smooth(bridge,false)
-		for j in bridge_curve.size():
-			bridge_curve[j] += FRONT_FRAME_OFFSET
-		_tube(metal,bridge_curve,width,"bridge")
+		_tube(metal,_smooth(bridge,false),width,"bridge")
 		if frame_material==null:
 			frame_material = _material(0.34,0.43,0.42)
 		var lens_material := ShaderMaterial.new()

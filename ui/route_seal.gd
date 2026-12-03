@@ -1,10 +1,10 @@
 extends Control
 
 # Each circuit uses the same press mark on card stock, in the ledger and on the HUD.
-const INKS := {"bore":Color("#155c64"), "ram":Color("#8b3e17"), "foam":Color("#603d7c")}
-const ENAMELS := {"bore":Color("#84e1e7"), "ram":Color("#ffc17f"), "foam":Color("#dabcff")}
-const NAMES := {"bore":"贯流", "ram":"冲泵", "foam":"凝网"}
-const ACTIONS := {"bore":"穿透回水", "ram":"突进扇射", "foam":"标记连锁"}
+const INKS := {"bore":Color("#155c64"), "ram":Color("#86520d"), "foam":Color("#603d7c"), "ember":Color("#9e3321"), "frost":Color("#245586"), "optic":Color("#475d24")}
+const ENAMELS := {"bore":Color("#84e1e7"), "ram":Color("#ffd079"), "foam":Color("#dabcff"), "ember":Color("#ff9577"), "frost":Color("#9bcaff"), "optic":Color("#c6e68b")}
+const NAMES := {"bore":"贯流", "ember":"焰炬", "frost":"霜针", "ram":"冲泵", "foam":"凝网", "optic":"潜望"}
+const ACTIONS := {"bore":"穿透回水", "ram":"突进扇射", "foam":"标记连锁", "ember":"引燃群敌", "frost":"冻结碎裂", "optic":"聚焦狙击"}
 
 var route := ""
 var on_dark := false
@@ -39,6 +39,12 @@ func _draw() -> void:
 		"foam":
 			for i in 6:
 				bounds.append(Vector2(24,24)+Vector2.UP.rotated(TAU*i/6.0)*23)
+		"ember":
+			bounds=PackedVector2Array([Vector2(24,1),Vector2(46,39),Vector2(42,44),Vector2(6,44),Vector2(2,39)])
+		"frost":
+			bounds=PackedVector2Array([Vector2(24,0),Vector2(47,24),Vector2(24,47),Vector2(1,24)])
+		"optic":
+			bounds=PackedVector2Array([Vector2(9,4),Vector2(39,4),Vector2(46,12),Vector2(46,36),Vector2(39,43),Vector2(9,43),Vector2(2,36),Vector2(2,12)])
 	draw_colored_polygon(bounds,accent)
 	var edge:=bounds.duplicate()
 	edge.append(bounds[0])
@@ -62,3 +68,19 @@ func _draw() -> void:
 			for v in [a,b,c]:
 				draw_circle(v,4.4,stock,true,-1,true)
 				draw_circle(v,1.7,accent,true,-1,true)
+		"ember":
+			var flame:=PackedVector2Array([Vector2(25,13),Vector2(30,23),Vector2(33,20),Vector2(35,30),Vector2(31,36),Vector2(22,38),Vector2(15,33),Vector2(16,26),Vector2(21,21),Vector2(22,27)])
+			draw_colored_polygon(flame,stock)
+			draw_line(Vector2(23,34),Vector2(27,27),accent,2,true)
+		"frost":
+			for i in 6:
+				var stem:=Vector2.UP.rotated(i*TAU/6.0)
+				var center:=Vector2(24,24)
+				draw_line(center,center+stem*15,stock,2.5,true)
+				var bud:=center+stem*8
+				draw_line(bud,bud+stem*3+stem.orthogonal()*4,stock,2,true)
+		"optic":
+			draw_arc(Vector2(24,24),10,0,TAU,32,stock,2.4,true)
+			for d in [Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT]:
+				draw_line(Vector2(24,24)+d*7,Vector2(24,24)+d*16,stock,2,true)
+			draw_circle(Vector2(24,24),2.5,stock,true,-1,true)
