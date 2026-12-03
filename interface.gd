@@ -273,8 +273,15 @@ func show_menu(settings: Dictionary = {}) -> void :
 	_brand(stage, 54, 39)
 	_rect(stage, _box(55, 126, 35, 3), GOLD)
 	_label(stage, _box(103, 115, 305, 24), "PUMP STATION    /    07", 15, _tone(), false, HORIZONTAL_ALIGNMENT_LEFT, true)
-	_label(stage, _box(48, 151, 560, 112), "零号堵塞", 84, PAPER, true)
-	_label(stage, _box(56, 269, 460, 32), "BLOCK ZERO", 26, GOLD, true, HORIZONTAL_ALIGNMENT_LEFT, true)
+	var title: = TextureRect.new()
+	title.name = "TitleWordmark"
+	title.texture = preload("res://title_wordmark.svg")
+	title.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	title.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	title.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title.accessibility_name = "又是类涂🤮"
+	_place(title, stage, _box(44, 146, 566, 165))
 	_label(stage, _box(56, 328, 500, 35), "07 号泵站的最后一班夜勤。", 21, PAPER, true)
 	_label(stage, _box(57, 368, 530, 32), "守住下水道十二分钟，用双搋子撑到泄洪。", 17, MUTED)
 	_rect(stage, _box(57, 430, 403, 1), LINE)

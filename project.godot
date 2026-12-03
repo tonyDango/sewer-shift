@@ -1,25 +1,37 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
 config_version=5
 
 [application]
-config/name="零号堵塞"
+
+config/name="又是类涂🤮"
 config/description="地下排水署 · 07号泵站"
 config/version="1.4"
 run/main_scene="res://main.tscn"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/零号堵塞"
 config/features=PackedStringArray("4.5", "GL Compatibility")
-config/icon="res://icon.svg"
-boot_splash/show_image=false
 boot_splash/bg_color=Color(0.035, 0.075, 0.078, 1)
+boot_splash/show_image=false
+config/icon="res://icon.svg"
 
 [display]
+
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-window/vsync/vsync_mode=1
+
 
 [rendering]
+
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 anti_aliasing/quality/msaa_3d=1
-textures/default_filters/anisotropic_filtering_level=2
 environment/defaults/default_clear_color=Color(0.038, 0.082, 0.09, 1)
