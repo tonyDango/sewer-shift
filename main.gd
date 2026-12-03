@@ -1,0 +1,679 @@
+extends Node3D
+
+const WaterRig = preload("res://water_rig.gd")
+const World = preload("res://world.gd")
+const Cast = preload("res://cast.gd")
+const Fight = preload("res://director.gd")
+const Interface = preload("res://interface.gd")
+const Impacts = preload("res://impact_fx.gd")
+const PALETTE := [Color("#75e4ca"), Color("#ffcb72"), Color("#f1a7cd")]
+const PREFS := "user://shift.cfg"
+const MENU_ORIGIN := Vector3(0, 0, -12)
+const CombatCamera = preload("res://combat_camera.gd")
+const FirstPersonArms = preload("res://first_person_arms.gd")
+const BurstCamera = preload("res://burst_camera.gd")
+const ENEMY_LAYER := 8
+const BODY_LAYER := 2
+const HANDS_LAYER := 4
+const ECHO_LAYER := 16
+
+var state: String = "menu":
+	set(value):
+		state = value
+		if value != "play":
+			for source in hazard_voices:
+				source.stop()
+		if is_instance_valid(score_voice):
+			if value in ["menu","result"]:
+				score_voice.stop()
+			else:
+				score_voice.stream_paused = value!="play"
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if value == "play" else Input.MOUSE_MODE_VISIBLE
+var prefs := {"accent": 0, "shake": true, "auto": false, "volume": 0.72, "first_person": false, "sensitivity": 1.0}
+var records := {"time": 0.0, "kills": 0, "wins": 0, "rush_cleared": 0, "rush_best": 0.0, "rush_wins": 0, "rush7_best": 0.0, "rush7_wins": 0}
+var camera := Camera3D.new()
+var menu_air: Environment
+var ui = Interface.new()
+var fight = Fight.new()
+var impacts = Impacts.new()
+var display_set := Node3D.new()
+var mannequin: Node3D
+var mode := "shooter"
+var display_gun = WaterRig.new()
+var display_armed := false
+var inspection := false
+var portrait_mix := 0.0
+var portrait_angle := -0.28
+var mascots: Array[Node3D] = []
+var clock := 0.0
+var burst_camera := BurstCamera.new()
+var portrait_light := OmniLight3D.new()
+var previous_threat
+var combat_view := CombatCamera.new()
+var hands := FirstPersonArms.new()
+var rumble := 0.0
+var refresh := 0.0
+var announced_wave := ""
+var slip_voice: AudioStreamPlayer
+var slip_pulse := 0.0
+var guard_frame := 0.0
+var guard_focus := Vector3.ZERO
+var clash_voice: AudioStreamPlayer
+var score_voice: AudioStreamPlayer
+var clash_kick := 0.0
+var last_foot := Vector3.ZERO
+var stride_distance := 0.0
+var overflow: AudioStreamPlayer3D
+var ambience: AudioStreamPlayer
+var sound_pool: Array[AudioStreamPlayer] = []
+var clips := {}
+var hazard_voices: Array[AudioStreamPlayer3D] = []
+var next_hazard_voice := 0
+var pool_slot := 0
+var last_kill_tone := -1.0
+
+func _ready() -> void:
+	DisplayServer.window_set_min_size(Vector2i(800, 450))
+	_load_prefs()
+	_bind_controls()
+	var world := World.new()
+	add_child(world)
+	var station_env := world.get_world_3d().environment
+	if station_env:
+		menu_air = station_env.duplicate()
+		menu_air.fog_enabled = true
+		menu_air.fog_mode = Environment.FOG_MODE_DEPTH
+		menu_air.fog_depth_begin = 3.8
+		menu_air.fog_depth_end = 24.0
+		menu_air.fog_light_color = Color("#122c30")
+		menu_air.fog_density = 0.66
+	add_child(fight)
+	fight.add_child(impacts)
+	fight.impacted.connect(impacts.impact)
+	fight.clashed.connect(impacts.clash)
+	add_child(camera)
+	camera.current = true
+	camera.near = 0.1
+	camera.far = 140.0
+	portrait_light.light_color = Color("#ffe3c6")
+	portrait_light.light_energy = 0.72
+	portrait_light.omni_range = 5.5
+	portrait_light.light_cull_mask = BODY_LAYER
+	portrait_light.position = Vector3(0.35,0.54,-0.12)
+	portrait_light.visible = false
+	camera.add_child(portrait_light)
+	camera.add_child(hands)
+	hands.setup(PALETTE[int(prefs.accent)])
+	_set_layers(hands, HANDS_LAYER)
+	hands.visible = false
+	_prepare_display()
+	add_child(ui)
+	ui.portrait_toggled.connect(_view_portrait)
+	ui.portrait_turned.connect(_turn_portrait)
+	ui.mode_changed.connect(_select_mode)
+	ui.start_requested.connect(_start)
+	ui.restart_requested.connect(_start)
+	ui.pause_requested.connect(_pause)
+	ui.resume_requested.connect(_resume)
+	ui.menu_requested.connect(_menu)
+	ui.upgrade_chosen.connect(_upgrade)
+	ui.settings_changed.connect(_settings)
+	fight.upgrades_offered.connect(_offer)
+	fight.finished.connect(_finished)
+	fight.feedback.connect(_feedback)
+	fight.hazard_sounded.connect(_hazard_sound)
+	_audio()
+	_menu()
+
+func _bind_controls() -> void:
+	var keys := {"move_left":[KEY_A,KEY_LEFT],"move_right":[KEY_D,KEY_RIGHT],
+		"move_up":[KEY_W,KEY_UP],"move_down":[KEY_S,KEY_DOWN],
+		"light":[KEY_J],"heavy":[KEY_K],"thrust_modifier":[KEY_SHIFT],"jump":[KEY_F],"dodge":[KEY_SPACE],
+		"parry":[],"target_lock":[],"fire":[],"aim":[],"reload":[KEY_R],"shoot_ultimate":[KEY_X],"skill_q":[KEY_Q],"skill_e":[KEY_E],"ultimate":[KEY_R]}
+	for action in keys:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		InputMap.action_erase_events(action)
+		for code in keys[action]:
+			var event := InputEventKey.new()
+			event.physical_keycode = code
+			InputMap.action_add_event(action,event)
+	for entry in [["light",MOUSE_BUTTON_LEFT],["parry",MOUSE_BUTTON_RIGHT],["target_lock",MOUSE_BUTTON_MIDDLE],["fire",MOUSE_BUTTON_LEFT],["aim",MOUSE_BUTTON_RIGHT]]:
+		var click := InputEventMouseButton.new()
+		click.button_index = entry[1]
+		InputMap.action_add_event(entry[0],click)
+
+func _load_prefs() -> void:
+	var config := ConfigFile.new()
+	if config.load(PREFS) == OK:
+		for key in prefs:
+			prefs[key] = config.get_value("settings", key, prefs[key])
+		for key in records:
+			records[key] = config.get_value("records", key, records[key])
+	prefs.accent = clampi(int(prefs.accent), 0, 2)
+	prefs.volume = clampf(float(prefs.volume), 0.0, 1.0)
+	prefs.sensitivity = clampf(float(prefs.sensitivity), 0.45, 2.0)
+	prefs.first_person = bool(prefs.first_person)
+
+func _save() -> void:
+	var config := ConfigFile.new()
+	for key in prefs:
+		config.set_value("settings", key, prefs[key])
+	for key in records:
+		config.set_value("records", key, records[key])
+	config.save(PREFS)
+
+func _settings(value: Dictionary) -> void:
+	var previous_first := bool(prefs.first_person)
+	for key in prefs:
+		if value.has(key):
+			prefs[key] = value[key]
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(prefs.volume), 0.0001)))
+	Cast.set_accent(mannequin, PALETTE[int(prefs.accent)])
+	fight.set_settings(prefs)
+	if is_instance_valid(fight.hero):
+		Cast.set_accent(fight.hero, PALETTE[int(prefs.accent)])
+	hands.set_accent(PALETTE[int(prefs.accent)])
+	if previous_first != bool(prefs.first_person) and state != "menu" and is_instance_valid(fight.hero):
+		_apply_perspective()
+		_game_camera(0.0, true)
+	if not prefs.shake:
+		rumble = 0.0
+	_save()
+
+func _prepare_display() -> void:
+	add_child(display_set)
+	display_set.position = MENU_ORIGIN
+	mannequin = Cast.make_hero(PALETTE[int(prefs.accent)])
+	mannequin.rotation.y = -0.28
+	display_set.add_child(mannequin)
+	for i in 3:
+		var mob: Node3D = Cast.make_enemy([0, 1, 3][i])
+		mob.position = [Vector3(1.27,0,-0.69),Vector3(-1.37,0,-1.23),Vector3(2.32,0,-3.4)][i]
+		mob.rotation.y = [-0.50,0.55,-0.70][i]
+		mascots.append(mob)
+		display_set.add_child(mob)
+	var key := OmniLight3D.new()
+	key.position = Vector3(-1.5, 3.2, 2.6)
+	key.light_color = Color("#ffe4c3")
+	key.light_energy = 0.49
+	key.omni_range = 8.0
+	display_set.add_child(key)
+	var rim := OmniLight3D.new()
+	rim.position = Vector3(2.0, 2.4, -1.3)
+	rim.light_color = Color("#65ffe5")
+	rim.light_energy = 0.58
+	rim.omni_range = 6.8
+	display_set.add_child(rim)
+
+func _audio() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for cue in ["light","heavy","q","e","ult","hurt","kill","level","click","boss","red","blue_tell","guard","parry","concrete_step","grate_step","charge_start","charge_ready","thrust","charged_thrust","jump","dodge","perfect_dodge"]:
+		clips[cue] = load("res://audio/%s.wav" % cue)
+	for cue in ["sludge_inhale","sludge_jet","seismic_windup","seismic_impact"]:
+		clips[cue] = load("res://audio/%s.wav" % cue)
+	for i in 5:
+		var source := AudioStreamPlayer3D.new()
+		source.unit_size = 7.5
+		source.max_distance = 38.0
+		source.max_db = -8.0
+		add_child(source)
+		hazard_voices.append(source)
+	slip_voice = AudioStreamPlayer.new()
+	add_child(slip_voice)
+	slip_voice.stream = clips.perfect_dodge
+	slip_voice.volume_db = -4.1
+	clash_voice = AudioStreamPlayer.new()
+	add_child(clash_voice)
+	clash_voice.stream = clips.parry
+	clash_voice.volume_db = -2.4
+	score_voice = AudioStreamPlayer.new()
+	add_child(score_voice)
+	score_voice.stream = clips.ult
+	score_voice.volume_db = -3.5
+	for i in 10:
+		var voice := AudioStreamPlayer.new()
+		add_child(voice)
+		sound_pool.append(voice)
+	ambience = AudioStreamPlayer.new()
+	add_child(ambience)
+	var loop := load("res://audio/pump_room.wav") as AudioStreamWAV
+	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	loop.loop_end = int(loop.get_length() * loop.mix_rate)
+	ambience.stream = loop
+	ambience.volume_db = -3
+	ambience.play()
+	overflow = AudioStreamPlayer3D.new()
+	add_child(overflow)
+	overflow.position = Vector3(1.6,0.15,-23.1)
+	var current := load("res://audio/weir.wav") as AudioStreamWAV
+	current.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	current.loop_end = int(current.get_length()*current.mix_rate)
+	overflow.stream = current
+	overflow.unit_size = 9.3
+	overflow.max_distance = 53.0
+	overflow.volume_db = -18.8
+	overflow.play()
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(prefs.volume), 0.0001)))
+
+func _hazard_sound(cue: String, at: Vector3) -> void:
+	if state != "play" or mode != "shooter" or hazard_voices.is_empty() or not clips.has(cue):
+		return
+	var source := hazard_voices[next_hazard_voice]
+	next_hazard_voice = (next_hazard_voice + 1) % hazard_voices.size()
+	source.global_position = at
+	source.stream = clips[cue]
+	source.volume_db = -11.0 if cue == "seismic_impact" else -13.0
+	source.pitch_scale = randf_range(0.96,1.04)
+	source.play()
+
+func _tone(cue: String, strength: float = 1.0) -> void:
+	if not clips.has(cue):
+		return
+	if cue=="perfect_dodge":
+		slip_voice.play()
+		return
+	if cue=="parry":
+		clash_voice.pitch_scale = randf_range(0.965,1.04)
+		clash_voice.play()
+		return
+	if cue=="ult":
+		score_voice.play()
+		return
+	var voice := sound_pool[pool_slot]
+	pool_slot = (pool_slot + 1) % sound_pool.size()
+	voice.stream = clips[cue]
+	voice.pitch_scale = randf_range(0.94, 1.07)
+	voice.volume_db = (-15.0 if clash_kick>0.0 else -10.0) + 4.0 * clampf(strength, 0, 1)
+	if cue in ["charge_start","jump"]:
+		voice.volume_db = -13.5
+	if cue in ["concrete_step","grate_step"]:
+		voice.volume_db = -22.0
+	voice.play()
+
+func _feedback(cue: String, power: float) -> void:
+	if cue == "ult" and mode == "boss_rush":
+		burst_camera.prepare(fight)
+	if cue == "hurt" and state == "play":
+		ui.show_damage()
+	if cue == "parry" and state == "play":
+		clash_kick = 0.22
+		ui.show_notice("完美弹反")
+	if cue == "perfect_dodge" and state == "play":
+		slip_pulse = 0.23
+		ui.show_notice("完美闪避",Color("#a7e9ee"))
+	if cue == "boss" and state == "play" and mode == "shooter":
+		ui.show_notice("主渠警报  ·  冠冕污王入侵")
+	if cue == "guard_break" and state == "play":
+		ui.show_notice("体力耗尽  ·  破防",Color("#f79480"))
+	elif cue == "exhausted" and state == "play":
+		ui.show_notice("体力不足",Color("#efc79a"))
+	elif cue == "block" and state == "play":
+		_tone("guard", 0.48)
+	if cue == "kill":
+		if mode == "shooter":
+			return
+		if clock - last_kill_tone < 0.14:
+			return
+		last_kill_tone = clock
+	_tone(cue, power)
+	if prefs.shake and cue in ["heavy","charged_thrust","hurt","q","e","ult","parry"]:
+		rumble = maxf(rumble, minf(0.24, power * 0.18))
+
+func _menu() -> void:
+	if mode == "shooter" and is_instance_valid(fight.hero):
+		fight.water.suspend()
+	state = "menu"
+	fight.locked_mob = null
+	portrait_light.visible = false
+	previous_threat = null
+	clash_kick = 0.0
+	slip_pulse = 0.0
+	guard_frame = 0.0
+	hands.visible = false
+	camera.cull_mask = 1
+	camera.near = 0.10
+	camera.environment = menu_air
+	inspection = false
+	ui.close_portrait = false
+	portrait_mix = 0.0
+	portrait_angle = -0.28
+	fight.running = false
+	fight.process_mode = Node.PROCESS_MODE_DISABLED
+	fight.visible = false
+	display_set.visible = true
+	rumble = 0
+	camera.fov = 39.0
+	_menu_camera()
+	_select_mode(mode)
+	ui.show_menu(prefs)
+
+func _select_mode(chosen: String) -> void:
+	if chosen not in ["shooter","boss_rush"]:
+		return
+	mode = chosen
+	ui.mode = mode
+	if mode == "shooter" and not display_armed:
+		display_gun.mount(mannequin)
+		display_armed = true
+	elif mode == "boss_rush" and display_armed:
+		display_gun.unmount(mannequin)
+		display_armed = false
+
+func _view_portrait(close: bool) -> void:
+	inspection = close
+	if not close:
+		portrait_angle = -0.28
+	_tone("click", 0.6)
+
+func _turn_portrait(amount: float) -> void:
+	portrait_angle = wrapf(portrait_angle + amount, -PI, PI)
+
+func _menu_camera() -> void:
+	var wide := Vector3(0.12 + 0.03*sin(clock*0.16), 1.75, 4.04)
+	var near := Vector3(0.04, 2.14, 1.74)
+	var subject := Vector3(-0.97, 1.39, 0).lerp(Vector3(-0.32, 2.277, 0.015), portrait_mix)
+	camera.fov = lerpf(36.8, 28.5, portrait_mix)
+	camera.position = MENU_ORIGIN + wide.lerp(near, portrait_mix)
+	camera.look_at(MENU_ORIGIN + subject)
+	mannequin.rotation.y = portrait_angle
+
+func _start() -> void:
+	if is_instance_valid(score_voice):
+		score_voice.stop()
+		clash_voice.stop()
+		slip_voice.stop()
+	clash_kick = 0.0
+	slip_pulse = 0.0
+	guard_frame = 0.0
+	state = "play"
+	camera.environment = null
+	_tone("click")
+	display_set.visible = false
+	fight.process_mode = Node.PROCESS_MODE_INHERIT
+	fight.visible = true
+	impacts.clear_effects()
+	combat_view.reset()
+	if mode == "shooter":
+		combat_view.pitch = 0.0
+	fight.view_forward = combat_view.forward()
+	fight.start_run(prefs, mode)
+	_set_layers(fight.hero, BODY_LAYER)
+	_apply_perspective()
+	announced_wave = ""
+	rumble = 0.0
+	_game_camera(0.0, true)
+	ui.latest = fight.snapshot()
+	ui.show_hud()
+	ui.show_notice("按住右键开镜   ·   左键射水   ·   R 换水匣" if mode == "shooter" else "红光点按右键弹刀   ·   蓝光按空格闪避")
+
+func _pause() -> void:
+	if state != "play":
+		return
+	fight.cancel_charge()
+	if mode == "shooter":
+		fight.water.suspend()
+	state = "pause"
+	fight.process_mode = Node.PROCESS_MODE_DISABLED
+	ui.latest = fight.snapshot()
+	ui.show_pause()
+	_tone("click")
+
+func _resume() -> void:
+	if state != "pause":
+		return
+	state = "play"
+	fight.process_mode = Node.PROCESS_MODE_INHERIT
+	ui.show_hud()
+	ui.update_hud(fight.snapshot())
+
+func _offer(options: Array) -> void:
+	fight.cancel_charge()
+	state = "upgrade"
+	fight.process_mode = Node.PROCESS_MODE_DISABLED
+	ui.latest = fight.snapshot()
+	ui.show_upgrades(options)
+
+func _upgrade(id: String) -> void:
+	if state != "upgrade" or not fight.chosen_ids.has(id):
+		return
+	var label_text: String = fight.upgrade_title(id)
+	state = "play"
+	fight.process_mode = Node.PROCESS_MODE_INHERIT
+	fight.choose_upgrade(id)
+	if state == "play":
+		ui.show_hud()
+		ui.update_hud(fight.snapshot())
+		ui.show_notice("已装配  ·  " + label_text)
+	_tone("click")
+
+func _finished(won: bool) -> void:
+	state = "result"
+	fight.process_mode = Node.PROCESS_MODE_DISABLED
+	var report: Dictionary = fight.snapshot()
+	if mode == "boss_rush":
+		records.rush_cleared = maxi(int(records.rush_cleared), int(report.boss_cleared))
+		if won:
+			records.rush7_wins += 1
+			if float(records.rush7_best) <= 0.0 or float(report.time) < float(records.rush7_best):
+				records.rush7_best = float(report.time)
+	else:
+		records.time = maxf(float(records.time), float(report.time))
+		records.kills = maxi(int(records.kills), int(report.kills))
+		if won:
+			records.wins += 1
+	_save()
+	report["records"] = records.duplicate()
+	ui.show_result(won, report)
+	_tone("level" if won else "hurt")
+
+func _input(event: InputEvent) -> void:
+	if state=="play" and mode=="boss_rush" and event.is_action_pressed("target_lock"):
+		fight.toggle_target_lock()
+		get_viewport().set_input_as_handled()
+		return
+	if state == "play" and fight.skill_id != "r" and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if fight.lock_target()==null:
+			combat_view.rotate_mouse(event.screen_relative, float(prefs.sensitivity))
+			fight.view_forward = combat_view.forward()
+		get_viewport().set_input_as_handled()
+		return
+	if state == "play" and mode == "boss_rush" and fight.skill_id != "r" and event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_V or event.keycode == KEY_V):
+		var first := not bool(prefs.first_person)
+		ui.config.first_person = first
+		_settings({"first_person":first})
+		ui.show_notice("第一人称" if first else "第三人称越肩")
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if ui.has_method("handle_escape") and ui.handle_escape():
+			get_viewport().set_input_as_handled()
+			return
+		if state == "play":
+			_pause()
+		elif state == "pause":
+			_resume()
+		get_viewport().set_input_as_handled()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and state == "play" and is_node_ready():
+		_pause()
+
+func _set_layers(root: Node3D, layer_mask: int) -> void:
+	for visual in root.find_children("*", "VisualInstance3D", true, false):
+		(visual as VisualInstance3D).layers = layer_mask
+
+func _apply_perspective() -> void:
+	var first := mode == "boss_rush" and bool(prefs.first_person)
+	camera.cull_mask = 1 | ENEMY_LAYER | ECHO_LAYER | (HANDS_LAYER if first else BODY_LAYER)
+	camera.near = 0.035 if first else 0.10
+	camera.fov = 78.0 if first else 62.5
+	hands.visible = first
+
+func _footfalls(snap: bool) -> void:
+	var here: Vector3 = fight.hero.position
+	if snap or fight.skill_id!="" or fight.parry_busy() or fight.evade.busy() or fight.field_action()!="" or fight.jump_height()>0.01:
+		stride_distance = 0.0
+	else:
+		stride_distance += minf(0.36,here.distance_to(last_foot))
+		if stride_distance >= 1.34:
+			stride_distance -= 1.34
+			_tone("grate_step" if World.is_grating(here) else "concrete_step",0.36)
+	last_foot = here
+
+func _frame_guard(first: bool, dt: float) -> void:
+	if not first or not fight.parry_busy():
+		return
+	var aim = fight.guard.target
+	if aim == null or not is_instance_valid(aim.body):
+		return
+	var eye: Vector3 = fight.hero.position+Vector3.UP*2.33
+	var spot: Vector3 = fight.guard.contact_point if fight.guard.success else aim.body.position+Vector3.UP*(1.45*float(aim.body.get_meta("size",1.0)))
+	var delta := spot-eye
+	if Vector2(delta.x,delta.z).length_squared()<0.025:
+		return
+	var rate := 1.0-exp(-28.0*dt)
+	combat_view.yaw = lerp_angle(combat_view.yaw,atan2(-delta.x,-delta.z),rate)
+	var target_pitch := clampf(atan2(delta.y,Vector2(delta.x,delta.z).length()),deg_to_rad(-39.0),deg_to_rad(33.0))
+	combat_view.pitch = lerpf(combat_view.pitch,target_pitch,rate*0.71)
+
+func _shoulder_guard(dt: float) -> void:
+	var target_weight := 0.0
+	if fight.parry_busy() and fight.guard.target!=null and is_instance_valid(fight.guard.target.body):
+		target_weight = 1.0
+		if fight.guard.success:
+			guard_focus = fight.guard.contact_point
+			target_weight *= 1.0-smoothstep(0.56,1.0,fight.guard.phase())
+		else:
+			guard_focus = fight.hero.global_position.lerp(fight.guard.target.body.global_position,0.38)+Vector3.UP*1.70
+	guard_frame = lerpf(guard_frame,target_weight,1.0-exp(-dt*(21.0 if target_weight>guard_frame else 15.0)))
+	if guard_frame<0.002:
+		return
+	var forward := -camera.global_basis.z
+	var pivot: Vector3 = fight.hero.global_position+Vector3.UP*1.67
+	var eye := camera.global_position+(camera.global_basis.x*0.72+Vector3.UP*0.16)*guard_frame
+	camera.global_position = combat_view._clip_arm(pivot,eye)
+	var toward := camera.global_position.direction_to(guard_focus)
+	if toward.dot(forward)>0.25:
+		camera.look_at(camera.global_position+forward.slerp(toward,0.43*guard_frame),Vector3.UP)
+
+func _game_camera(dt: float, snap: bool = false) -> void:
+	var first := mode == "boss_rush" and bool(prefs.first_person)
+	_footfalls(snap)
+	var burst: bool = fight.skill_id == "r"
+	_apply_perspective()
+	_frame_guard(first,dt)
+	combat_view.update(camera,fight,dt,first,0.0 if burst else rumble,clock,snap)
+	if mode == "boss_rush" and not first and not burst:
+		_shoulder_guard(dt)
+	else:
+		guard_frame = 0.0
+	rumble = maxf(0.0,rumble-dt*1.4)
+	clash_kick = maxf(0.0,clash_kick-dt)
+	if clash_kick>0.0 and not burst and prefs.shake:
+		var pulse := clash_kick/0.22
+		camera.fov -= 2.4*pulse*pulse
+		camera.rotate_object_local(Vector3.BACK,deg_to_rad(0.95*pulse*sin((1.0-pulse)*5.4)))
+	slip_pulse = maxf(0.0,slip_pulse-dt)
+	if not burst and prefs.shake:
+		if fight.evade.busy():
+			camera.fov += (2.6 if first else 3.8)*sin(PI*fight.evade.phase())
+		if slip_pulse>0.0:
+			camera.fov += 1.8*slip_pulse/0.23
+	var progress: float = fight.skill_progress()
+	portrait_light.visible = burst and progress < 0.52
+	if burst:
+		burst_camera.frame(camera,fight,progress,first)
+		hands.visible = first and (camera.cull_mask & HANDS_LAYER) != 0
+		portrait_light.light_energy = 0.56 * (1.0-smoothstep(0.30,0.48,progress))
+	ui.set_burst_progress(progress if burst else -1.0)
+	if hands.visible:
+		var action: String = fight.skill_id
+		var action_t := progress
+		var action_side: float = fight.skill_side_sign
+		if action.is_empty():
+			action = fight.field_action()
+			action_t = fight.field_progress()
+		if fight.evade.busy():
+			action = "dodge"
+			action_t = fight.evade.phase()
+			action_side = fight.evade.side_sign
+		if fight.parry_busy():
+			action = "riposte" if fight.guard.success else "parry"
+			action_t = fight.guard.phase()
+		hands.set_action(action,action_t,action_side)
+		var walk := Input.get_vector("move_left","move_right","move_up","move_down").length()
+		var prepared := 0.0
+		if fight.linked_start and int(fight.hero.get_meta("prepared_stage",0)) == fight.attack_stage:
+			prepared = float(fight.hero.get_meta("prepared_phase",0.0))
+		hands.pose(dt,fight.phase,walk,fight.attack_progress(),fight.attack_stage,fight.attack_heavy,
+			fight.attack_timer > 0.0,fight.link_next,fight.link_at,prepared)
+		fight.guard.first_person(hands)
+	var target_name := str(Fight.EnemyMoves.NAMES[combat_view.aim_kind]) if combat_view.aim_kind >= 0 else ""
+	if mode == "boss_rush" and combat_view.aim_hot and fight.rush.index >= 0:
+		target_name = fight.BossDuels.ROSTER[fight.rush.index].name
+	ui.set_aim_state(combat_view.aim_hot,combat_view.rear_danger,target_name)
+	if ui.has_method("set_target_lock"):
+		var marked = fight.lock_target()
+		var uv := Vector2(-1.0,-1.0)
+		if marked!=null and not burst:
+			var focus: Vector3 = fight.lock_focus(marked)
+			if not camera.is_position_behind(focus):
+				var bounds := get_viewport().get_visible_rect()
+				var projected := camera.unproject_position(focus)
+				if bounds.has_point(projected):
+					uv = (projected-bounds.position)/bounds.size
+		ui.call("set_target_lock",marked!=null,uv)
+	if mode == "shooter":
+		ui.set_water_impact(fight.water.hit_flash,fight.water.kill_flash)
+		return
+	var warning: Dictionary = fight.rush.current_tell(fight)
+	var source = warning.get("mob")
+	var incoming_beat := "%s/%s/%d" % [source.get_instance_id(),str(warning.name),int(source.beat_index)] if source!=null else ""
+	if source != null and incoming_beat != previous_threat:
+		_tone("blue_tell" if warning.cue == "blue" else "red",0.72)
+	previous_threat = incoming_beat
+	var bearing := Vector2.ZERO
+	if source != null:
+		var flat := combat_view.forward()
+		var incoming: Vector3 = warning.direction
+		bearing = Vector2(incoming.dot(flat.cross(Vector3.UP)),-incoming.dot(flat)).normalized()
+	ui.set_guard_state(warning,bearing)
+
+
+func _process(dt: float) -> void:
+	clock += dt
+	if state == "menu":
+		portrait_mix = lerpf(portrait_mix, 1.0 if inspection else 0.0, 1.0 - exp(-9.0*dt))
+		_menu_camera()
+		Cast.animate_hero(mannequin, clock, 0, 0, 1, false)
+		if display_armed:
+			display_gun.pose(mannequin,0.0,0.0,0.0,-1.0,0.0,0.0)
+		for i in mascots.size():
+			Cast.animate_enemy(mascots[i], clock * 0.8 + i, 0.32)
+	elif state == "play" and is_instance_valid(fight.hero):
+		_game_camera(dt)
+		refresh -= dt
+		if refresh <= 0.0:
+			refresh = 0.06
+			var stats: Dictionary = fight.snapshot()
+			ui.update_hud(stats)
+			if stats.wave != announced_wave:
+				if not announced_wave.is_empty():
+					ui.show_notice(stats.wave)
+				announced_wave = stats.wave
+
+func _exit_tree() -> void:
+	for source in [clash_voice,slip_voice,score_voice,overflow]:
+		if is_instance_valid(source):
+			source.stop()
+			source.stream = null
+	if is_instance_valid(ambience):
+		ambience.stop()
+		ambience.stream = null
+	for voice in sound_pool:
+		if is_instance_valid(voice):
+			voice.stop()
+			voice.stream = null
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

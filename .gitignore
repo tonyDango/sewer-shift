@@ -1,0 +1,19 @@
+# Godot import cache and local editor settings
+/.godot/
+/Godot/
+/export_credentials.cfg
+
+# Deliver Windows binaries and recordings through Releases.
+/Windows/*
+!/Windows/.gdignore
+/build/
+/dist/
+
+# Local OS and development files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.log
+.env
+.env.*
