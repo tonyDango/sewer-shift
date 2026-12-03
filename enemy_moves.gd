@@ -1,57 +1,57 @@
 extends RefCounted
 
-const RED_WINDOW := 0.26
-enum Form { CONE, LANE, RING, BOLT, FAN, GEYSER }
-enum Guard { BASIC, RED, EVADE }
-# Each beat stores contact time, shape, reach, half-angle or lane width,
-# damage multiplier, and its defensive response.
-const AT := 0
-const FORM := 1
-const REACH := 2
-const WIDTH := 3
-const POWER := 4
-const GUARD := 5
+const RED_WINDOW: = 0.34
+enum Form{CONE, LANE, RING, BOLT, FAN, GEYSER}
+enum Guard{BASIC, RED, EVADE}
 
-const NAMES := ["淤泥团","漂流快客","沉箱重甲","孢囊喷手","冠冕污王","双镰切泥手","螺钻破渠兽","弹簧泵胆"]
-const NUDGE := {"name":"顶撞","style":"snap","wait":0.75,"rest":0.24,"beats":[[0.44,Form.CONE,1.55,78.0,0.78,Guard.BASIC]]}
-const POUNCE := {"name":"吸气前扑","style":"lunge","wait":1.35,"rest":0.34,"beats":[[0.77,Form.CONE,1.65,65.0,1.02,Guard.RED]]}
-const QUICK_PAIR := {"name":"摆尾连拍","style":"cut","wait":1.20,"rest":0.26,"beats":[[0.40,Form.CONE,1.65,62.0,0.75,Guard.BASIC],[0.95,Form.CONE,1.95,80.0,1.22,Guard.RED]]}
-const SKATE := {"name":"滑步冲肩","style":"dash","wait":1.18,"rest":0.44,"beats":[[0.81,Form.LANE,1.60,0.80,1.10,Guard.RED]]}
-const ANVIL := {"name":"铸铁横抡","style":"cut","wait":1.68,"rest":0.40,"beats":[[0.91,Form.CONE,2.95,90.0,1.20,Guard.RED]]}
-const STAMP := {"name":"沉箱震脚","style":"stamp","wait":1.60,"rest":0.45,"beats":[[1.06,Form.RING,2.85,0.0,1.05,Guard.EVADE]]}
-const SPIT := {"name":"孢囊连喷","style":"spit","wait":1.62,"rest":0.26,"beats":[[0.64,Form.BOLT,8.4,0.0,1.0,Guard.BASIC],[1.01,Form.BOLT,9.4,0.0,0.76,Guard.BASIC]]}
-const TRIDENT := {"name":"三叉酸涎","style":"spit","wait":1.82,"rest":0.30,"beats":[[0.84,Form.FAN,6.6,0.22,1.05,Guard.BASIC]]}
-const SICKLES := {"name":"双镰错剪","style":"cut","wait":1.15,"rest":0.34,"beats":[[0.47,Form.CONE,2.02,62.0,0.78,Guard.BASIC],[1.06,Form.CONE,2.49,82.0,1.24,Guard.RED]]}
-const REAP := {"name":"回身收镰","style":"hook","wait":1.28,"rest":0.38,"beats":[[0.91,Form.CONE,2.68,102.0,1.28,Guard.RED]]}
-const BORE := {"name":"破渠钻刺","style":"bore","wait":1.82,"rest":0.60,"beats":[[1.07,Form.LANE,2.25,0.96,1.25,Guard.RED]]}
-const SCRAPE := {"name":"钻尖挑击","style":"snap","wait":1.08,"rest":0.26,"beats":[[0.48,Form.CONE,2.02,55.0,0.82,Guard.BASIC]]}
-const VAULT := {"name":"弹簧坠井","style":"vault","wait":1.90,"rest":0.44,"beats":[[1.21,Form.RING,2.42,0.0,1.18,Guard.EVADE]]}
-const BOUNCE := {"name":"泵胆头槌","style":"lunge","wait":1.25,"rest":0.30,"beats":[[0.77,Form.CONE,1.86,75.0,0.95,Guard.RED]]}
-const CROWN_CUT := {"name":"王印三奏","style":"royal","wait":1.86,"rest":0.56,"beats":[[0.65,Form.CONE,3.42,81.0,0.75,Guard.BASIC],[1.32,Form.CONE,4.04,95.0,1.03,Guard.RED],[2.09,Form.RING,3.48,0.0,0.96,Guard.EVADE]]}
-const CROWN_DROP := {"name":"王冠坠潮","style":"vault","wait":2.0,"rest":0.64,"beats":[[1.40,Form.GEYSER,3.15,0.0,1.24,Guard.EVADE]]}
-const CROWN_RAM := {"name":"御驾冲闸","style":"bore","wait":2.12,"rest":0.55,"beats":[[1.03,Form.LANE,2.35,1.18,1.22,Guard.RED],[1.63,Form.CONE,3.10,92.0,0.80,Guard.BASIC]]}
-const PATTERNS := [
-	[POUNCE,NUDGE,NUDGE], [SKATE,QUICK_PAIR], [ANVIL,STAMP],
-	[SPIT,TRIDENT], [CROWN_CUT,CROWN_DROP,CROWN_RAM],
-	[SICKLES,REAP], [BORE,SCRAPE,BORE], [VAULT,BOUNCE]
+
+const AT: = 0
+const FORM: = 1
+const REACH: = 2
+const WIDTH: = 3
+const POWER: = 4
+const GUARD: = 5
+
+const NAMES: = ["淤泥团", "漂流快客", "沉箱重甲", "孢囊喷手", "冠冕污王", "双镰切泥手", "螺钻破渠兽", "弹簧泵胆"]
+const NUDGE: = {"name": "顶撞", "style": "snap", "wait": 0.75, "rest": 0.24, "beats": [[0.44, Form.CONE, 1.55, 78.0, 0.78, Guard.BASIC]]}
+const POUNCE: = {"name": "吸气前扑", "style": "lunge", "wait": 1.35, "rest": 0.34, "beats": [[0.77, Form.CONE, 1.65, 65.0, 1.02, Guard.BASIC]]}
+const QUICK_PAIR: = {"name": "摆尾连拍", "style": "cut", "wait": 1.2, "rest": 0.26, "beats": [[0.4, Form.CONE, 1.65, 62.0, 0.75, Guard.BASIC], [0.95, Form.CONE, 1.95, 80.0, 1.22, Guard.BASIC]]}
+const SKATE: = {"name": "滑步冲肩", "style": "dash", "wait": 1.18, "rest": 0.44, "beats": [[0.81, Form.LANE, 1.6, 0.8, 1.1, Guard.BASIC]]}
+const ANVIL: = {"name": "铸铁横抡", "style": "cut", "wait": 1.68, "rest": 0.4, "beats": [[0.91, Form.CONE, 2.95, 90.0, 1.2, Guard.BASIC]]}
+const STAMP: = {"name": "沉箱震脚", "style": "stamp", "wait": 1.6, "rest": 0.45, "beats": [[1.06, Form.RING, 2.85, 0.0, 1.05, Guard.EVADE]]}
+const SPIT: = {"name": "孢囊连喷", "style": "spit", "wait": 1.62, "rest": 0.26, "beats": [[0.64, Form.BOLT, 8.4, 0.0, 1.0, Guard.BASIC], [1.01, Form.BOLT, 9.4, 0.0, 0.76, Guard.BASIC]]}
+const TRIDENT: = {"name": "三叉酸涎", "style": "spit", "wait": 1.82, "rest": 0.3, "beats": [[0.84, Form.FAN, 6.6, 0.22, 1.05, Guard.BASIC]]}
+const SICKLES: = {"name": "双镰错剪", "style": "cut", "wait": 1.15, "rest": 0.34, "beats": [[0.47, Form.CONE, 2.02, 62.0, 0.78, Guard.BASIC], [1.06, Form.CONE, 2.49, 82.0, 1.24, Guard.RED]]}
+const REAP: = {"name": "回身收镰", "style": "hook", "wait": 1.28, "rest": 0.38, "beats": [[0.91, Form.CONE, 2.68, 102.0, 1.28, Guard.RED]]}
+const BORE: = {"name": "破渠钻刺", "style": "bore", "wait": 1.82, "rest": 0.6, "beats": [[1.07, Form.LANE, 2.25, 0.96, 1.25, Guard.BASIC]]}
+const SCRAPE: = {"name": "钻尖挑击", "style": "snap", "wait": 1.08, "rest": 0.26, "beats": [[0.48, Form.CONE, 2.02, 55.0, 0.82, Guard.BASIC]]}
+const VAULT: = {"name": "弹簧坠井", "style": "vault", "wait": 1.9, "rest": 0.44, "beats": [[1.21, Form.RING, 2.42, 0.0, 1.18, Guard.EVADE]]}
+const BOUNCE: = {"name": "泵胆头槌", "style": "lunge", "wait": 1.25, "rest": 0.3, "beats": [[0.77, Form.CONE, 1.86, 75.0, 0.95, Guard.BASIC]]}
+const CROWN_CUT: = {"name": "王刃三奏", "style": "royal", "wait": 1.86, "rest": 0.56, "beats": [[0.65, Form.CONE, 3.42, 81.0, 0.75, Guard.BASIC], [1.32, Form.CONE, 4.04, 95.0, 1.03, Guard.RED], [2.09, Form.RING, 3.48, 0.0, 0.96, Guard.EVADE]]}
+const CROWN_DROP: = {"name": "王冠坠潮", "style": "vault", "wait": 2.0, "rest": 0.64, "beats": [[1.4, Form.GEYSER, 3.15, 0.0, 1.24, Guard.EVADE]]}
+const CROWN_RAM: = {"name": "御驾冲闸", "style": "bore", "wait": 2.12, "rest": 0.55, "beats": [[1.03, Form.LANE, 2.35, 1.18, 1.22, Guard.BASIC], [1.63, Form.CONE, 3.1, 92.0, 0.8, Guard.BASIC]]}
+const PATTERNS: = [
+	[POUNCE, NUDGE, NUDGE], [SKATE, QUICK_PAIR], [ANVIL, STAMP], 
+	[SPIT, TRIDENT], [CROWN_CUT, CROWN_DROP, CROWN_RAM], 
+	[SICKLES, REAP], [BORE, SCRAPE, BORE], [VAULT, BOUNCE]
 ]
-const START_RANGE := [2.30,3.55,2.74,10.8,5.20,2.45,5.80,4.72]
-const ENCOUNTERS := [
-	[0,0,0,0,0,0,1,5],
-	[0,0,0,0,1,1,1,5,5,7],
-	[0,0,0,1,1,2,2,5,6,7],
-	[0,0,1,1,2,2,3,3,5,6,7,7],
-	[0,1,1,2,2,3,3,5,5,6,6,7]
+const START_RANGE: = [2.3, 3.55, 2.74, 10.8, 5.2, 2.45, 5.8, 4.72]
+const ENCOUNTERS: = [
+	[0, 0, 0, 0, 0, 1, 5, 5], 
+	[0, 0, 0, 0, 1, 1, 1, 5, 5, 7], 
+	[0, 0, 0, 1, 1, 2, 2, 5, 5, 6, 7], 
+	[0, 0, 1, 1, 2, 2, 3, 3, 5, 5, 6, 7, 7], 
+	[0, 1, 1, 2, 2, 3, 3, 5, 5, 6, 6, 7]
 ]
 
 static func choose(kind: int, index: int, distance: float, below_half: bool) -> Dictionary:
-	if kind == 4 and below_half and index%4 == 3:
+	if kind == 4 and below_half and index % 4 == 3:
 		return CROWN_CUT
 	if kind == 4 and distance > 4.28:
-		return CROWN_DROP if index%2 == 0 else CROWN_RAM
+		return CROWN_DROP if index % 2 == 0 else CROWN_RAM
 	if kind == 2 and distance > 2.65:
 		return ANVIL
-	if kind == 6 and distance > 2.20:
+	if kind == 6 and distance > 2.2:
 		return BORE
 	if kind == 7 and distance > 2.45:
 		return VAULT
@@ -61,11 +61,11 @@ static func choose(kind: int, index: int, distance: float, below_half: bool) -> 
 	return pattern[index % pattern.size()]
 
 static func approach(kind: int, distance: float, phase: float, direction: Vector3, busy: bool) -> Vector3:
-	var lateral := Vector3(-direction.z,0,direction.x)
+	var lateral: = Vector3( - direction.z, 0, direction.x)
 	if kind == 3:
-		return direction * (-0.58 if distance<4.8 else (0.0 if distance<7.8 else 1.0)) + lateral * sin(phase*0.86)*0.28
+		return direction * (-0.58 if distance < 4.8 else (0.0 if distance < 7.8 else 1.0)) + lateral * sin(phase * 0.86) * 0.28
 	if busy and distance < 1.6:
-		return lateral * sin(phase*1.3)*0.42
-	if kind in [1,5]:
-		return (direction + lateral * sin(phase*1.65)*0.44).normalized()
+		return lateral * sin(phase * 1.3) * 0.42
+	if kind in [1, 5]:
+		return (direction + lateral * sin(phase * 1.65) * 0.44).normalized()
 	return direction

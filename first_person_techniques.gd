@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Field = preload("res://field_melee_poses.gd")
 const SkillTiming = preload("res://skill_motion.gd")
 
 # Per hand: camera-space grip offset and direction from wooden handle to rubber cup.
@@ -57,12 +58,12 @@ const RIPOSTE := [
 	[0.67, Vector3(0.47, -0.09, -0.36), Vector3(0.89, 0.34, -0.29), Vector3(0.49, -0.1, -0.37), Vector3(0.9, 0.34, -0.27)],
 	END]
 
-const CLIPS := {"q": Q,"e": E,"r": R,"parry": PARRY,"riposte": RIPOSTE}
+const CLIPS := {"dodge": preload("res://dodge_pose.gd").HANDS, "q": Q,"e": E,"r": R,"parry": PARRY,"riposte": RIPOSTE}
 
 static func sample(id: String,t: float,hand: int,travel: float) -> Array[Vector3]:
-	var frames: Array = CLIPS[id]
+	var frames: Array = Field.HANDS[id] if Field.HANDS.has(id) else CLIPS[id]
 	var right_hand := hand==1
-	if id=="e" and travel<0.0:
+	if id in ["e","dodge"] and travel<0.0:
 		right_hand = not right_hand
 	var col := 1 if right_hand else 3
 	var i := 1

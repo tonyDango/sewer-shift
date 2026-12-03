@@ -66,7 +66,7 @@ var action_phase := 0.0
 var action_side := 1.0
 
 func set_action(id: String,t: float,side: float = 1.0) -> void:
-	action_id = id if Techniques.CLIPS.has(id) else ""
+	action_id = id if (Techniques.CLIPS.has(id) or Techniques.Field.HANDS.has(id) or id=="air_slam") else ""
 	action_phase = clampf(t,0.0,1.0)
 	action_side = side
 
@@ -148,10 +148,14 @@ func pose(dt: float, phase: float, walk: float, progress: float, stage: int, hea
 	sway.y += sin(phase*2.1)*0.0025
 	for i in limbs.size():
 		var side := -1.0 if i == 0 else 1.0
-		_compress_cup(i,progress,active and heavy)
+		_compress_cup(i,action_phase if action_id=="air_slam" else progress,action_id=="air_slam")
 		var grip := GUARD
 		var shaft := READY
-		if not action_id.is_empty():
+		if action_id=="air_slam":
+			var dive := _grip_pose(i,1,true,action_phase)
+			grip = dive[0]
+			shaft = dive[1]
+		elif not action_id.is_empty():
 			var action_pose := Techniques.sample(action_id,action_phase,i,action_side)
 			grip = action_pose[0]
 			shaft = action_pose[1]

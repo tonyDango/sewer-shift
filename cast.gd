@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Bind = preload("res://blade_bind.gd")
+const Blade = preload("res://blade_geometry.gd")
 const EnemyVisual = preload("res://enemy_visual.gd")
 static var appendage_meshes: Dictionary = {}
 
@@ -201,6 +203,7 @@ static func set_accent(model: Node3D, accent: Color) -> void:
 
 static func animate_hero(model: Node3D,phase: float,move: float,attack: float,stage: int,heavy: bool) -> void:
 	Wardrobe.animate_hero(model,phase,move,attack,stage,heavy)
+	Bind.body_pose(model)
 
 static func _monster(p: Node3D, kind: int) -> void:
 	var coats := [Color("#774126"),Color("#a15d32"),Color("#71402b"),Color("#805345"),Color("#753f32"),Color("#6c443a"),Color("#70513b"),Color("#93523a")]
@@ -382,13 +385,14 @@ static func _fitted_limb(parent: Node3D, kind: int, hand: int, section: int) -> 
 				for z in [-0.21,0.21]:
 					_part(parent,_shape("box"),edge,grip+Vector3(0,0.66,z),Vector3(0.21,0.29,0.068))
 			else:
+				_part(parent,Blade.broadsword(),Color("#d8e1dc"),Vector3.ZERO)
 				for j in 12:
 					var a := TAU*j/12.0
 					var b := TAU*(j+1)/12.0
-					var hub := grip+Vector3.UP*0.72
-					_rod(parent,edge,hub+Vector3(cos(a),sin(a),0)*0.22,hub+Vector3(cos(b),sin(b),0)*0.22,0.063)
+					var hub := grip+Vector3.UP*0.265
+					_rod(parent,edge,hub+Vector3(cos(a),sin(a),0)*0.155,hub+Vector3(cos(b),sin(b),0)*0.155,0.045)
 					if j%4==0:
-						_rod(parent,edge,hub,hub+Vector3(cos(a),sin(a),0)*0.21,0.044)
+						_rod(parent,edge,hub,hub+Vector3(cos(a),sin(a),0)*0.155,0.032)
 		else:
 			_orb(parent,iron,grip+Vector3(side*0.04,0.045,0.02),Vector3(0.25,0.29,0.26))
 	else:
@@ -411,6 +415,20 @@ static func _fighter_limbs(root: Node3D, torso: Node3D, kind: int) -> Array:
 		_fitted_limb(elbow,kind,hand,1)
 		var wrist := _group(elbow,"Grip",Vector3(side*0.05,-0.255,0.10))
 		_fitted_limb(wrist,kind,hand,3)
+		if kind==5 or (kind==4 and hand==0):
+			var hot := MeshInstance3D.new()
+			hot.name = "HotSteel"
+			var key := 900+kind*2+hand
+			if not appendage_meshes.has(key):
+				appendage_meshes[key] = _sickle_blade(side) if kind==5 else Blade.broadsword()
+			hot.mesh = appendage_meshes[key]
+			if kind==5:
+				hot.position = Vector3.UP*.38
+				hot.scale = Vector3.ONE*1.24
+			hot.layers=8
+			hot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			hot.visible=false
+			wrist.add_child(hot)
 		shoulder.set_meta("elbow",elbow)
 		shoulder.set_meta("grip",wrist)
 		var leg := _group(torso,"Boot%d"%hand,Vector3(side*0.24,0.515,-0.03))

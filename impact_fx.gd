@@ -138,11 +138,11 @@ func clash(at: Vector3, incoming: Vector3) -> void:
 	if normal.length_squared()<0.2:
 		normal = Vector3.FORWARD
 	var fan := normal.cross(Vector3.UP).normalized()
-	for i in 24:
-		var angle := TAU*i/24.0+rng.randf_range(-0.12,0.12)
+	for i in 28:
+		var angle := TAU*i/28.0+rng.randf_range(-0.12,0.12)
 		var ray := (fan*cos(angle)*1.30+Vector3.UP*sin(angle)*0.92-normal*rng.randf_range(-0.15,0.44)).normalized()
-		var speed := rng.randf_range(3.9,8.0)
-		var tint := Color("#fff6c4") if i%3==0 else (Color("#ffae36") if i%3==1 else Color("#ff722b"))
+		var speed := rng.randf_range(4.3,9.4)
+		var tint := Color("#fffbd8") if i%3==0 else (Color("#ffae36") if i%3==1 else Color("#ff722b"))
 		_emit(center,ray*speed,ray,tint,rng.randf_range(0.12,0.32),rng.randf_range(0.15,0.39),rng.randf_range(0.013,0.033),6.8)
 	for i in 4:
 		var axis := (fan*(1.0 if i%2==0 else -1.0)+Vector3.UP*(0.47 if i<2 else -0.82)).normalized()

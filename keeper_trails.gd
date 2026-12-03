@@ -11,6 +11,7 @@ const Surge = preload("res://burst_surge.gd")
 const SkillTiming = preload("res://skill_motion.gd")
 var cuffs: Array[MeshInstance3D] = []
 var last_burst := false
+var charging_cuffs := false
 
 func bind(model: Node3D, color: Color) -> void:
 	name = "PlungerTrails"
@@ -66,14 +67,29 @@ func draw_motion(clock: float, progress: float, stage: int, heavy: bool) -> void
 	var burst := String(get_parent().get_meta("skill_id",""))=="r"
 	if burst:
 		progress = float(get_parent().get_meta("skill_progress",0.0))
-	if burst or last_burst:
+	var field_action := str(get_parent().get_meta("field_action",""))
+	var charging := field_action=="charge"
+	if charging:
+		var buildup := float(get_parent().get_meta("field_progress",0.0))
+		for i in cuffs.size():
+			var cuff := cuffs[i]
+			cuff.visible = buildup>0.27
+			cuff.scale = Vector3(0.76+0.32*buildup,1.0,0.76+0.32*buildup)
+			cuff.rotation.y = clock*(6.0+buildup*7.0)*(1.0 if i==0 else -1.0)
+			var tone := tint.lerp(Color("#ffd88a"),buildup*buildup)
+			tone.a = smoothstep(0.26,0.85,buildup)*0.82
+			(cuff.material_override as StandardMaterial3D).albedo_color = tone
+	elif burst or last_burst or charging_cuffs:
 		_pressure_cuffs(progress if burst else -1.0)
+	charging_cuffs = charging
 	if burst!=last_burst or progress<old_progress:
 		for points in samples:
 			points.clear()
 	last_burst = burst
 	old_progress = progress
 	var contact: float = Timing.LANDING if heavy else Timing.LIGHT_HIT[clampi(stage-1,0,3)]
+	if field_action in ["thrust","charged_thrust"]:
+		contact = Timing.THRUST_HIT
 	var tracing := progress > contact-(0.19 if heavy else 0.23) and progress < contact+(0.016 if heavy else 0.19)
 	var lifetime := 0.094 if heavy else 0.085
 	var stroke := 0
@@ -87,6 +103,8 @@ func draw_motion(clock: float, progress: float, stage: int, heavy: bool) -> void
 	for i in 2:
 		var points: Array = samples[i]
 		var swing := heavy or stage==4 or (i==1 and stage==2) or (i==0 and stage!=2)
+		if field_action=="thrust":
+			swing = i==0
 		if burst:
 			swing = stroke==3 or i==(1 if stroke in [1,2] else 0)
 		if tracing and swing:

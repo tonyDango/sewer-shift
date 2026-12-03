@@ -1,78 +1,78 @@
 extends RefCounted
 
 const Moves = preload("res://enemy_moves.gd")
-const AMBER := Color("#ffd27a")
-const VIOLET := Color("#c58aff")
-static var materials := {}
+const AMBER: = Color("#ffd27a")
+const VIOLET: = Color("#c58aff")
+static var materials: = {}
 
 static func _material(tint: Color) -> StandardMaterial3D:
 	if not materials.has(tint):
-		var m := StandardMaterial3D.new()
+		var m: = StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		m.albedo_color = tint
 		materials[tint] = m
 	return materials[tint]
 
-static func _line(mesh: ImmediateMesh, a: Vector3, b: Vector3, thickness: float) -> void:
-	var delta := b-a
-	var side := Vector3(-delta.z,0,delta.x).normalized()*thickness*0.5
-	for vertex: Vector3 in [a-side,a+side,b+side,a-side,b+side,b-side]:
+static func _line(mesh: ImmediateMesh, a: Vector3, b: Vector3, thickness: float) -> void :
+	var delta: = b - a
+	var side: = Vector3( - delta.z, 0, delta.x).normalized() * thickness * 0.5
+	for vertex: Vector3 in [a - side, a + side, b + side, a - side, b + side, b - side]:
 		mesh.surface_add_vertex(vertex)
 
-static func clear(body: Node3D) -> void:
+static func clear(body: Node3D) -> void :
 	if not body.has_meta("attack_warning"):
 		return
-	var node := body.get_meta("attack_warning") as MeshInstance3D
+	var node: = body.get_meta("attack_warning") as MeshInstance3D
 	if is_instance_valid(node):
 		node.visible = false
 		node.queue_free()
 	body.remove_meta("attack_warning")
 
-static func show(body: Node3D, arena: Node3D, center: Vector3, aim: Vector3, beat: Array, travel: float) -> void:
+static func show(body: Node3D, arena: Node3D, center: Vector3, aim: Vector3, beat: Array, travel: float) -> void :
 	clear(body)
-	var mesh := ImmediateMesh.new()
-	var radius := float(beat[Moves.REACH])
-	var width := float(beat[Moves.WIDTH])
-	var form := int(beat[Moves.FORM])
-	var tint := VIOLET if beat[Moves.GUARD] == Moves.Guard.EVADE else AMBER
-	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,_material(tint))
+	var mesh: = ImmediateMesh.new()
+	var radius: = float(beat[Moves.REACH])
+	var width: = float(beat[Moves.WIDTH])
+	var form: = int(beat[Moves.FORM])
+	var tint: = VIOLET if beat[Moves.GUARD] == Moves.Guard.EVADE else AMBER
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _material(tint))
 	match form:
 		Moves.Form.LANE:
-			var length := travel+radius
-			for side in [-1.0,1.0]:
-				_line(mesh,Vector3(side*width,0,0),Vector3(side*width,0,length),0.055)
-				_line(mesh,Vector3(side*width,0,length-0.34),Vector3(0,0,length),0.055)
+			var length: = travel + radius
+			for side in [-1.0, 1.0]:
+				_line(mesh, Vector3(side * width, 0, 0), Vector3(side * width, 0, length), 0.055)
+				_line(mesh, Vector3(side * width, 0, length - 0.34), Vector3(0, 0, length), 0.055)
 		Moves.Form.FAN, Moves.Form.BOLT:
-			var spread: Array = [-width,0.0,width] if form==Moves.Form.FAN else [0.0]
+			var spread: Array = [ - width, 0.0, width] if form == Moves.Form.FAN else [0.0]
 			for yaw: float in spread:
-				_line(mesh,Vector3.ZERO,Vector3(sin(yaw),0,cos(yaw))*clampf(travel+1.0,2.4,11.0),0.045)
+				_line(mesh, Vector3.ZERO, Vector3(sin(yaw), 0, cos(yaw)) * clampf(travel + 1.0, 2.4, 11.0), 0.045)
 		_:
-			var half_angle := deg_to_rad(width) if form == Moves.Form.CONE else PI
-			var steps := ceili(half_angle*12.0)
-			var last := Vector3(-sin(half_angle),0,cos(half_angle))*radius
+			var half_angle: = deg_to_rad(width) if form == Moves.Form.CONE else PI
+			var steps: = ceili(half_angle * 12.0)
+			var last: = Vector3( - sin(half_angle), 0, cos(half_angle)) * radius
 			if form == Moves.Form.CONE:
-				_line(mesh,last,last*0.73,0.055)
-			for i in range(1,steps+1):
-				var angle := lerpf(-half_angle,half_angle,float(i)/steps)
-				var next := Vector3(sin(angle),0,cos(angle))*radius
-				_line(mesh,last,next,0.070)
+				_line(mesh, last, last * 0.73, 0.055)
+			for i in range(1, steps + 1):
+				var angle: = lerpf( - half_angle, half_angle, float(i) / steps)
+				var next: = Vector3(sin(angle), 0, cos(angle)) * radius
+				_line(mesh, last, next, 0.07)
 				last = next
 			if form == Moves.Form.CONE:
-				_line(mesh,last,last*0.73,0.055)
+				_line(mesh, last, last * 0.73, 0.055)
 			else:
 				for i in 4:
-					var axis := Vector3(sin(i*PI/2),0,cos(i*PI/2))
-					var crosswise := Vector3(-axis.z,0,axis.x)
-					_line(mesh,axis*(radius-0.28)+crosswise*0.16,axis*(radius-0.07),0.065)
-					_line(mesh,axis*(radius-0.28)-crosswise*0.16,axis*(radius-0.07),0.065)
+					var axis: = Vector3(sin(i * PI / 2), 0, cos(i * PI / 2))
+					var crosswise: = Vector3( - axis.z, 0, axis.x)
+					_line(mesh, axis * (radius - 0.28) + crosswise * 0.16, axis * (radius - 0.07), 0.065)
+					_line(mesh, axis * (radius - 0.28) - crosswise * 0.16, axis * (radius - 0.07), 0.065)
 	mesh.surface_end()
-	var vis := MeshInstance3D.new()
+	var vis: = MeshInstance3D.new()
 	vis.name = "AttackFootprint"
 	vis.mesh = mesh
 	vis.layers = 8
 	vis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	arena.add_child(vis)
-	vis.position = center+Vector3.UP*0.105
-	vis.rotation.y = atan2(aim.x,aim.z)
-	body.set_meta("attack_warning",vis)
+	vis.position = center + Vector3.UP * 0.105
+	vis.rotation.y = atan2(aim.x, aim.z)
+	body.set_meta("attack_warning", vis)
