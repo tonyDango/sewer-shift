@@ -4,6 +4,7 @@ signal upgrades_offered(options: Array)
 signal finished(won: bool)
 signal clashed(at: Vector3, incoming: Vector3)
 signal feedback(cue: String, power: float)
+signal hazard_sounded(cue: String, at: Vector3)
 signal impacted(at: Vector3, direction: Vector3, lethal: bool, tint: Color, heavy: bool)
 
 const BossDuels = preload("res://boss_duels.gd")
@@ -11,6 +12,9 @@ var rush: = BossDuels.new()
 var water = preload("res://water_combat.gd").new()
 var mode: = "shooter"
 
+const SurvivalTarget = preload("res://survival_target.gd")
+const SurvivalAttacks = preload("res://survival_attacks.gd")
+var hazards: = SurvivalAttacks.new()
 const EnemyMoves = preload("res://enemy_moves.gd")
 const EnemyVisual = preload("res://enemy_visual.gd")
 const EnemyWarning = preload("res://enemy_warning.gd")
@@ -165,6 +169,7 @@ func upgrade_title(id: String) -> String:
 
 func start_run(value: Dictionary, selected_mode: String = "shooter") -> void :
 	water.stop()
+	hazards.reset()
 	mode = "boss_rush" if selected_mode == "boss_rush" else "shooter"
 	rush.reset()
 	guard.reset()
@@ -230,7 +235,7 @@ func start_run(value: Dictionary, selected_mode: String = "shooter") -> void :
 	water.start(self)
 	for i in 6:
 		var angle: = TAU * float(i) / 6.0 + rng.randf_range(-0.2, 0.2)
-		_spawn_at(5 if i == 0 else 0, Vector3(cos(angle), 0, sin(angle)) * rng.randf_range(6.5, 10.0))
+		_spawn_at(5 if i == 0 else (3 if i == 5 else 0), Vector3(cos(angle), 0, sin(angle)) * rng.randf_range(6.5, 10.0))
 
 func snapshot() -> Dictionary:
 	var boss_hp: = 0.0
@@ -334,6 +339,9 @@ func _physics_process(dt: float) -> void :
 	_tick_mobs(dt)
 	if not running:
 		return
+	if is_shooter():
+		hazards.tick(self, dt)
+		if not running: return
 	_tick_shots(dt)
 	if not running:
 		return
@@ -943,6 +951,8 @@ func _spawn_at(kind: int, pos: Vector3) -> Mob:
 	mob.size = BODY_SIZE[kind]
 	mob.timer = rng.randf_range(0.7, 1.8)
 	mob.body = Cast.make_enemy(kind)
+	if is_shooter():
+		mob.size = SurvivalTarget.fit(mob.body, kind)
 	for visual: VisualInstance3D in mob.body.find_children("*", "VisualInstance3D", true, false):
 		visual.layers = 8
 	arena_content.add_child(mob.body)
@@ -955,7 +965,7 @@ func _tick_mobs(dt: float) -> void :
 	for mob in mobs:
 		if mob.hp > 0:
 			var p: = mob.body.position
-			var cell: = Vector2i(floori(p.x / 1.9), floori(p.z / 1.9))
+			var cell: = Vector2i(floori(p.x / 4.2), floori(p.z / 4.2))
 			if not grid.has(cell):
 				grid[cell] = []
 			grid[cell].append(mob)
@@ -994,12 +1004,18 @@ func _tick_mobs(dt: float) -> void :
 
 		if mob.move.is_empty():
 			mob.body.position += mob.shove * dt
+			if is_shooter():
+				var away: = mob.body.position - hero.position
+				var clearance: = mob.size * 0.87 + 0.23
+				if away.length_squared() < clearance * clearance:
+					if away.length_squared() < 1e-05: away = - mob.attack_dir
+					mob.body.position = mob.body.position.move_toward(hero.position + away.normalized() * clearance, 4.2 * dt)
 		mob.shove = mob.shove.move_toward(Vector3.ZERO, 20.0 * dt)
 		mob.body.position = _bound(mob.body.position, LIMIT - mob.size * 0.48)
 
 func _separate(mob: Mob, grid: Dictionary) -> Vector3:
 	var p: = mob.body.position
-	var cell: = Vector2i(floori(p.x / 1.9), floori(p.z / 1.9))
+	var cell: = Vector2i(floori(p.x / 4.2), floori(p.z / 4.2))
 	var steer: = Vector3.ZERO
 	for x in range(-1, 2):
 		for z in range(-1, 2):
@@ -1042,7 +1058,7 @@ func _begin_enemy_attack(mob: Mob) -> void :
 	var distance: = mob.origin.distance_to(mob.target)
 	mob.attack_dir = mob.origin.direction_to(mob.target) if distance > 0.002 else Vector3.FORWARD
 	if is_shooter():
-		mob.move = EnemyMoves.choose(mob.kind, mob.pattern, distance, mob.hp < mob.life * 0.5)
+		mob.move = EnemyMoves.choose(mob.kind, mob.pattern, distance, mob.hp < mob.life * 0.5, wave)
 	else:
 		mob.move = rush.choose(mob.pattern, mob.hp < mob.life * 0.5)
 	mob.pattern += 1
@@ -1062,11 +1078,21 @@ func _begin_enemy_attack(mob: Mob) -> void :
 	if not is_shooter() and mob.kind in [4, 5] and mob.move.style in ["cut", "hook", "royal", "vault"]:
 		var fencing_distance: = 1.58 if mob.kind == 5 else 2.3
 		mob.landing = mob.target - mob.attack_dir * fencing_distance
+	if is_shooter() and mob.move.style in ["dash", "bore", "vault", "lunge", "royal", "cut", "hook"]:
+		var space: = minf(distance, mob.size * 0.81 + 0.2)
+		if mob.landing.distance_to(mob.target) < space:
+			mob.landing = mob.target - mob.attack_dir * space
 	mob.landing = _bound(mob.landing, LIMIT - mob.size * 0.48)
 	mob.body.rotation.y = atan2(mob.attack_dir.x, mob.attack_dir.z)
 	next_enemy_commit = clock + (0.31 if wave < 2 else 0.19)
 	_show_enemy_beat(mob)
 	EnemyVisual.pose(mob.body, mob.move, 0.0, 0, 0.0)
+
+func _body_reach(mob: Mob, beat: Array) -> float:
+	var reach: = float(beat[EnemyMoves.REACH])
+	if is_shooter() and beat[EnemyMoves.FORM] in [EnemyMoves.Form.CONE, EnemyMoves.Form.LANE, EnemyMoves.Form.RING, EnemyMoves.Form.GEYSER]:
+		reach += maxf(0.0, mob.size - BODY_SIZE[mob.kind]) * 0.75
+	return reach
 
 func _show_enemy_beat(mob: Mob) -> void :
 	var beat: Array = mob.move.beats[mob.beat_index]
@@ -1076,12 +1102,23 @@ func _show_enemy_beat(mob: Mob) -> void :
 	if form == EnemyMoves.Form.BOLT or form == EnemyMoves.Form.FAN:
 		travel = mob.origin.distance_to(mob.target)
 	mob.tell = float(beat[EnemyMoves.AT]) - mob.attack_elapsed
+	if is_shooter():
+		if mob.beat_index == 0:
+			if form == EnemyMoves.Form.STREAM:
+				hazard_sounded.emit("sludge_inhale", SurvivalTarget.mouth(mob.body))
+			elif form == EnemyMoves.Form.SHOCKWAVE:
+				hazard_sounded.emit("seismic_windup", mob.body.global_position)
+		beat = beat.duplicate()
+		beat[EnemyMoves.REACH] = _body_reach(mob, beat)
 	EnemyWarning.show(mob.body, arena_content, center, mob.attack_dir, beat, travel)
 
 func _advance_enemy(mob: Mob, dt: float) -> void :
 	var beats: Array = mob.move.beats
 	mob.attack_elapsed += dt
 	var first: = float(beats[0][EnemyMoves.AT])
+	if is_shooter() and beats[0][EnemyMoves.FORM] == EnemyMoves.Form.STREAM and mob.attack_elapsed < first:
+		var sweep: = float(beats[0][EnemyMoves.WIDTH])
+		mob.body.rotation.y = atan2(mob.attack_dir.x, mob.attack_dir.z) - sweep * smoothstep(0.12, 0.74, mob.attack_elapsed / first)
 	var start: = 0.3 if mob.move.style == "vault" else 0.63
 	var travel: = smoothstep(start, 1.0, clampf(mob.attack_elapsed / first, 0.0, 1.0))
 	mob.body.position = mob.origin.lerp(mob.landing, travel)
@@ -1108,7 +1145,7 @@ func _enemy_reaches(mob: Mob, beat: Array) -> bool:
 
 func _enemy_reaches_at(mob: Mob, beat: Array, at: Vector3, height: float) -> bool:
 	var shape: = int(beat[EnemyMoves.FORM])
-	var radius: = float(beat[EnemyMoves.REACH])
+	var radius: = _body_reach(mob, beat)
 	var width: = float(beat[EnemyMoves.WIDTH])
 	if shape in [EnemyMoves.Form.RING, EnemyMoves.Form.GEYSER]:
 		return height < 0.53 and at.distance_to(mob.landing) <= radius
@@ -1169,6 +1206,14 @@ func _enemy_contact(mob: Mob, beat: Array) -> bool:
 	if not is_shooter(): damage = float(BossDuels.ROSTER[rush.index].power) * power
 	var dir: = mob.attack_dir
 	var p: = mob.body.position
+	if is_shooter() and shape in [EnemyMoves.Form.STREAM, EnemyMoves.Form.SHOCKWAVE]:
+		hazards.release(self, mob, beat, damage)
+		return false
+	if shape in [EnemyMoves.Form.BOLT, EnemyMoves.Form.FAN]:
+		var mouth: = SurvivalTarget.mouth(mob.body) if is_shooter() else p + Vector3.UP * 0.65
+		var aimed: = mouth.direction_to(mob.target + Vector3.UP * 1.08)
+		p = mouth
+		dir = aimed
 	if shape == EnemyMoves.Form.BOLT:
 		_spawn_shot(p, dir, float(beat[EnemyMoves.REACH]), damage)
 		return false
@@ -1192,13 +1237,13 @@ func _enemy_contact(mob: Mob, beat: Array) -> bool:
 	if shape == EnemyMoves.Form.LANE:
 		_streak(mob.origin + Vector3.UP * 0.26, mob.landing + dir * float(beat[EnemyMoves.REACH]) + Vector3.UP * 0.26, color, float(beat[EnemyMoves.WIDTH]) * 0.6, 0.12)
 	else:
-		_arc(mob.landing, dir, float(beat[EnemyMoves.REACH]), 180.0 if ring else float(beat[EnemyMoves.WIDTH]), color, 0.22, 0.17)
+		_arc(mob.landing, dir, _body_reach(mob, beat), 180.0 if ring else float(beat[EnemyMoves.WIDTH]), color, 0.22, 0.17)
 	if connects and not perfect:
 		if is_shooter() or not guard.absorb(self, mob, beat, damage):
 			_take_damage(damage, blue)
 	if shape == EnemyMoves.Form.GEYSER:
 		for i in 8:
-			_spawn_shot(mob.landing, dir.rotated(Vector3.UP, TAU * i / 8.0), 4.3, damage * 0.45)
+			_spawn_shot(mob.landing + Vector3.UP * 0.65, dir.rotated(Vector3.UP, TAU * i / 8.0), 4.3, damage * 0.45)
 	return false
 
 func _spawn_shot(pos: Vector3, direction: Vector3, speed: float, damage: float) -> void :
@@ -1215,11 +1260,11 @@ func _spawn_shot(pos: Vector3, direction: Vector3, speed: float, damage: float) 
 	body.mesh = shot_mesh
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	arena_content.add_child(body)
-	body.position = pos + Vector3.UP * 0.65
+	body.position = pos
 	shots.append({"body": body, "velocity": direction * speed, "life": 3.6, "damage": damage})
 
 func _shot_passes(start: Vector3, end: Vector3, point: Vector3, height: float) -> bool:
-	if maxf(start.y, end.y) + 0.15 < height:
+	if maxf(start.y, end.y) + 0.15 < height or minf(start.y, end.y) - 0.15 > height + 2.2:
 		return false
 	var a: = Vector2(start.x, start.z)
 	var b: = Vector2(end.x, end.z)
@@ -1239,7 +1284,7 @@ func _tick_shots(dt: float) -> void :
 			evade.perfect(self)
 		if hit:
 			_take_damage(float(shot.damage))
-		if hit or float(shot.life) <= 0 or body.position.length_squared() > (LIMIT + 1.0) * (LIMIT + 1.0):
+		if hit or float(shot.life) <= 0 or body.position.y < 0.08 or body.position.length_squared() > (LIMIT + 1.0) * (LIMIT + 1.0):
 			body.queue_free()
 			shots.remove_at(i)
 		if not running:

@@ -48,8 +48,38 @@ static func show(body: Node3D, arena: Node3D, center: Vector3, aim: Vector3, bea
 	var width: = float(beat[Moves.WIDTH])
 	var form: = int(beat[Moves.FORM])
 	var tint: = VIOLET if not body.get_meta("boss_duel", false) and beat[Moves.GUARD] == Moves.Guard.EVADE else AMBER
+	if form == Moves.Form.STREAM: tint = Color("#c2ef63")
+	elif form == Moves.Form.SHOCKWAVE: tint = Color("#ffb573")
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _material(tint))
 	match form:
+		Moves.Form.STREAM:
+
+			for side in [-1.0, 1.0]:
+				var yaw: float = side * width
+				var heading: = Vector3(sin(yaw), 0, cos(yaw))
+				var offset: = Vector3(side * 0.41, 0.0, 0)
+				for dash in 9:
+					var a: = (float(dash) + 0.1) / 9.0
+					var b: = (float(dash) + 0.78) / 9.0
+					_line(mesh, offset + heading * radius * a, offset + heading * radius * b, 0.075)
+				_line(mesh, heading * (radius - 0.5) + offset * 1.65, heading * radius + offset, 0.085)
+			for j in 16:
+				var a: = lerpf( - width, width, float(j) / 16.0)
+				var b: = lerpf( - width, width, float(j + 1) / 16.0)
+				if width > 0.001:
+					_line(mesh, Vector3(sin(a), 0, cos(a)) * radius, Vector3(sin(b), 0, cos(b)) * radius, 0.055)
+		Moves.Form.SHOCKWAVE:
+			for j in 56:
+				var a: = TAU * float(j) / 56.0
+				var b: = TAU * (float(j) + 0.6) / 56.0
+				var unit: = Vector3(sin(a), 0, cos(a))
+				var after: = Vector3(sin(b), 0, cos(b))
+				_line(mesh, unit * radius, after * radius, 0.065)
+				_line(mesh, unit * 1.15, after * 1.15, 0.105)
+				if j % 7 == 0:
+					var side: = Vector3(unit.z, 0, - unit.x)
+					_line(mesh, unit * 1.36 - side * 0.16, unit * 1.72, 0.1)
+					_line(mesh, unit * 1.72, unit * 1.36 + side * 0.16, 0.1)
 		Moves.Form.LANE:
 			var length: = travel + radius
 			for side in [-1.0, 1.0]:

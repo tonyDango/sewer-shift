@@ -14,6 +14,15 @@ var flashes: Array[Dictionary] = []
 var bonds: Array[Dictionary] = []
 var audio_slots: Array[AudioStreamPlayer] = []
 var next_slot: = 0
+const BODY_HITS: = [preload("res://audio/water_body_1.wav"), preload("res://audio/water_body_2.wav"), preload("res://audio/water_body_3.wav")]
+const BREAK_HIT = preload("res://audio/water_break.wav")
+var hit_voices: Array[AudioStreamPlayer] = []
+var break_voice: AudioStreamPlayer
+var hit_slot: = 0
+var hit_variant: = 0
+var contact_gap: = 0.0
+var burst_gap: = 0.0
+var laser_contact_gap: = 0.0
 var laser_voice: AudioStreamPlayer
 var pulse_shape: = CylinderMesh.new()
 var drop_shape: = SphereMesh.new()
@@ -90,6 +99,15 @@ func _ready() -> void :
 			var voice: = AudioStreamPlayer.new()
 			add_child(voice)
 			audio_slots.append(voice)
+		for i in 2:
+			var contact_voice: = AudioStreamPlayer.new()
+			contact_voice.name = "BodyHit%d" % (i + 1)
+			add_child(contact_voice)
+			hit_voices.append(contact_voice)
+		break_voice = AudioStreamPlayer.new()
+		break_voice.name = "WaterBreak"
+		break_voice.stream = BREAK_HIT
+		add_child(break_voice)
 		laser_voice = AudioStreamPlayer.new()
 		add_child(laser_voice)
 		var stream: AudioStreamWAV = preload("res://audio/water_beam.wav").duplicate()
@@ -107,6 +125,49 @@ func sound(id: String) -> void :
 	voice.pitch_scale = rng.randf_range(0.97, 1.04)
 	voice.volume_db = -10.5 if id == "shot" else -7.0
 	voice.play()
+
+func confirm_hit(lethal: bool, sustained: bool) -> void :
+	if hit_voices.is_empty():
+		return
+	if lethal:
+		if burst_gap > 0.0:
+			return
+		burst_gap = 0.09
+		contact_gap = 0.045
+		laser_contact_gap = 0.15
+		break_voice.volume_db = -7.0
+		break_voice.pitch_scale = rng.randf_range(0.97, 1.025)
+		break_voice.play()
+		return
+	if contact_gap > 0.0 or (sustained and laser_contact_gap > 0.0):
+		return
+	contact_gap = 0.035
+	laser_contact_gap = 0.15
+	var voice: = hit_voices[hit_slot]
+	hit_slot = 1 - hit_slot
+	hit_variant = (hit_variant + rng.randi_range(1, 2)) % BODY_HITS.size()
+	voice.stream = BODY_HITS[hit_variant]
+	voice.volume_db = -10.0 if sustained else -7.5
+	voice.pitch_scale = rng.randf_range(0.982, 1.025)
+	voice.play()
+
+func suspend_audio() -> void :
+	stop_beam()
+	for voice in audio_slots:
+		voice.stop()
+	for voice in hit_voices:
+		voice.stop()
+	if is_instance_valid(break_voice):
+		break_voice.stop()
+
+func _exit_tree() -> void :
+	for voice in audio_slots + hit_voices:
+		voice.stop()
+		voice.stream = null
+	for voice in [laser_voice, break_voice]:
+		if is_instance_valid(voice):
+			voice.stop()
+			voice.stream = null
 
 func _mesh(parent: Node3D, shape: Mesh, material: Material) -> MeshInstance3D:
 	var node: = MeshInstance3D.new()
@@ -132,6 +193,22 @@ func spray(at: Vector3, axis: Vector3, power: float, count: int) -> void :
 		var scatter: = Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-0.28, 1.1), rng.randf_range(-1.0, 1.0))
 		var velocity: = (axis * 0.72 + scatter).normalized() * rng.randf_range(1.5, 4.6) * power
 		_drop(at, velocity, rng.randf_range(0.029, 0.078) * power, PEARL.lerp(AQUA, rng.randf()), rng.randf_range(0.13, 0.31))
+
+func body_splash(at: Vector3, normal: Vector3, lethal: bool) -> void :
+
+	var across: = normal.cross(Vector3.UP)
+	if across.length_squared() < 0.01:
+		across = normal.cross(Vector3.RIGHT)
+	across = across.normalized()
+	var along: = normal.cross(across)
+	var count: = 14 if lethal else 9
+	var spin: = rng.randf() * TAU
+	for i in count:
+		var angle: = spin + TAU * float(i) / float(count)
+		var tangent: = across * cos(angle) + along * sin(angle)
+		var outward: = (normal * rng.randf_range(0.35, 0.85) + tangent).normalized()
+		var tint: = Color("#b39756") if i % 3 == 0 else PEARL.lerp(AQUA, rng.randf() * 0.68)
+		_drop(at + normal * 0.023, outward * rng.randf_range(2.4, 4.9), rng.randf_range(0.04, 0.089), tint, rng.randf_range(0.11, 0.25))
 
 func pulse(a: Vector3, b: Vector3, foam: = false) -> void :
 	var jet: = _mesh(self, pulse_shape, foam_mat if foam else water_mat)
@@ -184,6 +261,9 @@ func stop_beam() -> void :
 		laser_voice.stop()
 
 func tick(dt: float) -> void :
+	contact_gap = maxf(0.0, contact_gap - dt)
+	burst_gap = maxf(0.0, burst_gap - dt)
+	laser_contact_gap = maxf(0.0, laser_contact_gap - dt)
 	for i in range(flashes.size() - 1, -1, -1):
 		var f: = flashes[i]
 		f.age += dt

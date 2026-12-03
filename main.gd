@@ -20,6 +20,9 @@ const ECHO_LAYER: = 16
 var state: String = "menu":
 	set(value):
 		state = value
+		if value != "play":
+			for source in hazard_voices:
+				source.stop()
 		if is_instance_valid(score_voice):
 			if value in ["menu", "result"]:
 				score_voice.stop()
@@ -64,6 +67,8 @@ var overflow: AudioStreamPlayer3D
 var ambience: AudioStreamPlayer
 var sound_pool: Array[AudioStreamPlayer] = []
 var clips: = {}
+var hazard_voices: Array[AudioStreamPlayer3D] = []
+var next_hazard_voice: = 0
 var pool_slot: = 0
 var last_kill_tone: = -1.0
 
@@ -116,6 +121,7 @@ func _ready() -> void :
 	fight.upgrades_offered.connect(_offer)
 	fight.finished.connect(_finished)
 	fight.feedback.connect(_feedback)
+	fight.hazard_sounded.connect(_hazard_sound)
 	_audio()
 	_menu()
 
@@ -205,6 +211,15 @@ func _audio() -> void :
 		return
 	for cue in ["light", "heavy", "q", "e", "ult", "hurt", "kill", "level", "click", "boss", "red", "blue_tell", "guard", "parry", "concrete_step", "grate_step", "charge_start", "charge_ready", "thrust", "charged_thrust", "jump", "dodge", "perfect_dodge"]:
 		clips[cue] = load("res://audio/%s.wav" % cue)
+	for cue in ["sludge_inhale", "sludge_jet", "seismic_windup", "seismic_impact"]:
+		clips[cue] = load("res://audio/%s.wav" % cue)
+	for i in 5:
+		var source: = AudioStreamPlayer3D.new()
+		source.unit_size = 7.5
+		source.max_distance = 38.0
+		source.max_db = -8.0
+		add_child(source)
+		hazard_voices.append(source)
 	slip_voice = AudioStreamPlayer.new()
 	add_child(slip_voice)
 	slip_voice.stream = clips.perfect_dodge
@@ -241,6 +256,17 @@ func _audio() -> void :
 	overflow.volume_db = -18.8
 	overflow.play()
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(prefs.volume), 0.0001)))
+
+func _hazard_sound(cue: String, at: Vector3) -> void :
+	if state != "play" or mode != "shooter" or hazard_voices.is_empty() or not clips.has(cue):
+		return
+	var source: = hazard_voices[next_hazard_voice]
+	next_hazard_voice = (next_hazard_voice + 1) % hazard_voices.size()
+	source.global_position = at
+	source.stream = clips[cue]
+	source.volume_db = -11.0 if cue == "seismic_impact" else -13.0
+	source.pitch_scale = randf_range(0.96, 1.04)
+	source.play()
 
 func _tone(cue: String, strength: float = 1.0) -> void :
 	if not clips.has(cue):
@@ -286,6 +312,8 @@ func _feedback(cue: String, power: float) -> void :
 	elif cue == "block" and state == "play":
 		_tone("guard", 0.48)
 	if cue == "kill":
+		if mode == "shooter":
+			return
 		if clock - last_kill_tone < 0.14:
 			return
 		last_kill_tone = clock
@@ -366,6 +394,8 @@ func _start() -> void :
 	fight.visible = true
 	impacts.clear_effects()
 	combat_view.reset()
+	if mode == "shooter":
+		combat_view.pitch = 0.0
 	fight.view_forward = combat_view.forward()
 	fight.start_run(prefs, mode)
 	_set_layers(fight.hero, BODY_LAYER)
@@ -577,6 +607,7 @@ func _game_camera(dt: float, snap: bool = false) -> void :
 		target_name = fight.BossDuels.ROSTER[fight.rush.index].name
 	ui.set_aim_state(combat_view.aim_hot, combat_view.rear_danger, target_name)
 	if mode == "shooter":
+		ui.set_water_impact(fight.water.hit_flash, fight.water.kill_flash)
 		return
 	var warning: Dictionary = fight.rush.current_tell(fight)
 	var source = warning.get("mob")

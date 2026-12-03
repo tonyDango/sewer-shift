@@ -51,7 +51,8 @@ class Sight extends Control:
 	var on_target: = false
 	var blue: = false
 	var scoped: = false
-	var hit: = false
+	var hit_pulse: = 0.0
+	var kill_pulse: = 0.0
 	var tell: = -1.0
 	var charge: = -1.0
 	var guard_bearing: = Vector2.ZERO
@@ -65,10 +66,19 @@ class Sight extends Control:
 		if scoped:
 			for i in 4:
 				draw_arc(center, 17.0, PI * 0.5 * i + 0.2, PI * 0.5 * i + 1.36, 12, Color("#80dacbad"), 1.4, true)
-		if hit:
+		if hit_pulse > 0.0 or kill_pulse > 0.0:
+			var pulse: = maxf(hit_pulse, kill_pulse)
+			var fade: = smoothstep(0.0, 0.45, pulse)
+			var tint: = Color("#ffd070") if kill_pulse > 0.0 else Color("#d5fff5")
+			tint.a = fade
+			var inner: = 6.0 + 3.0 * pulse * pulse
+			var outer: = inner + (10.0 if kill_pulse > 0.0 else 6.0)
 			for i in 4:
 				var d: = Vector2.ONE.normalized().rotated(PI * 0.5 * i)
-				draw_line(center + d * 6, center + d * 12, Color("#fff3a0"), 2.0, true)
+				draw_line(center + d * inner, center + d * outer, Color(0.03, 0.09, 0.1, 0.8 * fade), 4.2, true)
+				draw_line(center + d * inner, center + d * outer, tint, 2.1, true)
+				if kill_pulse > 0.0:
+					draw_circle(center + d * (outer + 3.0), 1.3, tint)
 		draw_circle(center, 2.2, ink)
 		draw_circle(center, 1.05, line)
 		for axis in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
@@ -363,7 +373,7 @@ func _show_help(origin: String, manual_mode: String = "") -> void :
 			["E", "凝流弹", "朝准星发射控制弹，定住命中区域的敌人"], 
 			["X", "超压光束", "压力满后启动，持续喷射可转向的粗光束"]
 		]
-		foot = "配件升级随本局生效。光束开启期间不消耗水匣。"
+		foot = "侧移躲开喷流，起跳越过震波。青白准星确认命中，金色标记表示击破。"
 	else:
 		rows = [
 			["WASD / 鼠标 / V", "移动 / 镜头", "V 切换越肩与第一人称"], 
@@ -584,6 +594,17 @@ func show_damage() -> void :
 	damage_fade = edge.create_tween()
 	damage_fade.tween_property(edge, "modulate:a", 0.0, 0.36)
 
+func set_water_impact(hit: float, killed: float) -> void :
+	if page != "hud" or not widgets.has("sight"):
+		return
+	var sight: Sight = widgets.sight
+	var hit_pulse: = clampf(hit / 0.16, 0.0, 1.0)
+	var kill_pulse: = clampf(killed / 0.24, 0.0, 1.0)
+	if sight.hit_pulse != hit_pulse or sight.kill_pulse != kill_pulse:
+		sight.hit_pulse = hit_pulse
+		sight.kill_pulse = kill_pulse
+		sight.queue_redraw()
+
 func set_aim_state(hot: bool, danger: Vector2, target_name: = "") -> void :
 	if page != "hud" or not widgets.has("sight"):
 		return
@@ -662,7 +683,6 @@ func _water_hud(s: Dictionary) -> void :
 	var laser: = float(s.get("laser_time", 0))
 	var sight: Sight = widgets.sight
 	sight.scoped = bool(s.get("aiming", false))
-	sight.hit = float(s.get("water_hit", 0.0)) > 0.0
 	sight.queue_redraw()
 	widgets.ammo.text = "∞" if laser > 0.0 else "%02d/%02d" % [ammo, capacity]
 	widgets.gun_state.text = "超压喷射" if laser > 0.0 else ("换匣  %d%%" % roundi(reload * 100.0) if reload >= 0.0 else ("开镜瞄准" if sight.scoped else "连发滋水枪"))

@@ -24,6 +24,7 @@ var ads: = 0.0
 var laser_time: = 0.0
 var laser_tick: = 0.0
 var hit_flash: = 0.0
+var kill_flash: = 0.0
 var recoil: = 0.0
 var cooldown: = 0.0
 var buffered: = 0.0
@@ -44,6 +45,7 @@ func start(fight) -> void :
 	laser_time = 0.0
 	laser_tick = 0.0
 	hit_flash = 0.0
+	kill_flash = 0.0
 	recoil = 0.0
 	cooldown = 0.0
 	buffered = 0.0
@@ -63,7 +65,7 @@ func suspend() -> void :
 	aiming = false
 	press_armed = not Input.is_action_pressed("fire")
 	if is_instance_valid(fx):
-		fx.stop_beam()
+		fx.suspend_audio()
 
 func stop() -> void :
 	suspend()
@@ -75,7 +77,7 @@ func stop() -> void :
 
 func snapshot() -> Dictionary:
 	return {"ammo": ammo, "capacity": capacity, "reload_progress": reload_progress(), "aiming": aiming, 
-		"laser_time": laser_time, "laser_duration": LASER_DURATION, "water_hit": hit_flash, "water_shots": shots_fired}
+		"laser_time": laser_time, "laser_duration": LASER_DURATION, "water_hit": hit_flash, "water_kill": kill_flash, "water_shots": shots_fired}
 
 func reload_progress() -> float:
 	return clampf(reload_elapsed / reload_length, 0.0, 1.0) if reload_elapsed >= 0.0 else -1.0
@@ -85,22 +87,8 @@ func set_ray(origin: Vector3, direction: Vector3) -> void :
 		aim_origin = origin
 		aim_direction = direction.normalized()
 
-
-
 func hit_distance(mob, origin: Vector3, direction: Vector3, padding: = 0.03) -> float:
-	var size: = float(mob.body.get_meta("size", 1.0))
-	var center: Vector3 = mob.body.global_position + Vector3.UP * (0.71 * size)
-	var radii: = Vector3(0.54 * size + padding, 0.72 * size + padding, 0.54 * size + padding)
-	var o: = (origin - center) / radii
-	var d: = direction / radii
-	var a: = d.dot(d)
-	var b: = o.dot(d)
-	var c: = o.dot(o) - 1.0
-	var discr: = b * b - a * c
-	if discr < 0.0 or a <= 1e-05:
-		return INF
-	var root: = sqrt(discr)
-	return maxf(0.0, ( - b - root) / a) if ( - b + root) / a >= 0.0 else INF
+	return preload("res://survival_target.gd").hit_distance(mob.body, origin, direction, padding)
 
 func ray_length(origin: Vector3, direction: Vector3, max_range: float) -> float:
 	var distance: = max_range
@@ -151,6 +139,12 @@ func _sight(fight) -> Dictionary:
 		heading = aim_direction
 	return {"origin": muzzle, "direction": heading, "range": reach}
 
+func _confirm_hit(lethal: bool, sustained: = false) -> void :
+	hit_flash = 0.16
+	if lethal:
+		kill_flash = 0.24
+	fx.confirm_hit(lethal, sustained)
+
 func fire(fight) -> bool:
 	if not fight.running or cooldown > 0.0 or reload_elapsed >= 0.0 or laser_time > 0.0 or dash_elapsed >= 0.0 or fight.evade.busy() or fight.grace_time > 0.0:
 		return false
@@ -161,10 +155,13 @@ func fire(fight) -> bool:
 	var contact: = trace(fight, shot.origin, shot.direction, shot.range)
 	fx.pulse(shot.origin, contact.end)
 	fx.sound("shot")
-	fx.spray(contact.end, - Vector3(shot.direction), 0.82, 7)
 	if contact.mob != null:
 		fight._hit(contact.mob, 11.0, Vector3(shot.direction).slide(Vector3.UP) * 0.78)
-		hit_flash = 0.16
+		var lethal: bool = contact.mob.hp <= 0.0
+		fx.body_splash(contact.end, - Vector3(shot.direction), lethal)
+		_confirm_hit(lethal)
+	else:
+		fx.spray(contact.end, - Vector3(shot.direction), 0.82, 7)
 	ammo -= 1
 	shots_fired += 1
 	recoil = 1.0
@@ -203,6 +200,8 @@ func cast(fight, id: String) -> bool:
 			recoil = 0.95
 			fight.e_cd = 10.0
 			var center: Vector3 = contact.end
+			var struck: = false
+			var defeated: = false
 			for mob in fight.mobs:
 				if mob.hp <= 0.0:
 					continue
@@ -214,7 +213,10 @@ func cast(fight, id: String) -> bool:
 					var duration: = 1.25 if mob.kind == 4 else 2.4
 					fight.stagger(mob, duration)
 					fx.bind_target(mob.body, mob.size, duration)
-				hit_flash = 0.16
+				struck = true
+				defeated = defeated or mob.hp <= 0.0
+			if struck:
+				_confirm_hit(defeated)
 		"r":
 			if fight.ult < 100.0 or laser_time > 0.0:
 				return false
@@ -239,6 +241,8 @@ func _beam(fight, dt: float) -> void :
 	laser_tick -= dt
 	if laser_tick <= 0.0:
 		laser_tick += 0.095
+		var struck: = false
+		var defeated: = false
 		for mob in fight.mobs:
 			if mob.hp <= 0.0:
 				continue
@@ -246,7 +250,10 @@ func _beam(fight, dt: float) -> void :
 			if contact < distance:
 				fight._hit(mob, 10.5, heading.slide(Vector3.UP) * 0.65, false)
 				fx.spray(origin + heading * contact, - heading, 0.83, 6)
-				hit_flash = 0.16
+				struck = true
+				defeated = defeated or mob.hp <= 0.0
+		if struck:
+			_confirm_hit(defeated, true)
 		fx.spray(end, - heading, 1.4, 9)
 	laser_time = maxf(0.0, laser_time - dt)
 	if laser_time <= 0.0:
@@ -262,6 +269,7 @@ func tick(fight, dt: float) -> void :
 	fx.tick(dt)
 	cooldown = maxf(0.0, cooldown - dt)
 	hit_flash = maxf(0.0, hit_flash - dt)
+	kill_flash = maxf(0.0, kill_flash - dt)
 	recoil = move_toward(recoil, 0.0, dt * 9.0)
 	control_pose = maxf(0.0, control_pose - dt)
 	buffered = maxf(0.0, buffered - dt)
