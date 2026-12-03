@@ -8,6 +8,8 @@ const Interface = preload("res://interface.gd")
 const Impacts = preload("res://impact_fx.gd")
 const PALETTE := [Color("#75e4ca"), Color("#ffcb72"), Color("#f1a7cd")]
 const PREFS := "user://shift.cfg"
+# Read-only location used by releases through v2.5.
+const LEGACY_PREFS := "零号堵塞/shift.cfg"
 const MENU_ORIGIN := Vector3(0, 0, -12)
 const CombatCamera = preload("res://combat_camera.gd")
 const FirstPersonArms = preload("res://first_person_arms.gd")
@@ -152,9 +154,29 @@ func _bind_controls() -> void:
 		click.button_index = entry[1]
 		InputMap.action_add_event(entry[0],click)
 
+func _read_prefs(config: ConfigFile) -> Error:
+	if FileAccess.file_exists(PREFS):
+		return config.load(PREFS)
+	var legacy := OS.get_user_data_dir().get_base_dir().path_join(LEGACY_PREFS)
+	var err := config.load(legacy)
+	if err != OK:
+		return err
+	var saved := ProjectSettings.globalize_path(PREFS)
+	var staged := saved + ".migrating-" + str(OS.get_process_id())
+	err = DirAccess.copy_absolute(legacy, staged)
+	if err == OK and not FileAccess.file_exists(saved):
+		err = DirAccess.rename_absolute(staged, saved)
+	if FileAccess.file_exists(staged):
+		DirAccess.remove_absolute(staged)
+	if err != OK:
+		push_warning("未能复制旧版纪录，本次仍使用原有纪录：" + error_string(err))
+	if FileAccess.file_exists(saved):
+		return config.load(saved)
+	return OK
+
 func _load_prefs() -> void:
 	var config := ConfigFile.new()
-	if config.load(PREFS) == OK:
+	if _read_prefs(config) == OK:
 		for key in prefs:
 			prefs[key] = config.get_value("settings", key, prefs[key])
 		for key in records:

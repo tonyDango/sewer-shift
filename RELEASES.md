@@ -4,7 +4,7 @@
 
 | 版本 | 这一版可以体验什么 | Windows 包来源 |
 | --- | --- | --- |
-| [v1.0](https://github.com/tonyDango/sewer-shift/releases/tag/v1.0) | 《零号堵塞》的下水道生存、双搋近战和经验升级。同一版还留有角色面部精雕阶段。 | 两个包均按当期开发记录重建 |
+| [v1.0](https://github.com/tonyDango/sewer-shift/releases/tag/v1.0) | 《又是类涂》的初版。用双搋子在下水道迎击敌群，拾取经验升级。同版收录最初原型和人物精雕两个阶段。 | 两个包均按当期开发记录重建 |
 | [v1.1](https://github.com/tonyDango/sewer-shift/releases/tag/v1.1) | 默认第三人称越肩视角、第一人称切换、四段轻击与跳砸。 | 按当期开发记录重建 |
 | [v1.2](https://github.com/tonyDango/sewer-shift/releases/tag/v1.2) | 红光招架、更多敌人招式、两种主动攻击技能和脸部特写终结技。 | 按当期开发记录重建 |
 | [v1.3](https://github.com/tonyDango/sewer-shift/releases/tag/v1.3) | 重做近战大招运镜、实体泵站场景、人物细节和弹刀反馈。 | 按当期开发记录重建 |
@@ -15,11 +15,12 @@
 | [v2.3](https://github.com/tonyDango/sewer-shift/releases/tag/v2.3) | 四位首领的固定连段、反击窗口，以及贯流、冲泵、凝网三路改装。 | 留存原包 |
 | [v2.4](https://github.com/tonyDango/sewer-shift/releases/tag/v2.4) | 七场决斗、中键锁定与追踪大招、角色头部重塑和改装路线色章。 | 留存原包 |
 | [v2.5](https://github.com/tonyDango/sewer-shift/releases/tag/v2.5) | 三种主喷头、六系改装、聚焦射击与技能进化，重排十二分钟敌潮。恢复 v2.3 正脸，依照新三视图调整侧面、背面和服装。两个模式均新增低血边框、满压提示和污怪爆裂反馈。 | 从本版源码导出 |
+| [v2.6](https://github.com/tonyDango/sewer-shift/releases/tag/v2.6) | 新版项目首页与泵站宣传头图。Windows 设置和纪录迁入「又是类涂」目录，首次启动自动接续旧档。 | 从本版源码导出 |
 
 ## 两个含有不同构建的版本
 
 - **v1.0** 的附件名含 `first-prototype` 时，下载到的是最早的可玩原型。常规命名的 ZIP 对应同版后续的人物精雕阶段。[原型源码](https://github.com/tonyDango/sewer-shift/tree/v1.0-first-prototype) · [精雕版源码](https://github.com/tonyDango/sewer-shift/tree/v1.0)
-- **v1.4** 的附件名含 `original-title` 时，游戏仍以《零号堵塞》启动。常规命名的 ZIP 已使用《又是类涂🤮》标题。[改名前源码](https://github.com/tonyDango/sewer-shift/tree/v1.4-original-title) · [改名后源码](https://github.com/tonyDango/sewer-shift/tree/v1.4)
+- **v1.4** 收录两份当期程序。附件名含 `original-title` 的保留早期标题画面，常规 ZIP 使用《又是类涂🤮》的艺术字标。[早期标题版源码](https://github.com/tonyDango/sewer-shift/tree/v1.4-original-title) · [艺术字标版源码](https://github.com/tonyDango/sewer-shift/tree/v1.4)
 
 ## 源码与重建
 
