@@ -21,7 +21,7 @@ const RED := Color("#fc896d")
 const PALETTE := [Color("#75e4ca"), Color("#ffcb72"), Color("#f1a7cd")]
 const DESIGN := Vector2(1280, 720)
 const SKILL_KEYS := ["Q", "E", "R"]
-const SKILL_NAMES := ["冲压突进", "虹吸涡流", "全闸泄洪"]
+const SKILL_NAMES := ["破流钻击", "翻潮剪", "逆流断潮"]
 const Motion = preload("res://melee_motion.gd")
 
 var config := {"accent": 0, "shake": true, "auto": false, "volume": 0.75, "first_person": false, "sensitivity": 1.0}
@@ -30,6 +30,9 @@ var return_page := ""
 var close_portrait := false
 var latest := {}
 var upgrade_keys: Array[String] = []
+var cinema: Control
+var cinema_top: ColorRect
+var cinema_bottom: ColorRect
 var stage: Control
 var backdrop: ColorRect
 var regular: SystemFont
@@ -42,6 +45,8 @@ var damage_fade: Tween
 
 class Sight extends Control:
 	var on_target := false
+	var tell := -1.0
+	var guard_bearing := Vector2.ZERO
 	var danger := Vector2.ZERO
 
 	func _draw() -> void:
@@ -53,7 +58,18 @@ class Sight extends Control:
 		for axis in [Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2.DOWN]:
 			draw_line(center + axis*5.5, center + axis*10.0, ink, 3.0, true)
 			draw_line(center + axis*5.5, center + axis*10.0, line, 1.3, true)
-		if danger.length_squared() > 0.01:
+		if tell >= 0.0:
+			var span := 21.0+tell*19.0
+			for side in [-1.0,1.0]:
+				var point := center+Vector2(float(side)*span,0)
+				var outer := Vector2(float(side)*6.0,0)
+				draw_polyline(PackedVector2Array([point+outer+Vector2.UP*8,point,point+outer+Vector2.DOWN*8]),Color("#ff514d"),3.0,true)
+		if tell >= 0.0 and guard_bearing.y > -0.72:
+			var tip := center+guard_bearing*61.0
+			var back := tip-guard_bearing*9.0
+			var side := guard_bearing.orthogonal()*5.0
+			draw_colored_polygon(PackedVector2Array([tip,back+side,back-side]),Color("#ff514d"))
+		elif danger.length_squared() > 0.01:
 			var tip := center + danger * 66.0
 			var back := tip - danger*7.5
 			var lateral := Vector2(-danger.y,danger.x)*6.0
@@ -88,6 +104,7 @@ func _ready() -> void:
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.size = DESIGN
 	add_child(stage)
+	_build_burst_frame()
 	get_viewport().size_changed.connect(_fit)
 	_fit()
 
@@ -102,6 +119,8 @@ func _fit() -> void:
 	var factor := minf(area.x / DESIGN.x, area.y / DESIGN.y)
 	stage.scale = Vector2.ONE * factor
 	stage.position = (area - DESIGN * factor) * 0.5
+	cinema.scale = stage.scale
+	cinema.position = stage.position
 
 func _tone() -> Color:
 	return PALETTE[clampi(int(config.get("accent", 0)), 0, 2)]
@@ -112,6 +131,8 @@ func _clear(next: String, darkness := 0.0) -> void:
 	for n in stage.get_children():
 		stage.remove_child(n)
 		n.queue_free()
+	stage.visible = true
+	cinema.visible = false
 	page = next
 	widgets.clear()
 	toast_text = null
@@ -282,18 +303,20 @@ func _show_help(origin: String) -> void:
 		["鼠标 / V","视角","移动鼠标环视，按 V 切换越肩与第一人称"],
 		["左键 / J","轻攻击","连按或按住：横扫、斜挑、直捣、交叉斩"],
 		["右键 / K","跳跃双锤","可单独使出或接轻击，落地造成范围伤害"],
-		["Q / E","冲压 / 虹吸","突进击退或原地聚怪，分别冷却 10 秒"],
-		["R","全闸泄洪","满压时释放三道扩散冲击波"],
+		["F","招架反击","敌招亮红光时按下，格开并自动反打，恢复压力"],
+		["Q","破流钻击","向准星方向跨步三刺，冷却 10 秒"],
+		["E","翻潮剪","侧移横扫，再回身上挑，冷却 10 秒"],
+		["R","逆流断潮","满压发动，冲阵三连击后双搋合击"],
 		["Esc","暂停","释放鼠标，调整视角、灵敏度或装备"]
 	]
 	for i in rows.size():
-		var y := 139 + i * 49
+		var y := 124 + i * 40
 		var row: Array = rows[i]
 		_panel(p,_box(30,y,137,33),DEEP,LINE)
 		_label(p,_box(32,y,133,33),row[0],15,GOLD,true,HORIZONTAL_ALIGNMENT_CENTER)
 		_label(p,_box(181,y,113,33),row[1],17,PAPER,true)
 		_label(p,_box(295,y,360,33),row[2],15,MUTED)
-	_label(p,_box(31,492,610,33),"准星变金表示瞄准敌人；橙色箭头提示侧后方逼近的威胁。",15,_tone())
+	_label(p,_box(31,492,610,33),"红光可招架，紫色招式请避开。橙色箭头提示侧后方敌人。",15,_tone())
 	_button(p,_box(471,540,172,40),"返回",_return_from_sheet)
 
 func _show_settings(origin: String) -> void:
@@ -358,6 +381,9 @@ func show_hud() -> void:
 	sight.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_place(sight,stage,_box(550,270,180,180))
 	widgets.sight = sight
+	widgets.target_name = _label(stage,_box(530,378,220,23),"",13,PAPER,true,HORIZONTAL_ALIGNMENT_CENTER)
+	widgets.target_name.add_theme_constant_override("outline_size",4)
+	widgets.target_name.add_theme_color_override("font_outline_color",DEEP)
 	var left := _panel(stage,_box(24,22,265,89),Color("#0b2527ed"),LINE)
 	_rect(left,_box(0,0,4,89),_tone())
 	_label(left,_box(16,9,104,25),"值勤员生命",15,PAPER,true)
@@ -382,6 +408,13 @@ func show_hud() -> void:
 	for i in 4:
 		segments.append(_rect(combo,_box(14+i*60,40,54,8),LINE))
 	widgets.segments = segments
+	var guard_chip := _panel(stage,_box(302,622,151,49),Color("#0b2527ed"),LINE)
+	_label(guard_chip,_box(12,7,83,30),"F   招架",15,PAPER,true)
+	widgets.guard_status = _label(guard_chip,_box(84,7,55,30),"就绪",13,_tone(),false,HORIZONTAL_ALIGNMENT_RIGHT)
+	var alert := _panel(stage,_box(526,427,228,32),Color("#321c22ed"),Color("#ff6866"))
+	widgets.guard_alert = alert
+	widgets.guard_move = _label(alert,_box(4,1,220,28),"",15,Color("#ffd2bd"),true,HORIZONTAL_ALIGNMENT_CENTER)
+	alert.visible = false
 	var charges: Array[Label] = []
 	var skill_bars: Array[ColorRect] = []
 	for i in 3:
@@ -408,6 +441,44 @@ func show_hud() -> void:
 	if not latest.is_empty():
 		update_hud(latest)
 
+func _build_burst_frame() -> void:
+	cinema = Control.new()
+	cinema.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cinema.size = DESIGN
+	add_child(cinema)
+	cinema_top = _rect(cinema,_box(0,0,1280,40),Color("#071318"))
+	cinema_bottom = _rect(cinema,_box(0,672,1280,48),Color("#071318"))
+	_rect(cinema_bottom,_box(48,12,3,23),GOLD)
+	_label(cinema_bottom,_box(62,6,220,32),"逆流断潮",21,PAPER,true)
+	cinema.visible = false
+
+func set_burst_progress(p: float) -> void:
+	if page != "hud":
+		return
+	var active := p >= 0.0
+	stage.visible = not active
+	cinema.visible = active
+	if active:
+		var amount := (1.0-smoothstep(0.88,0.995,p)) * (0.60+0.40*smoothstep(0.0,0.05,p))
+		cinema_top.position.y = -40.0*(1.0-amount)
+		cinema_bottom.position.y = 720.0-48.0*amount
+
+func set_guard_state(threat: Dictionary, guard, bearing := Vector2.ZERO) -> void:
+	if page != "hud" or not widgets.has("guard_status"):
+		return
+	var label: Label = widgets.guard_status
+	label.text = "反击" if guard.success else ("架势" if guard.elapsed >= 0.0 else ("%.1f 秒" % guard.cooldown if guard.cooldown > 0.01 else "就绪"))
+	label.modulate = GOLD if guard.success else (_tone() if guard.cooldown <= 0.01 else MUTED)
+	var cue: Panel = widgets.guard_alert
+	cue.visible = not threat.is_empty()
+	var sight: Sight = widgets.sight
+	sight.tell = -1.0
+	sight.guard_bearing = bearing
+	if cue.visible:
+		widgets.guard_move.text = "F  招架   ·   " + str(threat.get("name",""))
+		sight.tell = clampf(float(threat.remaining)/maxf(0.001,float(threat.window)),0.0,1.0)
+	sight.queue_redraw()
+
 func show_damage() -> void:
 	if page != "hud" or not widgets.has("damage_edge"):
 		return
@@ -418,10 +489,11 @@ func show_damage() -> void:
 	damage_fade = edge.create_tween()
 	damage_fade.tween_property(edge,"modulate:a",0.0,0.36)
 
-func set_aim_state(hot: bool, danger: Vector2) -> void:
+func set_aim_state(hot: bool, danger: Vector2, target_name := "") -> void:
 	if page != "hud" or not widgets.has("sight"):
 		return
 	var sight: Sight = widgets.sight
+	widgets.target_name.text = target_name
 	if sight.on_target != hot or not sight.danger.is_equal_approx(danger):
 		sight.on_target = hot
 		sight.danger = danger
@@ -537,12 +609,12 @@ func show_result(won: bool, s: Dictionary) -> void:
 	var title := "泵站守住了" if won else "本班值守结束"
 	var p := _modal_header(305,106,670,508,title,"SHIFT REPORT   /   07")
 	_label(p,_box(30,140,610,49),"闸门重开，洪峰已经退去。" if won else "污染突破了防线，值勤记录已归档。",21,PAPER,true)
-	var values := [_time(float(s.get("time",0))),str(s.get("kills",0)),str(s.get("level",1))]
-	var titles := ["值守时间","清除数量","值勤等级"]
-	for i in 3:
-		var tile := _panel(p,_box(30+i*207,218,193,100),DEEP,LINE)
-		_label(tile,_box(13,9,167,31),titles[i],15,MUTED)
-		_label(tile,_box(12,43,169,43),values[i],31,GOLD,true,HORIZONTAL_ALIGNMENT_LEFT,true)
+	var values := [_time(float(s.get("time",0))),str(s.get("kills",0)),str(s.get("level",1)),str(s.get("parries",0))]
+	var titles := ["值守时间","清除数量","值勤等级","完美弹反"]
+	for i in titles.size():
+		var tile := _panel(p,_box(30+i*154,218,146,100),DEEP,LINE)
+		_label(tile,_box(13,9,120,31),titles[i],15,MUTED)
+		_label(tile,_box(12,43,120,43),values[i],31,GOLD,true,HORIZONTAL_ALIGNMENT_LEFT,true)
 	_rect(p,_box(30,350,610,1),LINE)
 	var records: Dictionary = s.get("records",{})
 	if not records.is_empty():

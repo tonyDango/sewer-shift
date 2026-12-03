@@ -5,8 +5,15 @@ signal finished(won: bool)
 signal feedback(cue: String, power: float)
 signal impacted(at: Vector3, direction: Vector3, lethal: bool, tint: Color, heavy: bool)
 
+const EnemyMoves = preload("res://enemy_moves.gd")
+const EnemyVisual = preload("res://enemy_visual.gd")
+const EnemyWarning = preload("res://enemy_warning.gd")
 const Cast = preload("res://cast.gd")
+const ParryAction = preload("res://parry_action.gd")
+var guard := ParryAction.new()
 const Motion = preload("res://melee_motion.gd")
+const SkillMotion = preload("res://skill_motion.gd")
+const SkillStrikes = preload("res://skill_strikes.gd")
 const LIMIT := 21.0
 const DURATION := 720.0
 const COLORS := [Color("#75e4ca"), Color("#ffcb72"), Color("#f1a7cd")]
@@ -18,7 +25,7 @@ const UPGRADE_DATA := {
 	"speed": ["防滑胶靴", "移动速度提高 10%。", "机动"],
 	"magnet": ["回流水泵", "经验吸取半径 +1.8 米，经验收益 +10%。", "成长"],
 	"charge": ["蓄压阀芯", "大招充能效率提高 25%。", "蓄压"],
-	"skill": ["加压喷嘴", "双技能伤害 +28%，作用范围 +8%。", "水力"],
+	"skill": ["加压喷嘴", "Q、E 伤害 +28%，搋击触及范围 +8%。", "水力"],
 	"crush": ["双层吸盘", "重攻击伤害 +35%，额外击退敌人。", "终结"],
 	"repair": ["应急补给", "恢复 55% 最大生命，护盾抵挡下次伤害。", "补给"],
 	"blades": ["双岔水刃", "第四段轻击额外甩出两道穿透水刃，每道 22 伤害。", "质变 · 连击"],
@@ -30,11 +37,11 @@ const UPGRADE_DATA := {
 const UNIQUE_UPGRADES := ["blades","blast","capacitor"]
 const RESERVE_UPGRADES := ["patch","rim"]
 const WAVE_NAMES := ["初段 · 支渠渗漏", "二段 · 急流来袭", "三段 · 沉积重压", "四段 · 污流喷涌", "末段 · 王冠暴潮"]
-const HP_BASE := [19.0, 13.0, 75.0, 29.0, 750.0]
-const SPEED_BASE := [2.25, 3.65, 1.4, 1.85, 1.65]
-const XP_BASE := [2.0, 2.0, 7.0, 4.0, 60.0]
-const BODY_SIZE := [0.47, 0.38, 0.79, 0.52, 1.15]
-const DAMAGE_BASE := [9.0, 7.0, 19.0, 10.0, 25.0]
+const HP_BASE := [19.0, 13.0, 75.0, 29.0, 750.0, 33.0, 62.0, 45.0]
+const SPEED_BASE := [2.25, 3.65, 1.4, 1.85, 1.65, 2.65, 1.86, 2.17]
+const XP_BASE := [2.0, 2.0, 7.0, 4.0, 60.0, 4.0, 6.0, 5.0]
+const BODY_SIZE := [0.47, 0.38, 0.79, 0.52, 1.15, 0.53, 0.74, 0.58]
+const DAMAGE_BASE := [9.0, 7.0, 19.0, 10.0, 25.0, 11.0, 16.0, 13.0]
 
 class Mob:
 	var body: Node3D
@@ -49,6 +56,14 @@ class Mob:
 	var shove := Vector3.ZERO
 	var size: float
 	var anim_clock := 0.0
+	var move: Dictionary = {}
+	var attack_elapsed := 0.0
+	var beat_index := 0
+	var pattern := 0
+	var stun := 0.0
+	var origin := Vector3.ZERO
+	var landing := Vector3.ZERO
+	var attack_dir := Vector3.FORWARD
 
 var hero: Node3D
 var aim_pos := Vector3.ZERO
@@ -80,6 +95,7 @@ var accent := Color("#35e0cc")
 var invuln := 0.0
 var shield := false
 var spawn_clock := 0.0
+var next_enemy_commit := 0.0
 var boss_count := 0
 var wave := 0
 var phase := 0.0
@@ -96,16 +112,15 @@ var linked_start := false
 var chain_timer := 0.0
 var light_buffer := 0.0
 var heavy_buffer := 0.0
-var dash_time := 0.0
-var dash_dir := Vector3.ZERO
-var dash_hits := {}
-var well_time := 0.0
-var well_pos := Vector3.ZERO
-var well_tick := 0.0
-var ult_time := 0.0
-var ult_center := Vector3.ZERO
-var ult_hits := {}
-var ult_wave := -1
+var skill_id := ""
+var skill_elapsed := 0.0
+var skill_origin := Vector3.ZERO
+var skill_direction := Vector3.FORWARD
+var skill_side := Vector3.RIGHT
+var skill_side_sign := 1.0
+var skill_finisher_travel := 5.8
+var skill_last_contact := Vector3.ZERO
+var skill_hit_index := 0
 var grace_time := 0.0
 var rng := RandomNumberGenerator.new()
 var material_cache := {}
@@ -123,6 +138,7 @@ func set_settings(value: Dictionary) -> void:
 	accent = COLORS[clampi(int(settings.get("accent",0)),0,2)]
 
 func start_run(value: Dictionary) -> void:
+	guard.reset()
 	if is_instance_valid(arena_content):
 		remove_child(arena_content)
 		arena_content.queue_free()
@@ -137,8 +153,6 @@ func start_run(value: Dictionary) -> void:
 	capacitor_ready = false
 	stacks.clear()
 	chosen_ids.clear()
-	dash_hits.clear()
-	ult_hits.clear()
 	max_hp = 120.0
 	hp = max_hp
 	clock = 0.0
@@ -151,13 +165,12 @@ func start_run(value: Dictionary) -> void:
 	e_cd = 0.0
 	ult = 20.0
 	wave = 0
+	next_enemy_commit = 0.0
 	boss_count = 0
 	phase = 0.0
 	shield = false
 	invuln = 0.0
-	dash_time = 0.0
-	well_time = 0.0
-	ult_time = 0.0
+	_clear_skill()
 	attack_timer = 0.0
 	attack_length = 0.3
 	attack_stage = 1
@@ -182,7 +195,7 @@ func start_run(value: Dictionary) -> void:
 	running = true
 	for i in 6:
 		var angle := TAU * float(i) / 6.0 + rng.randf_range(-0.2,0.2)
-		_spawn_at(0,Vector3(cos(angle),0,sin(angle))*rng.randf_range(6.5,10.0))
+		_spawn_at(5 if i == 0 else 0,Vector3(cos(angle),0,sin(angle))*rng.randf_range(6.5,10.0))
 
 func snapshot() -> Dictionary:
 	var boss_hp := 0.0
@@ -192,7 +205,8 @@ func snapshot() -> Dictionary:
 			boss_hp += maxf(mob.hp,0.0)
 			boss_max += mob.life
 	return {"hp":hp,"max_hp":max_hp,"xp":xp,"xp_next":xp_next,"level":level,"kills":kills,
-		"time":clock,"duration":DURATION,"combo":combo,"q_cd":q_cd,"e_cd":e_cd,"ult":ult,
+		"skill_id":skill_id,"skill_progress":skill_progress(),
+		"time":clock,"duration":DURATION,"combo":combo,"parries":guard.count,"q_cd":q_cd,"e_cd":e_cd,"ult":ult,
 		"wave":WAVE_NAMES[wave],"boss_hp":boss_hp,"boss_max":boss_max,"shield":shield,
 		"build":stacks.duplicate(),"charged":capacitor_ready,"heavy_active":attack_heavy and attack_timer > 0.0}
 
@@ -215,7 +229,7 @@ func choose_upgrade(id: String) -> void:
 	_offer_if_ready()
 
 func _offer_if_ready() -> void:
-	if xp < xp_next or not running:
+	if xp < xp_next or not running or skill_id == "r":
 		return
 	xp -= xp_next
 	level += 1
@@ -246,6 +260,9 @@ func _offer_if_ready() -> void:
 func _physics_process(dt: float) -> void:
 	if not running or not is_instance_valid(hero):
 		return
+	if guard.freeze > 0.0:
+		guard.freeze = maxf(0.0,guard.freeze-dt)
+		return
 	clock += dt
 	phase += dt
 	wave = 4 if clock >= 540.0 else (3 if clock >= 250.0 else (2 if clock >= 115.0 else (1 if clock >= 45.0 else 0)))
@@ -260,6 +277,7 @@ func _physics_process(dt: float) -> void:
 	chain_timer = maxf(0,chain_timer-dt)
 	if chain_timer <= 0:
 		combo = 0
+	guard.tick(self,dt)
 	_advance_attack(dt)
 	_tick_input(dt)
 	_tick_skills(dt)
@@ -276,12 +294,19 @@ func _physics_process(dt: float) -> void:
 
 func _end(won: bool) -> void:
 	running = false
+	_clear_skill()
 	link_next = 0
 	link_at = 1.0
 	linked_start = false
 	_sync_melee_pose()
 	chosen_ids.clear()
 	finished.emit(won)
+
+func parry_busy() -> bool:
+	return guard.elapsed >= 0.0
+
+func try_parry(mob: Mob, contact_pos: Vector3) -> bool:
+	return guard.contact(self,mob,contact_pos)
 
 func attack_progress() -> float:
 	if attack_timer <= 0.0:
@@ -310,23 +335,29 @@ func _aim_direction(forward: Vector3) -> Vector3:
 	return forward
 
 func _tick_input(dt: float) -> void:
+	if parry_busy():
+		_sync_melee_pose()
+		Cast.animate_hero(hero,phase,0.0,0.0,1,false)
+		return
+	if not skill_id.is_empty():
+		return
+	if Input.is_action_just_pressed("ultimate") and cast_skill("r"):
+		return
+	if Input.is_action_just_pressed("skill_q") and cast_skill("q"):
+		return
+	if Input.is_action_just_pressed("skill_e") and cast_skill("e"):
+		return
 	var stick := Input.get_vector("move_left","move_right","move_up","move_down")
 	var forward := _view_direction()
 	var walk := forward.cross(Vector3.UP) * stick.x - forward * stick.y
 	var is_slam := attack_heavy and attack_timer > 0.0
-	if dash_time <= 0 and not is_slam:
+	if not is_slam:
 		var pace := 4.8 * (1.0 + 0.1 * _rank("speed"))
 		if attack_timer > 0.0:
 			pace *= 0.74
 		hero.position = _bound(hero.position + walk * pace * dt, LIMIT-0.5)
 	facing = _aim_direction(forward)
 	if grace_time <= 0.0:
-		if Input.is_action_just_pressed("skill_q") and q_cd <= 0.0 and not is_slam:
-			_start_dash()
-		if Input.is_action_just_pressed("skill_e") and e_cd <= 0.0:
-			_start_well()
-		if Input.is_action_just_pressed("ultimate") and ult >= 99.99:
-			_start_ult()
 		heavy_buffer = maxf(0.0,heavy_buffer-dt)
 		light_buffer = maxf(0.0,light_buffer-dt)
 		if Input.is_action_just_pressed("heavy"):
@@ -339,10 +370,10 @@ func _tick_input(dt: float) -> void:
 	var auto_light := false
 	var progress := attack_progress()
 	var can_link := not attack_heavy and progress >= Motion.LIGHT_LINK_OPEN
-	if grace_time <= 0.0 and dash_time <= 0.0 and heavy_buffer <= 0.0:
+	if grace_time <= 0.0 and heavy_buffer <= 0.0:
 		if (can_link and link_next == 0) or attack_timer <= 0.0:
 			auto_light = settings.get("auto",false) and _auto_target(facing)
-	if heavy_buffer > 0.0 or dash_time > 0.0:
+	if heavy_buffer > 0.0:
 		link_next = 0
 		link_at = 1.0
 	elif can_link and link_next == 0 and grace_time <= 0.0:
@@ -350,7 +381,7 @@ func _tick_input(dt: float) -> void:
 		if Input.is_action_pressed("light") or light_buffer > attack_timer or auto_light:
 			link_next = attack_stage % 4 + 1
 			link_at = progress
-	if attack_timer <= 0.0 and dash_time <= 0.0:
+	if attack_timer <= 0.0:
 		if grace_time <= 0.0 and heavy_buffer > 0.0:
 			_begin_attack(true, facing)
 			heavy_buffer = 0.0
@@ -360,7 +391,7 @@ func _tick_input(dt: float) -> void:
 			light_buffer = 0.0
 		else:
 			linked_start = false
-	var orientation := atk_dir if attack_timer > 0 else (dash_dir if dash_time > 0 else facing)
+	var orientation := atk_dir if attack_timer > 0 else facing
 	var yaw := atan2(orientation.x,orientation.z)
 	hero.rotation.y = lerp_angle(hero.rotation.y,yaw,minf(1.0,24.0*dt))
 	progress = maxf(0.001,attack_progress()) if attack_timer > 0.0 else 0.0
@@ -532,7 +563,7 @@ func _hit(mob: Mob, damage: float, impulse: Vector3, charge := true, heavy_strik
 	if mob.hp <= 0:
 		kills += 1
 		if charge:
-			_gain_pressure(1.6 if mob.kind < 4 else 18.0)
+			_gain_pressure(18.0 if mob.kind == 4 else 1.6)
 		_drop(mob.body.position,XP_BASE[mob.kind])
 		if mob.kind == 4:
 			hp = minf(max_hp,hp+30)
@@ -547,86 +578,122 @@ func _hit(mob: Mob, damage: float, impulse: Vector3, charge := true, heavy_strik
 func _gain_pressure(amount: float) -> void:
 	ult = minf(100.0,ult+amount*(1.0+0.25*_rank("charge")))
 
-func _start_dash() -> void:
-	q_cd = 10.0
-	if _rank("capacitor") > 0:
-		capacitor_ready = true
-	dash_dir = facing
-	dash_time = 0.24
-	invuln = maxf(invuln,0.40)
-	dash_hits.clear()
-	var end := _bound(hero.position+dash_dir*5.5,LIMIT-0.5)
-	_streak(hero.position+Vector3.UP*0.32,end+Vector3.UP*0.32,accent,0.66,0.32)
-	feedback.emit("q",0.85)
+func skill_progress() -> float:
+	if skill_id.is_empty():
+		return 0.0
+	return clampf(skill_elapsed / SkillMotion.duration(skill_id),0.0,1.0)
 
-func _start_well() -> void:
-	e_cd = 10.0
-	if _rank("capacitor") > 0:
-		capacitor_ready = true
-	well_time = 1.1
-	well_pos = hero.position
-	well_tick = 0.0
-	_arc(well_pos,Vector3.FORWARD,6.2*(1+0.08*_rank("skill")),180,accent,0.16,1.05,true)
-	feedback.emit("e",0.8)
+func _clear_skill() -> void:
+	skill_id = ""
+	skill_elapsed = 0.0
+	skill_hit_index = 0
+	if is_instance_valid(hero):
+		hero.set_meta("skill_id","")
+		hero.set_meta("skill_progress",0.0)
 
-func _start_ult() -> void:
-	ult = 0
-	ult_time = 1.8
-	ult_center = hero.position
-	ult_wave = -1
-	ult_hits.clear()
-	invuln = maxf(invuln,1.3)
-	feedback.emit("ult",1.0)
+func cast_skill(id: String) -> bool:
+	if not SkillMotion.NAMES.has(id) or not running or not is_instance_valid(hero):
+		return false
+	if not skill_id.is_empty() or parry_busy() or grace_time > 0.0 or (attack_heavy and attack_timer > 0.0):
+		return false
+	if (id=="q" and q_cd>0) or (id=="e" and e_cd>0) or (id=="r" and ult<99.99):
+		return false
+	skill_id = id
+	skill_elapsed = 0.0
+	skill_hit_index = 0
+	skill_origin = hero.position
+	skill_last_contact = skill_origin
+	skill_direction = _aim_direction(_view_direction())
+	skill_finisher_travel = 5.8
+	if id == "r":
+		_aim_finisher()
+	skill_side_sign = -1.0 if id=="e" and Input.get_axis("move_left","move_right") < -0.1 else 1.0
+	skill_side = skill_direction.cross(Vector3.UP) * skill_side_sign
+	facing = skill_direction
+	atk_dir = skill_direction
+	hero.rotation.y = atan2(skill_direction.x,skill_direction.z)
+	attack_timer = 0.0
+	attack_connected = false
+	attack_heavy = false
+	light_buffer = 0.0
+	heavy_buffer = 0.0
+	link_next = 0
+	link_at = 1.0
+	linked_start = false
+	chain_timer = 0.0
+	combo = 0
+	burst_available = false
+	_sync_melee_pose()
+	if id == "r":
+		ult = 0.0
+	else:
+		if id == "q":
+			q_cd = SkillMotion.COOLDOWN
+		else:
+			e_cd = SkillMotion.COOLDOWN
+		if _rank("capacitor") > 0:
+			capacitor_ready = true
+	_sync_skill_pose(0.0)
+	feedback.emit("ult" if id=="r" else id,0.75 if id!="r" else 1.0)
+	return true
+
+func _aim_finisher() -> void:
+	var best := INF
+	var target: Mob = null
+	for mob in mobs:
+		if mob.hp <= 0:
+			continue
+		var delta := mob.body.position-skill_origin
+		var distance := delta.length()
+		if distance < 0.12 or distance > 7.5 or delta.normalized().dot(skill_direction) < 0.87:
+			continue
+		var score := delta.cross(skill_direction).length()*1.7 + distance*0.20
+		if score < best:
+			best = score
+			target = mob
+	if target:
+		var delta := target.body.position-skill_origin
+		skill_direction = delta.normalized()
+		skill_finisher_travel = clampf(delta.length()-1.45,0.0,5.8)
+
+func _move_skill_to(t: float) -> void:
+	var offset := SkillMotion.displacement(skill_id,t,skill_finisher_travel)
+	hero.position = _bound(skill_origin + skill_direction*offset.x + skill_side*offset.y,LIMIT-0.5)
+	hero.rotation.y = atan2(skill_direction.x,skill_direction.z)
+
+func _sync_skill_pose(t: float) -> void:
+	hero.set_meta("skill_id",skill_id)
+	hero.set_meta("skill_progress",t)
+	hero.set_meta("skill_side_sign",skill_side_sign)
+	Cast.animate_hero(hero,phase,0.0,0.0,1,false)
 
 func _tick_skills(dt: float) -> void:
-	var skill_power := 1.0+0.28*_rank("skill")
-	var skill_span := 1.0+0.08*_rank("skill")
-	if dash_time > 0:
-		var old := hero.position
-		var travel_dt := minf(dt,dash_time)
-		dash_time = maxf(0,dash_time-dt)
-		hero.position = _bound(old+dash_dir*22.0*travel_dt,LIMIT-0.5)
-		for mob in mobs:
-			if mob.hp <= 0 or dash_hits.has(mob.body):
-				continue
-			var nearest := old
-			if old.distance_squared_to(hero.position) > 0.0001:
-				nearest = Geometry3D.get_closest_point_to_segment(mob.body.position,old,hero.position)
-			if nearest.distance_to(mob.body.position) <= 1.5*skill_span+mob.size:
-				dash_hits[mob.body] = true
-				_hit(mob,39*skill_power,dash_dir*7.8)
-	if well_time > 0:
-		well_time = maxf(0,well_time-dt)
-		well_tick -= dt
-		if well_tick <= 0:
-			well_tick = 0.24
-			_arc(well_pos,Vector3.FORWARD,(2.2+3.5*well_time)*skill_span,180,accent,0.23,0.22,true)
-		for mob in mobs:
-			if mob.hp <= 0:
-				continue
-			var distance := mob.body.position.distance_to(well_pos)
-			if distance <= 6.2*skill_span:
-				var pull := 1.8 if mob.kind == 4 else 5.8
-				mob.body.position = mob.body.position.move_toward(well_pos,pull*dt)
-		if well_time <= 0:
-			_sector(well_pos,facing,4.7*skill_span,180,54*skill_power,9)
-			_arc(well_pos,Vector3.FORWARD,4.7*skill_span,180,Color("#d5fff5"),0.38,0.32)
-	if ult_time > 0:
-		var elapsed := 1.8-ult_time
-		var wave_idx := mini(2,int(elapsed/0.6))
-		var radius := minf(15.5,(fmod(elapsed,0.6)+dt)*28.5)
-		if wave_idx != ult_wave:
-			ult_wave = wave_idx
-			ult_hits.clear()
-			_arc(ult_center,Vector3.FORWARD,15.5,180,accent.lightened(0.2*wave_idx),0.20+wave_idx*0.14,0.58)
-		for mob in mobs:
-			if mob.hp > 0 and not ult_hits.has(mob.body) and mob.body.position.distance_to(ult_center) <= radius:
-				ult_hits[mob.body] = true
-				_hit(mob,54.0+8.0*wave_idx,ult_center.direction_to(mob.body.position)*4.0,false)
-		ult_time = maxf(0,ult_time-dt)
+	if skill_id.is_empty():
+		return
+	var seconds := SkillMotion.duration(skill_id)
+	skill_elapsed = minf(seconds, skill_elapsed+dt)
+	var p := skill_progress()
+	var beats := SkillMotion.contacts(skill_id)
+	# Resolve crossed contacts at their exact positions, even if one tick covers multiple beats.
+	while skill_hit_index < beats.size() and float(beats[skill_hit_index]) <= p:
+		_move_skill_to(float(beats[skill_hit_index]))
+		SkillStrikes.contact(self,skill_hit_index)
+		if skill_id=="r" and skill_hit_index==3:
+			feedback.emit("heavy",1.0)
+		else:
+			feedback.emit("light",0.36 if skill_id=="q" else 0.52)
+		skill_hit_index += 1
+	_move_skill_to(p)
+	_sync_skill_pose(p)
+	if skill_elapsed >= seconds:
+		_clear_skill()
+
+func skill_evades() -> bool:
+	var p := skill_progress()
+	return skill_id=="r" or (skill_id=="q" and p>=0.13 and p<=0.73) or (skill_id=="e" and p>=0.1 and p<=0.39)
 
 func _take_damage(amount: float) -> void:
-	if invuln > 0 or grace_time > 0 or not running:
+	if invuln > 0 or grace_time > 0 or not running or skill_evades():
 		return
 	invuln = 0.72
 	if shield:
@@ -654,14 +721,8 @@ func _tick_spawning(dt: float) -> void:
 	for i in burst:
 		if mobs.size() >= 32+int(24*progress):
 			break
-		var roll := rng.randf()
-		var kind := 0
-		if wave >= 3 and roll < 0.16:
-			kind = 3
-		elif wave >= 2 and roll < 0.38:
-			kind = 2
-		elif wave >= 1 and roll < 0.68:
-			kind = 1
+		var pool: Array = EnemyMoves.ENCOUNTERS[wave]
+		var kind: int = pool[rng.randi_range(0,pool.size()-1)]
 		_spawn_at(kind,_spawn_position())
 
 func _spawn_position() -> Vector3:
@@ -683,6 +744,8 @@ func _spawn_at(kind: int, pos: Vector3) -> void:
 	mob.size = BODY_SIZE[kind]
 	mob.timer = rng.randf_range(0.7,1.8)
 	mob.body = Cast.make_enemy(kind)
+	for visual: VisualInstance3D in mob.body.find_children("*","VisualInstance3D",true,false):
+		visual.layers = 8
 	arena_content.add_child(mob.body)
 	mob.body.position = _bound(pos,LIMIT-mob.size*0.5)
 	mobs.append(mob)
@@ -699,41 +762,39 @@ func _tick_mobs(dt: float) -> void:
 	for i in range(mobs.size()-1,-1,-1):
 		var mob := mobs[i]
 		if mob.hp <= 0:
+			EnemyWarning.clear(mob.body)
 			mob.body.queue_free()
 			mobs.remove_at(i)
 			continue
-		var pos := mob.body.position
-		var to_player := hero.position-pos
-		var distance := to_player.length()
-		var direction := to_player / maxf(distance,0.001)
+		var delta := hero.position-mob.body.position
+		var distance := delta.length()
+		var direction := delta / maxf(distance,0.001)
 		mob.timer -= dt
-		var walking := 0.0
-		if mob.tell > 0:
-			mob.tell -= dt
-			if mob.tell <= 0:
-				_enemy_strike(mob)
-				if not running:
-					return
+		if mob.stun > 0.0:
+			mob.stun = maxf(0.0,mob.stun-dt)
+			if mob.stun > 0.0:
+				EnemyVisual.pose(mob.body,{},0.0,0,mob.stun)
+			else:
+				EnemyVisual.neutral(mob.body)
+		elif not mob.move.is_empty():
+			_advance_enemy(mob,dt)
+			if not running:
+				return
 		elif _wants_attack(mob,distance):
 			_begin_enemy_attack(mob)
 		else:
-			var forward := 1.0
-			if mob.kind == 3:
-				forward = -0.54 if distance < 4.8 else (0.0 if distance < 7.5 else 1.0)
-			var steer := direction*forward
-			if mob.kind == 1:
-				steer += Vector3(-direction.z,0,direction.x)*sin(phase*2.7+mob.phase)*0.20
-			mob.body.position += steer * mob.speed*dt
-			walking = absf(forward)
-		mob.body.position += (_separate(mob,grid)+mob.shove)*dt
+			var velocity := EnemyMoves.approach(mob.kind,distance,phase+mob.phase,direction,mob.timer>0.0)
+			mob.body.position += (velocity*mob.speed+_separate(mob,grid))*dt
+			mob.body.rotation.y = lerp_angle(mob.body.rotation.y,atan2(direction.x,direction.z),minf(1.0,7.0*dt))
+			mob.anim_clock -= dt
+			if mob.anim_clock <= 0.0:
+				mob.anim_clock = 0.05 if distance < 10.0 else 0.105
+				Cast.animate_enemy(mob.body,phase+mob.phase,velocity.length())
+		# Committed dashes preserve their marked landing point. A stagger releases their movement.
+		if mob.move.is_empty():
+			mob.body.position += mob.shove*dt
 		mob.shove = mob.shove.move_toward(Vector3.ZERO,20.0*dt)
 		mob.body.position = _bound(mob.body.position,LIMIT-mob.size*0.48)
-		if mob.tell <= 0:
-			mob.body.rotation.y = lerp_angle(mob.body.rotation.y,atan2(direction.x,direction.z),minf(1,7*dt))
-		mob.anim_clock -= dt
-		if mob.anim_clock <= 0:
-			mob.anim_clock = 0.05 if distance < 10.0 else 0.105
-			Cast.animate_enemy(mob.body,phase+mob.phase,walking)
 
 func _separate(mob: Mob, grid: Dictionary) -> Vector3:
 	var p := mob.body.position
@@ -754,45 +815,155 @@ func _separate(mob: Mob, grid: Dictionary) -> Vector3:
 	return steer.limit_length(1.3)*6.5
 
 func _wants_attack(mob: Mob, distance: float) -> bool:
-	if mob.timer > 0:
+	if mob.timer > 0.0 or distance > float(EnemyMoves.START_RANGE[mob.kind]):
 		return false
-	if mob.kind == 3:
-		return distance < 10.8
 	if mob.kind == 4:
-		return distance < 5.8
-	return distance <= mob.size+0.91
+		return true
+	if clock < next_enemy_commit:
+		return false
+	var busy := 0
+	for other in mobs:
+		if other.hp > 0.0 and not other.move.is_empty():
+			busy += 1
+	return busy < (2 if wave < 2 else 3)
 
 func _begin_enemy_attack(mob: Mob) -> void:
+	mob.origin = mob.body.position
 	mob.target = hero.position
-	var p := mob.body.position
-	if mob.kind == 3:
-		mob.tell = 0.62
-		mob.timer = 2.6
-		_streak(p+Vector3.UP*0.14,mob.target+Vector3.UP*0.14,Color("#cce769"),0.075,mob.tell)
-	elif mob.kind == 4:
-		mob.tell = 1.1
-		mob.timer = 3.5
-		_arc(mob.target,Vector3.FORWARD,3.25,180,Color("#ff745a"),0.12,mob.tell,true)
-	else:
-		mob.tell = 0.48 if mob.kind == 2 else 0.32
-		mob.timer = 1.55 if mob.kind == 2 else 1.2
-		if mob.kind == 2:
-			_arc(p,p.direction_to(mob.target),2.2,70,Color("#ff905e"),0.13,mob.tell,true)
+	var distance := mob.origin.distance_to(mob.target)
+	mob.attack_dir = mob.origin.direction_to(mob.target) if distance > 0.002 else Vector3.FORWARD
+	mob.move = EnemyMoves.choose(mob.kind,mob.pattern,distance,mob.hp < mob.life*0.5)
+	mob.pattern += 1
+	mob.beat_index = 0
+	mob.attack_elapsed = 0.0
+	mob.landing = mob.origin
+	match String(mob.move.style):
+		"dash","bore":
+			mob.landing += mob.attack_dir*maxf(0.0,distance-0.72)
+		"vault":
+			mob.landing = mob.target
+		"lunge":
+			mob.landing += mob.attack_dir*clampf(distance-0.65,0.0,1.10)
+	mob.landing = _bound(mob.landing,LIMIT-mob.size*0.48)
+	mob.body.rotation.y = atan2(mob.attack_dir.x,mob.attack_dir.z)
+	next_enemy_commit = clock + (0.31 if wave<2 else 0.19)
+	_show_enemy_beat(mob)
+	EnemyVisual.pose(mob.body,mob.move,0.0,0,0.0)
 
-func _enemy_strike(mob: Mob) -> void:
+func _show_enemy_beat(mob: Mob) -> void:
+	var beat: Array = mob.move.beats[mob.beat_index]
+	var form := int(beat[EnemyMoves.FORM])
+	var center := mob.origin if form == EnemyMoves.Form.LANE else mob.landing
+	var travel := mob.origin.distance_to(mob.landing)
+	if form == EnemyMoves.Form.BOLT or form == EnemyMoves.Form.FAN:
+		travel = mob.origin.distance_to(mob.target)
+	mob.tell = float(beat[EnemyMoves.AT])-mob.attack_elapsed
+	EnemyWarning.show(mob.body,arena_content,center,mob.attack_dir,beat,travel)
+
+func _advance_enemy(mob: Mob, dt: float) -> void:
+	var beats: Array = mob.move.beats
+	mob.attack_elapsed += dt
+	var first := float(beats[0][EnemyMoves.AT])
+	var start := 0.30 if mob.move.style == "vault" else 0.63
+	var travel := smoothstep(start,1.0,clampf(mob.attack_elapsed/first,0.0,1.0))
+	mob.body.position = mob.origin.lerp(mob.landing,travel)
+	while mob.beat_index < beats.size() and mob.attack_elapsed+0.00001 >= float(beats[mob.beat_index][EnemyMoves.AT]):
+		var beat: Array = beats[mob.beat_index]
+		EnemyWarning.clear(mob.body)
+		EnemyVisual.set_red(mob.body,false)
+		if _enemy_contact(mob,beat) or not running:
+			return
+		mob.beat_index += 1
+		if mob.beat_index < beats.size():
+			_show_enemy_beat(mob)
+	if mob.attack_elapsed >= float(beats[-1][EnemyMoves.AT])+float(mob.move.rest):
+		mob.timer = float(mob.move.wait)
+		mob.move = {}
+		mob.tell = 0.0
+		EnemyVisual.neutral(mob.body)
+		return
+	mob.tell = maxf(0.0,float(beats[mini(mob.beat_index,beats.size()-1)][EnemyMoves.AT])-mob.attack_elapsed)
+	EnemyVisual.pose(mob.body,mob.move,mob.attack_elapsed,mob.beat_index,0.0)
+
+func _enemy_reaches(mob: Mob, beat: Array) -> bool:
+	var shape := int(beat[EnemyMoves.FORM])
+	var radius := float(beat[EnemyMoves.REACH])
+	var width := float(beat[EnemyMoves.WIDTH])
+	if shape in [EnemyMoves.Form.RING,EnemyMoves.Form.GEYSER]:
+		return jump_height() < 0.53 and hero.position.distance_to(mob.landing) <= radius
+	if jump_height() > (1.02 if mob.kind == 4 else 0.83):
+		return false
+	if shape == EnemyMoves.Form.LANE:
+		var from_start := hero.position-mob.origin
+		var along := from_start.dot(mob.attack_dir)
+		var side := absf(from_start.dot(Vector3(-mob.attack_dir.z,0,mob.attack_dir.x)))
+		return along >= -0.03 and along <= mob.origin.distance_to(mob.landing)+radius and side <= width
+	var offset := hero.position-mob.landing
+	if shape != EnemyMoves.Form.CONE or offset.length_squared() > radius*radius:
+		return false
+	return offset.length_squared() < 0.12 or mob.attack_dir.dot(offset.normalized()) >= cos(deg_to_rad(width))
+
+func parry_threat() -> Dictionary:
+	var result := {}
+	var soonest := EnemyMoves.RED_WINDOW+0.00001
+	var nearest := INF
+	for mob in mobs:
+		if mob.hp<=0.0 or mob.move.is_empty() or mob.beat_index>=mob.move.beats.size():
+			continue
+		var beat: Array = mob.move.beats[mob.beat_index]
+		if beat[EnemyMoves.GUARD] != EnemyMoves.Guard.RED:
+			continue
+		var remaining := float(beat[EnemyMoves.AT])-mob.attack_elapsed
+		if remaining<=0.0 or remaining>EnemyMoves.RED_WINDOW or remaining>soonest or not _enemy_reaches(mob,beat):
+			continue
+		var distance := hero.position.distance_squared_to(mob.body.position)
+		if is_equal_approx(remaining,soonest) and distance >= nearest:
+			continue
+		soonest = remaining
+		nearest = distance
+		result = {"mob":mob,"name":mob.move.name,"kind":mob.kind,"remaining":remaining,"window":EnemyMoves.RED_WINDOW,"position":mob.body.position,"direction":hero.position.direction_to(mob.body.position)}
+	return result
+
+func stagger(mob: Mob, seconds: float) -> void:
+	if mob == null or not is_instance_valid(mob.body):
+		return
+	mob.move = {}
+	mob.tell = 0.0
+	mob.beat_index = 0
+	mob.stun = maxf(mob.stun,seconds)
+	mob.timer = maxf(mob.timer,seconds+0.22)
+	EnemyWarning.clear(mob.body)
+	EnemyVisual.neutral(mob.body)
+	EnemyVisual.pose(mob.body,{},0.0,0,mob.stun)
+
+func _enemy_contact(mob: Mob, beat: Array) -> bool:
+	var shape := int(beat[EnemyMoves.FORM])
+	var power := float(beat[EnemyMoves.POWER])
+	var damage: float = DAMAGE_BASE[mob.kind]*(1.0+clock/DURATION*0.28)*power
+	var dir := mob.attack_dir
 	var p := mob.body.position
-	var dmg: float = DAMAGE_BASE[mob.kind]*(1.0+clock/DURATION*0.28)
-	if mob.kind == 3:
-		_spawn_shot(p,p.direction_to(mob.target),7.0,dmg)
-	elif mob.kind == 4:
-		_arc(mob.target,Vector3.FORWARD,3.25,180,Color("#ff735a"),0.27,0.28)
-		if jump_height() < 0.53 and hero.position.distance_to(mob.target) < 3.35:
-			_take_damage(dmg)
+	if shape == EnemyMoves.Form.BOLT:
+		_spawn_shot(p,dir,float(beat[EnemyMoves.REACH]),damage)
+		return false
+	if shape == EnemyMoves.Form.FAN:
+		for step in [-1.0,0.0,1.0]:
+			_spawn_shot(p,dir.rotated(Vector3.UP,float(beat[EnemyMoves.WIDTH])*step),float(beat[EnemyMoves.REACH]),damage)
+		return false
+	var connects := _enemy_reaches(mob,beat)
+	if connects and beat[EnemyMoves.GUARD] == EnemyMoves.Guard.RED and try_parry(mob,p):
+		return true
+	var ring := shape in [EnemyMoves.Form.RING,EnemyMoves.Form.GEYSER]
+	var color := EnemyWarning.VIOLET if ring else EnemyWarning.AMBER
+	if shape == EnemyMoves.Form.LANE:
+		_streak(mob.origin+Vector3.UP*0.26,mob.landing+dir*float(beat[EnemyMoves.REACH])+Vector3.UP*0.26,color,float(beat[EnemyMoves.WIDTH])*0.6,0.12)
+	else:
+		_arc(mob.landing,dir,float(beat[EnemyMoves.REACH]),180.0 if ring else float(beat[EnemyMoves.WIDTH]),color,0.22,0.17)
+	if connects:
+		_take_damage(damage)
+	if shape == EnemyMoves.Form.GEYSER:
 		for i in 8:
-			var angle := TAU*i/8.0+mob.phase
-			_spawn_shot(mob.target,Vector3(cos(angle),0,sin(angle)),4.3,dmg*0.56)
-	elif jump_height() < (0.85 if mob.kind == 2 else 0.62) and hero.position.distance_to(p) <= mob.size+1.08 and hero.position.distance_to(mob.target) < 1.45:
-		_take_damage(dmg)
+			_spawn_shot(mob.landing,dir.rotated(Vector3.UP,TAU*i/8.0),4.3,damage*0.45)
+	return false
 
 func _spawn_shot(pos: Vector3, direction: Vector3, speed: float, damage: float) -> void:
 	if shots.size() >= 50:

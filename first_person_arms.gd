@@ -1,5 +1,6 @@
 extends Node3D
 
+const Techniques = preload("res://first_person_techniques.gd")
 const Body = preload("res://keeper_body.gd")
 const Motion = preload("res://melee_motion.gd")
 
@@ -59,6 +60,15 @@ const SLAM := [
 	[1.0, GUARD, READY]
 ]
 const LIGHT_TRACKS := [SWEEP, RISING, THRUST, SCISSORS]
+
+var action_id := ""
+var action_phase := 0.0
+var action_side := 1.0
+
+func set_action(id: String,t: float,side: float = 1.0) -> void:
+	action_id = id if Techniques.CLIPS.has(id) else ""
+	action_phase = clampf(t,0.0,1.0)
+	action_side = side
 
 var finish_shader := Shader.new()
 var bells: Array = []
@@ -141,7 +151,11 @@ func pose(dt: float, phase: float, walk: float, progress: float, stage: int, hea
 		_compress_cup(i,progress,active and heavy)
 		var grip := GUARD
 		var shaft := READY
-		if active:
+		if not action_id.is_empty():
+			var action_pose := Techniques.sample(action_id,action_phase,i,action_side)
+			grip = action_pose[0]
+			shaft = action_pose[1]
+		elif active:
 			var time := clampf(progress,0.0,1.0)
 			if prepared_entry > 0.0 and not heavy and time < 0.23:
 				time += prepared_entry * (1.0-smoothstep(0.0,0.23,time))

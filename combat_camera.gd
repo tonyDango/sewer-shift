@@ -11,6 +11,7 @@ var yaw := 0.0
 var pitch := deg_to_rad(-10.5)
 var follow := Vector3.ZERO
 var aim_hot := false
+var aim_kind := -1
 var rear_danger := Vector2.ZERO
 
 func reset() -> void:
@@ -64,6 +65,7 @@ func update(camera: Camera3D, fight, dt: float, first: bool, shake: float, clock
 	if direction.y < -0.025:
 		ray_distance = clampf((0.64-eye.y)/direction.y, 1.1, 30.0)
 	var nearest := INF
+	aim_kind = -1
 	var target_body := Vector3.ZERO
 	var danger_dist := 5.2
 	var danger := Vector2.ZERO
@@ -77,6 +79,7 @@ func update(camera: Camera3D, fight, dt: float, first: bool, shake: float, clock
 			var radius: float = maxf(0.30, mob.size*1.12)
 			if centre.distance_squared_to(eye + direction*along) < radius*radius:
 				nearest = along
+				aim_kind = mob.kind
 				target_body = loc
 		var delta := loc-player
 		var distance := delta.length()

@@ -10,6 +10,8 @@ const PREFS := "user://shift.cfg"
 const MENU_ORIGIN := Vector3(0, 0, -12)
 const CombatCamera = preload("res://combat_camera.gd")
 const FirstPersonArms = preload("res://first_person_arms.gd")
+const BurstCamera = preload("res://burst_camera.gd")
+const ENEMY_LAYER := 8
 const BODY_LAYER := 2
 const HANDS_LAYER := 4
 
@@ -31,6 +33,9 @@ var portrait_mix := 0.0
 var portrait_angle := -0.28
 var mascots: Array[Node3D] = []
 var clock := 0.0
+var burst_camera := BurstCamera.new()
+var portrait_light := OmniLight3D.new()
+var previous_threat
 var combat_view := CombatCamera.new()
 var hands := FirstPersonArms.new()
 var rumble := 0.0
@@ -64,6 +69,13 @@ func _ready() -> void:
 	camera.current = true
 	camera.near = 0.1
 	camera.far = 140.0
+	portrait_light.light_color = Color("#ffe3c6")
+	portrait_light.light_energy = 0.72
+	portrait_light.omni_range = 5.5
+	portrait_light.light_cull_mask = BODY_LAYER
+	portrait_light.position = Vector3(0.35,0.54,-0.12)
+	portrait_light.visible = false
+	camera.add_child(portrait_light)
 	camera.add_child(hands)
 	hands.setup(PALETTE[int(prefs.accent)])
 	_set_layers(hands, HANDS_LAYER)
@@ -88,7 +100,7 @@ func _ready() -> void:
 func _bind_controls() -> void:
 	var keys := {"move_left":[KEY_A, KEY_LEFT], "move_right":[KEY_D, KEY_RIGHT],
 		"move_up":[KEY_W, KEY_UP], "move_down":[KEY_S, KEY_DOWN],
-		"light":[KEY_J], "heavy":[KEY_K], "skill_q":[KEY_Q], "skill_e":[KEY_E], "ultimate":[KEY_R]}
+		"light":[KEY_J], "heavy":[KEY_K], "skill_q":[KEY_Q], "skill_e":[KEY_E], "ultimate":[KEY_R], "parry":[KEY_F]}
 	for action in keys:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
@@ -167,7 +179,7 @@ func _prepare_display() -> void:
 func _audio() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	for cue in ["light","heavy","q","e","ult","hurt","kill","level","click","boss"]:
+	for cue in ["light","heavy","q","e","ult","hurt","kill","level","click","boss","red","guard","parry"]:
 		clips[cue] = load("res://audio/%s.wav" % cue)
 	for i in 10:
 		var voice := AudioStreamPlayer.new()
@@ -194,8 +206,12 @@ func _tone(cue: String, strength: float = 1.0) -> void:
 	voice.play()
 
 func _feedback(cue: String, power: float) -> void:
+	if cue == "ult":
+		burst_camera.prepare(fight)
 	if cue == "hurt" and state == "play":
 		ui.show_damage()
+	if cue == "parry" and state == "play":
+		ui.show_notice("完美弹反")
 	if cue == "boss" and state == "play":
 		ui.show_notice("主渠警报  ·  冠冕污王入侵")
 	if cue == "kill":
@@ -203,11 +219,13 @@ func _feedback(cue: String, power: float) -> void:
 			return
 		last_kill_tone = clock
 	_tone(cue, power)
-	if prefs.shake and cue in ["heavy","hurt","q","e","ult"]:
+	if prefs.shake and cue in ["heavy","hurt","q","e","ult","parry"]:
 		rumble = maxf(rumble, minf(0.24, power * 0.18))
 
 func _menu() -> void:
 	state = "menu"
+	portrait_light.visible = false
+	previous_threat = null
 	hands.visible = false
 	camera.cull_mask = 1
 	camera.near = 0.10
@@ -261,7 +279,7 @@ func _start() -> void:
 	_game_camera(0.0, true)
 	ui.show_hud()
 	ui.update_hud(fight.snapshot())
-	ui.show_notice("鼠标环视   ·   V 切换视角   ·   右键跳砸")
+	ui.show_notice("红光亮起时按 F 招架   ·   紫色预警请移步避开")
 
 func _pause() -> void:
 	if state != "play":
@@ -311,12 +329,12 @@ func _finished(won: bool) -> void:
 	_tone("level" if won else "hurt")
 
 func _input(event: InputEvent) -> void:
-	if state == "play" and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if state == "play" and fight.skill_id != "r" and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		combat_view.rotate_mouse(event.screen_relative, float(prefs.sensitivity))
 		fight.view_forward = combat_view.forward()
 		get_viewport().set_input_as_handled()
 		return
-	if state == "play" and event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_V or event.keycode == KEY_V):
+	if state == "play" and fight.skill_id != "r" and event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_V or event.keycode == KEY_V):
 		var first := not bool(prefs.first_person)
 		ui.config.first_person = first
 		_settings({"first_person":first})
@@ -343,22 +361,52 @@ func _set_layers(root: Node3D, layer_mask: int) -> void:
 
 func _apply_perspective() -> void:
 	var first := bool(prefs.first_person)
-	camera.cull_mask = 1 | (HANDS_LAYER if first else BODY_LAYER)
+	camera.cull_mask = 1 | ENEMY_LAYER | (HANDS_LAYER if first else BODY_LAYER)
 	camera.near = 0.035 if first else 0.10
 	camera.fov = 78.0 if first else 62.5
 	hands.visible = first
 
 func _game_camera(dt: float, snap: bool = false) -> void:
-	combat_view.update(camera, fight, dt, bool(prefs.first_person), rumble, clock, snap)
-	rumble = maxf(0.0, rumble - dt*1.4)
+	var first := bool(prefs.first_person)
+	var burst: bool = fight.skill_id == "r"
+	_apply_perspective()
+	combat_view.update(camera,fight,dt,first,0.0 if burst else rumble,clock,snap)
+	rumble = maxf(0.0,rumble-dt*1.4)
+	var progress: float = fight.skill_progress()
+	portrait_light.visible = burst and progress < 0.52
+	if burst:
+		burst_camera.frame(camera,fight,progress,first)
+		hands.visible = first and (camera.cull_mask & HANDS_LAYER) != 0
+		portrait_light.light_energy = 0.72 * (1.0-smoothstep(0.28,0.52,progress))
+	ui.set_burst_progress(progress if burst else -1.0)
 	if hands.visible:
+		var action: String = fight.skill_id
+		var action_t := progress
+		if fight.parry_busy():
+			action = "riposte" if fight.guard.success else "parry"
+			action_t = fight.guard.phase()
+		hands.set_action(action,action_t,fight.skill_side_sign)
 		var walk := Input.get_vector("move_left","move_right","move_up","move_down").length()
 		var prepared := 0.0
 		if fight.linked_start and int(fight.hero.get_meta("prepared_stage",0)) == fight.attack_stage:
 			prepared = float(fight.hero.get_meta("prepared_phase",0.0))
-		hands.pose(dt, fight.phase, walk, fight.attack_progress(), fight.attack_stage, fight.attack_heavy,
-			fight.attack_timer > 0.0, fight.link_next, fight.link_at, prepared)
-	ui.set_aim_state(combat_view.aim_hot, combat_view.rear_danger)
+		hands.pose(dt,fight.phase,walk,fight.attack_progress(),fight.attack_stage,fight.attack_heavy,
+			fight.attack_timer > 0.0,fight.link_next,fight.link_at,prepared)
+	var target_name := str(Fight.EnemyMoves.NAMES[combat_view.aim_kind]) if combat_view.aim_kind >= 0 else ""
+	ui.set_aim_state(combat_view.aim_hot,combat_view.rear_danger,target_name)
+	var warning: Dictionary = {}
+	if fight.skill_id.is_empty() and not fight.parry_busy() and fight.guard.cooldown <= 0.0 and not (fight.attack_timer > 0 and fight.attack_heavy):
+		warning = fight.parry_threat()
+	var source = warning.get("mob")
+	if source != null and source != previous_threat:
+		_tone("red",0.75)
+	previous_threat = source
+	var bearing := Vector2.ZERO
+	if source != null:
+		var flat := combat_view.forward()
+		var incoming: Vector3 = warning.direction
+		bearing = Vector2(incoming.dot(flat.cross(Vector3.UP)),-incoming.dot(flat)).normalized()
+	ui.set_guard_state(warning,fight.guard,bearing)
 
 func _process(dt: float) -> void:
 	clock += dt

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Techniques = preload("res://keeper_techniques.gd")
 const Timing = preload("res://melee_motion.gd")
 
 # The two grip targets are relative to their shoulders. Tool headings are yaw,
@@ -139,18 +140,30 @@ static func animate(model: Node3D,phase: float,move: float,progress: float,stage
 	var head := model.get_meta("head_socket") as Node3D
 	var arms: Array = model.get_meta("arms")
 	var legs: Array = model.get_meta("legs")
-	var linked_start: bool = not heavy and model.get_meta("linked_start",false)
-	var active := progress > 0.0 or linked_start
+	var action := str(model.get_meta("skill_id",""))
+	var tech_phase := float(model.get_meta("skill_progress",0.0))
+	var side_sign := float(model.get_meta("skill_side_sign",1.0))
+	if not Techniques.CLIPS.has(action):
+		tech_phase = float(model.get_meta("parry_phase",-1.0))
+		action = ("riposte" if bool(model.get_meta("parry_success",false)) else "parry") if tech_phase >= 0.0 else ""
+	var technique := not action.is_empty()
+	var linked_start: bool = not technique and not heavy and model.get_meta("linked_start",false)
+	var active := technique or progress > 0.0 or linked_start
 	var a := clampf(progress,0.0,1.0)
-	var leaping := active and heavy
-	var next := int(model.get_meta("link_next",0)) if active and not heavy else 0
+	var leaping := active and heavy and not technique
+	var next := int(model.get_meta("link_next",0)) if active and not heavy and not technique else 0
 	var link_at := clampf(maxf(FOLLOW_THROUGH,float(model.get_meta("link_at",0.0))),FOLLOW_THROUGH,0.999)
 	var outgoing := next in [1,2,3,4] and a >= link_at
 	var sampler_time := a
 	var foot_blend := 0.0
 	var entry := 0.0
 	var pose: Array
-	if outgoing:
+	if technique:
+		sampler_time = clampf(tech_phase,0.0,1.0)
+		pose = _pose(Techniques.CLIPS[action],sampler_time)
+		if action=="e" and side_sign<0.0:
+			pose = Techniques.mirror(pose)
+	elif outgoing:
 		entry = PREPARED_ENTRY*smoothstep(0.0,0.16,1.0-link_at)
 		model.set_meta("prepared_stage",next)
 		model.set_meta("prepared_phase",entry)
@@ -166,18 +179,22 @@ static func animate(model: Node3D,phase: float,move: float,progress: float,stage
 	var attack_weight := _weight(sampler_time) if active else 0.0
 	if outgoing:
 		attack_weight = lerpf(_weight(link_at),_weight(entry),foot_blend)
-	var gait := move*(1.0-attack_weight)
+	var gait := 0.0 if technique else move*(1.0-attack_weight)
 	var cycle := phase*8.35
 	var breath := sin(phase*2.4)
 	var jump := Timing.jump_height(a) if leaping else 0.0
 	model.set_meta("jump_height",jump)
 	var offset: Vector3 = pose[5]
 	offset += Vector3(sin(cycle)*gait*0.022,absf(sin(cycle))*gait*0.022+breath*0.006*(1.0-attack_weight),0)
+	rig.rotation.y = Techniques.pivot(sampler_time,side_sign) if action=="e" else 0.0
 	rig.position = offset+Vector3.UP*jump
 	var torso: Vector3 = pose[4]
 	torso += Vector3(gait*4.0,gait*sin(cycle)*4.1,gait*sin(cycle)*1.5)
 	chest.rotation_degrees = torso
 	head.rotation_degrees = Vector3(-0.57*torso.x+0.42*breath*(1.0-attack_weight),-0.58*torso.y,-0.66*torso.z)
+	if action=="r" and sampler_time<0.36:
+		var closeup := smoothstep(0.0,0.10,sampler_time)*(1.0-smoothstep(0.26,0.36,sampler_time))
+		head.rotation_degrees += Vector3(-4,18,-2)*closeup
 	var upper_body := model.get_meta("upper") as Node3D
 	var hem_transform := (chest.transform*upper_body.transform).affine_inverse()
 	for cloth in model.get_meta("garment"):
@@ -200,7 +217,9 @@ static func animate(model: Node3D,phase: float,move: float,progress: float,stage
 		var foot_target := Vector3(s*0.176,0.109,-s*0.063)
 		foot_target.z += s*sin(cycle)*gait*0.27
 		foot_target.y += maxf(0.0,s*cos(cycle))*gait*0.105
-		if leaping:
+		if technique:
+			foot_target += Techniques.footwork(action,s,sampler_time,side_sign)
+		elif leaping:
 			var tuck := jump/Timing.JUMP_HEIGHT
 			foot_target += Vector3(s*(0.037*attack_weight+0.025*tuck),0.215*tuck,-0.17*tuck)
 		elif outgoing:

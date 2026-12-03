@@ -1,5 +1,8 @@
 extends RefCounted
 
+const EnemyVisual = preload("res://enemy_visual.gd")
+static var appendage_meshes: Dictionary = {}
+
 const Wardrobe = preload("res://keeper_body.gd")
 
 # Shared geometry is baked per moving body part so a whole creature draws as one mesh.
@@ -200,8 +203,8 @@ static func animate_hero(model: Node3D,phase: float,move: float,attack: float,st
 	Wardrobe.animate_hero(model,phase,move,attack,stage,heavy)
 
 static func _monster(p: Node3D, kind: int) -> void:
-	var coats := [Color("#774126"),Color("#a15d32"),Color("#71402b"),Color("#805345"),Color("#753f32")]
-	var coat: Color = coats[clampi(kind,0,4)]
+	var coats := [Color("#774126"),Color("#a15d32"),Color("#71402b"),Color("#805345"),Color("#753f32"),Color("#6c443a"),Color("#70513b"),Color("#93523a")]
+	var coat: Color = coats[clampi(kind,0,7)]
 	var dark := Color("#37262d")
 	var ivory := Color("#fff2d7")
 	_part(p,_swirl(),coat,Vector3.ZERO)
@@ -248,8 +251,113 @@ static func _monster(p: Node3D, kind: int) -> void:
 				_orb(p,Color("#783643"),Vector3(s*0.552,0.381,-0.061),Vector3(0.46,0.65,0.68))
 				_rod(p,brass,Vector3(s*0.591,0.543,-0.19),Vector3(s*0.557,0.559,0.21),0.095)
 
+		5:
+			var plum := Color("#794769")
+			_part(p,_shape("tube"),plum,Vector3(0,0.86,-0.015),Vector3(0.91,0.115,0.86))
+			_orb(p,plum,Vector3(0.38,0.845,-0.26),Vector3(0.18,0.17,0.19))
+			for side in [-1.0,1.0]:
+				_part(p,_shape("box"),plum,Vector3(side*0.18,0.60,-0.55),Vector3(0.20,0.66,0.07),Vector3(-0.48,0,side*0.28))
+				_orb(p,Color("#677a76"),Vector3(side*0.46,0.61,0.075),Vector3(0.32,0.31,0.36))
+		6:
+			var plate := Color("#4f6468")
+			_orb(p,plate,Vector3(0,1.02,0.035),Vector3(1.02,0.63,1.00))
+			_part(p,_shape("box"),Color("#d99649"),Vector3(0,1.22,0.02),Vector3(0.19,0.12,0.78),Vector3.ZERO)
+			for side in [-1.0,1.0]:
+				_part(p,_shape("tube"),plate,Vector3(side*0.48,0.74,-0.19),Vector3(0.20,0.81,0.20),Vector3(-0.17,0,side*0.17))
+				_orb(p,Color("#e2a556"),Vector3(side*0.48,0.43,0.18),Vector3(0.32,0.34,0.53))
+		7:
+			var copper := Color("#bd6f45")
+			for side in [-1.0,1.0]:
+				_part(p,_shape("tube"),copper,Vector3(side*0.29,0.81,-0.35),Vector3(0.42,0.91,0.42))
+				_orb(p,Color("#728b7a"),Vector3(side*0.29,1.24,-0.35),Vector3(0.44,0.25,0.44))
+				for h in [0.55,1.10]:
+					_part(p,_shape("tube"),Color("#4e6a64"),Vector3(side*0.29,h,-0.35),Vector3(0.445,0.075,0.445))
+				_part(p,_shape("tube"),Color("#dfb978"),Vector3(side*0.29,1.39,-0.35),Vector3(0.11,0.1,0.11))
+				_part(p,_shape("box"),Color("#8e4944"),Vector3(side*0.29,1.45,-0.35),Vector3(0.23,0.05,0.059))
+			_part(p,_shape("tube"),Color("#e19b56"),Vector3(0,1.03,0.38),Vector3(0.36,0.075,0.36),Vector3(PI/2,0,0))
+			_part(p,_shape("tube"),Color("#dce2bb"),Vector3(0,1.03,0.419),Vector3(0.282,0.025,0.282),Vector3(PI/2,0,0))
+			for j in 7:
+				var a := lerpf(-2.14,2.14,j/6.0)
+				var spoke := Vector3(sin(a),cos(a),0)
+				var dial := Vector3(0,1.03,0.437)
+				_rod(p,Color("#4a5046"),dial+spoke*0.093,dial+spoke*0.125,0.012)
+			_rod(p,Color("#9d4b35"),Vector3(0,1.03,0.444),Vector3(0.076,1.11,0.448),0.025)
+
+static func _sickle_blade(side: float) -> ArrayMesh:
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for j in 17:
+		var t := j/16.0
+		var arc := Vector3(side*(0.04*t+0.39*sin(PI*t)),0.63*t,0.07*t)
+		var tangent := Vector2(0.04+0.39*PI*cos(PI*t),0.63).normalized()
+		var crosswise := Vector3(side*tangent.y,-tangent.x,0)
+		var width := (0.031+0.082*sin(pow(t,0.81)*PI))*(1.0-smoothstep(0.72,1.03,t))
+		var thickness := 0.026*(1.0-0.76*t)
+		for point: Vector3 in [crosswise*width,Vector3.BACK*thickness,-crosswise*width,Vector3.FORWARD*thickness]:
+			vertices.append(arc+point)
+			normals.append(point.normalized())
+		if j==16:
+			break
+		for k in 4:
+			var a := j*4+k
+			var b := j*4+(k+1)%4
+			var quad := [a,b,a+4,b,b+4,a+4] if side<0.0 else [a,a+4,b,b,a+4,b+4]
+			indices.append_array(PackedInt32Array(quad))
+	return _arrays_mesh(vertices,normals,indices)
+
+static func _appendages(p: Node3D, kind: int) -> Array:
+	var parts := []
+	if not kind in [5,6,7]:
+		return parts
+	var count := 1 if kind==6 else 2
+	for i in count:
+		var side := -1.0 if i==0 else 1.0
+		var group := _group(p,"Joint%d"%i,Vector3.ZERO)
+		parts.append(group)
+		var key := kind*2+i
+		group.position = Vector3(side*0.49,0.62,0.08) if kind==5 else (Vector3(0,1.02,0.32) if kind==6 else Vector3(side*0.51,0.14,0))
+		if appendage_meshes.has(key):
+			var part := MeshInstance3D.new()
+			part.mesh = appendage_meshes[key]
+			group.add_child(part)
+			continue
+		if kind == 5:
+			var grip := Vector3(side*0.21,0.02,0.30)
+			_rod(group,Color("#58615c"),Vector3.ZERO,grip,0.12)
+			_rod(group,Color("#9a633f"),grip+Vector3(0,-0.18,0),grip+Vector3(0,0.27,0),0.087)
+			_part(group,_sickle_blade(side),Color("#9bc4c1"),grip+Vector3(0,0.22,0))
+			_rod(group,Color("#d2a154"),grip+Vector3(0,0.17,0),grip+Vector3(0,0.23,0),0.122)
+			for j in 3:
+				var wrap := grip+Vector3(0,-0.115+j*0.068,0)
+				_rod(group,Color("#44394b"),wrap,wrap+Vector3.UP*0.030,0.099)
+			_orb(group,Color("#bb9259"),grip+Vector3(0,-0.18,0),Vector3(0.12,0.067,0.12))
+		elif kind == 6:
+			_part(group,_shape("tube"),Color("#b68848"),Vector3(0,0,0.09),Vector3(0.50,0.18,0.50),Vector3(PI/2,0,0))
+			_part(group,_shape("cone"),Color("#7e9390"),Vector3(0,0,0.57),Vector3(0.466,0.83,0.466),Vector3(PI/2,0,0))
+			var prev := Vector3(0.221,0,0.16)
+			for j in range(1,43):
+				var t := j/42.0
+				var theta := t*TAU*2.8
+				var radius := lerpf(0.221,0.022,t)
+				var next := Vector3(cos(theta)*radius,sin(theta)*radius,0.16+t*0.80)
+				_rod(group,Color("#ced3bd"),prev,next,lerpf(0.038,0.015,t))
+				prev=next
+		else:
+			_part(group,_shape("box"),Color("#536a64"),Vector3(0,0.015,0.095),Vector3(0.33,0.115,0.56),Vector3.ZERO)
+			var prev := Vector3(0.096,0.080,0)
+			for j in range(1,30):
+				var t := j/29.0
+				var theta := t*TAU*3.3
+				var next := Vector3(cos(theta)*0.096,0.08+t*0.36,sin(theta)*0.096)
+				_rod(group,Color("#d0ad6d"),prev,next,0.040)
+				prev=next
+			_orb(group,Color("#758c7e"),Vector3(0,0.48,0),Vector3(0.29,0.16,0.33))
+		appendage_meshes[key] = _fuse(group)
+	return parts
+
 static func make_enemy(kind: int) -> Node3D:
-	kind = clampi(kind,0,4)
+	kind = clampi(kind,0,7)
 	var root := Node3D.new()
 	root.name = "Sludge"
 	var model := _group(root,"Body",Vector3.ZERO)
@@ -260,11 +368,13 @@ static func make_enemy(kind: int) -> Node3D:
 		var item := MeshInstance3D.new()
 		item.mesh = bodies[kind]
 		model.add_child(item)
-	var magnitudes := [1.0,0.77,1.43,1.1,2.29]
+	var magnitudes := [1.0,0.77,1.43,1.1,2.29,1.08,1.32,1.19]
 	var size: float = magnitudes[kind]
 	model.scale = Vector3.ONE*size
 	root.set_meta("size",size)
 	root.set_meta("puppet",model)
+	root.set_meta("appendages",_appendages(model,kind))
+	EnemyVisual.setup(root)
 	return root
 
 static func animate_enemy(model: Node3D, phase: float, move: float) -> void:
