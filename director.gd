@@ -6,6 +6,7 @@ signal feedback(cue: String, power: float)
 signal impacted(at: Vector3, direction: Vector3, lethal: bool, tint: Color, heavy: bool)
 
 const Cast = preload("res://cast.gd")
+const Motion = preload("res://melee_motion.gd")
 const LIMIT := 21.0
 const DURATION := 720.0
 const COLORS := [Color("#75e4ca"), Color("#ffcb72"), Color("#f1a7cd")]
@@ -51,6 +52,8 @@ class Mob:
 
 var hero: Node3D
 var aim_pos := Vector3.ZERO
+var view_forward := Vector3.FORWARD
+var has_view_aim := false
 var running := false
 var clock := 0.0
 var hp := 120.0
@@ -86,6 +89,10 @@ var attack_timer := 0.0
 var attack_length := 0.3
 var attack_stage := 1
 var attack_heavy := false
+var attack_connected := false
+var link_next := 0
+var link_at := 1.0
+var linked_start := false
 var chain_timer := 0.0
 var light_buffer := 0.0
 var heavy_buffer := 0.0
@@ -99,8 +106,6 @@ var ult_time := 0.0
 var ult_center := Vector3.ZERO
 var ult_hits := {}
 var ult_wave := -1
-var echo_time := 0.0
-var echo_pos := Vector3.ZERO
 var grace_time := 0.0
 var rng := RandomNumberGenerator.new()
 var material_cache := {}
@@ -153,21 +158,27 @@ func start_run(value: Dictionary) -> void:
 	dash_time = 0.0
 	well_time = 0.0
 	ult_time = 0.0
-	echo_time = 0.0
 	attack_timer = 0.0
 	attack_length = 0.3
 	attack_stage = 1
 	attack_heavy = false
+	attack_connected = false
+	link_next = 0
+	link_at = 1.0
+	linked_start = false
 	heavy_buffer = 0.0
 	light_buffer = 0.0
 	chain_timer = 0.0
-	facing = Vector3(0,0,1)
+	facing = _view_direction()
 	atk_dir = facing
 	aim_pos = Vector3.ZERO
+	has_view_aim = false
 	grace_time = 0.0
 	spawn_clock = 1.2
 	hero = Cast.make_hero(accent)
 	arena_content.add_child(hero)
+	_sync_melee_pose()
+	hero.rotation.y = atan2(facing.x,facing.z)
 	running = true
 	for i in 6:
 		var angle := TAU * float(i) / 6.0 + rng.randf_range(-0.2,0.2)
@@ -183,7 +194,7 @@ func snapshot() -> Dictionary:
 	return {"hp":hp,"max_hp":max_hp,"xp":xp,"xp_next":xp_next,"level":level,"kills":kills,
 		"time":clock,"duration":DURATION,"combo":combo,"q_cd":q_cd,"e_cd":e_cd,"ult":ult,
 		"wave":WAVE_NAMES[wave],"boss_hp":boss_hp,"boss_max":boss_max,"shield":shield,
-		"build":stacks.duplicate(),"charged":capacitor_ready}
+		"build":stacks.duplicate(),"charged":capacitor_ready,"heavy_active":attack_heavy and attack_timer > 0.0}
 
 func choose_upgrade(id: String) -> void:
 	if running or not chosen_ids.has(id):
@@ -249,7 +260,7 @@ func _physics_process(dt: float) -> void:
 	chain_timer = maxf(0,chain_timer-dt)
 	if chain_timer <= 0:
 		combo = 0
-	attack_timer = maxf(0,attack_timer-dt)
+	_advance_attack(dt)
 	_tick_input(dt)
 	_tick_skills(dt)
 	_tick_blades(dt)
@@ -265,23 +276,52 @@ func _physics_process(dt: float) -> void:
 
 func _end(won: bool) -> void:
 	running = false
+	link_next = 0
+	link_at = 1.0
+	linked_start = false
+	_sync_melee_pose()
 	chosen_ids.clear()
 	finished.emit(won)
 
+func attack_progress() -> float:
+	if attack_timer <= 0.0:
+		return 0.0
+	return clampf(1.0 - attack_timer / attack_length, 0.0, 1.0)
+
+func jump_height() -> float:
+	return Motion.jump_height(attack_progress()) if attack_heavy else 0.0
+
+func _view_direction() -> Vector3:
+	var flat := Vector3(view_forward.x, 0, view_forward.z)
+	return Vector3.FORWARD if flat.length_squared() < 0.001 else flat.normalized()
+
+func set_view_aim(forward: Vector3, world_target: Vector3) -> void:
+	if forward.is_finite() and Vector2(forward.x,forward.z).length_squared() > 0.001:
+		view_forward = Vector3(forward.x,0,forward.z).normalized()
+	has_view_aim = world_target.is_finite()
+	if has_view_aim:
+		aim_pos = world_target
+
+func _aim_direction(forward: Vector3) -> Vector3:
+	if has_view_aim:
+		var towards := Vector3(aim_pos.x-hero.position.x, 0, aim_pos.z-hero.position.z)
+		if towards.dot(forward) > 0.06 and towards.length_squared() > 0.01:
+			return towards.normalized()
+	return forward
+
 func _tick_input(dt: float) -> void:
 	var stick := Input.get_vector("move_left","move_right","move_up","move_down")
-	var walk := Vector3(stick.x,0,stick.y)
-	if dash_time <= 0:
-		var pace := 4.8 * (1.0+0.1*_rank("speed"))
-		hero.position = _bound(hero.position + walk*pace*dt,LIMIT-0.5)
-	var look := aim_pos-hero.position
-	look.y = 0
-	if look.length_squared() > 0.04:
-		facing = look.normalized()
-	elif walk.length_squared() > 0.01:
-		facing = walk.normalized()
+	var forward := _view_direction()
+	var walk := forward.cross(Vector3.UP) * stick.x - forward * stick.y
+	var is_slam := attack_heavy and attack_timer > 0.0
+	if dash_time <= 0 and not is_slam:
+		var pace := 4.8 * (1.0 + 0.1 * _rank("speed"))
+		if attack_timer > 0.0:
+			pace *= 0.74
+		hero.position = _bound(hero.position + walk * pace * dt, LIMIT-0.5)
+	facing = _aim_direction(forward)
 	if grace_time <= 0.0:
-		if Input.is_action_just_pressed("skill_q") and q_cd <= 0.0:
+		if Input.is_action_just_pressed("skill_q") and q_cd <= 0.0 and not is_slam:
 			_start_dash()
 		if Input.is_action_just_pressed("skill_e") and e_cd <= 0.0:
 			_start_well()
@@ -290,98 +330,168 @@ func _tick_input(dt: float) -> void:
 		heavy_buffer = maxf(0.0,heavy_buffer-dt)
 		light_buffer = maxf(0.0,light_buffer-dt)
 		if Input.is_action_just_pressed("heavy"):
-			heavy_buffer = 0.36
-		if Input.is_action_pressed("light"):
-			light_buffer = 0.16
-		var target: Mob = null
-		if settings.get("auto",false):
-			target = _nearest(3.55*(1.0+0.15*_rank("reach")))
-		if attack_timer <= 0 and dash_time <= 0:
-			if heavy_buffer > 0:
-				_begin_attack(true,facing)
-				heavy_buffer = 0.0
-			elif light_buffer > 0 or target != null:
-				var direction := facing
-				if target != null and light_buffer <= 0:
-					direction = hero.position.direction_to(target.body.position)
-				_begin_attack(false,direction)
-				light_buffer = 0.0
+			# Each light can commit its entire recovery to a queued jumping finisher.
+			heavy_buffer = maxf(0.25, attack_timer + 0.09) if not is_slam else 0.25
+		if Input.is_action_just_pressed("light") and attack_timer > 0.0 and not is_slam:
+			light_buffer = maxf(light_buffer, attack_timer+0.075)
+		elif Input.is_action_pressed("light"):
+			light_buffer = maxf(light_buffer, 0.17)
+	var auto_light := false
+	var progress := attack_progress()
+	var can_link := not attack_heavy and progress >= Motion.LIGHT_LINK_OPEN
+	if grace_time <= 0.0 and dash_time <= 0.0 and heavy_buffer <= 0.0:
+		if (can_link and link_next == 0) or attack_timer <= 0.0:
+			auto_light = settings.get("auto",false) and _auto_target(facing)
+	if heavy_buffer > 0.0 or dash_time > 0.0:
+		link_next = 0
+		link_at = 1.0
+	elif can_link and link_next == 0 and grace_time <= 0.0:
+		# A released tap is intentional when its buffer lasts through recovery.
+		if Input.is_action_pressed("light") or light_buffer > attack_timer or auto_light:
+			link_next = attack_stage % 4 + 1
+			link_at = progress
+	if attack_timer <= 0.0 and dash_time <= 0.0:
+		if grace_time <= 0.0 and heavy_buffer > 0.0:
+			_begin_attack(true, facing)
+			heavy_buffer = 0.0
+			light_buffer = 0.0
+		elif link_next > 0 or (grace_time <= 0.0 and (light_buffer > 0.0 or auto_light)):
+			_begin_attack(false, facing)
+			light_buffer = 0.0
+		else:
+			linked_start = false
 	var orientation := atk_dir if attack_timer > 0 else (dash_dir if dash_time > 0 else facing)
 	var yaw := atan2(orientation.x,orientation.z)
-	hero.rotation.y = lerp_angle(hero.rotation.y,yaw,minf(1.0,20.0*dt))
-	var progress := 0.0
-	if attack_timer > 0:
-		progress = maxf(0.001,1.0-attack_timer/attack_length)
-	Cast.animate_hero(hero,phase,stick.length(),progress,attack_stage,attack_heavy)
-	hero.visible = invuln < 0.01 or int(invuln*16.0)%2 == 0 or dash_time > 0
+	hero.rotation.y = lerp_angle(hero.rotation.y,yaw,minf(1.0,24.0*dt))
+	progress = maxf(0.001,attack_progress()) if attack_timer > 0.0 else 0.0
+	var walking := 0.0 if attack_timer > 0.0 and attack_heavy else stick.length()
+	_sync_melee_pose()
+	Cast.animate_hero(hero,phase,walking,progress,attack_stage,attack_heavy)
+
+func _sync_melee_pose() -> void:
+	hero.set_meta("link_next",link_next)
+	hero.set_meta("link_at",link_at)
+	hero.set_meta("linked_start",linked_start)
 
 func _bound(pos: Vector3, radius: float) -> Vector3:
 	return Vector3(pos.x,0,pos.z).limit_length(radius)
 
-func _nearest(radius: float) -> Mob:
-	var nearest: Mob = null
-	var best := radius*radius
+const REACHES := [2.65, 2.70, 3.14, 2.90]
+const HALF_ANGLES := [69.0, 63.0, 19.0, 83.0]
+const LIGHT_DAMAGE := [14.0, 16.0, 19.0, 23.0]
+
+func _auto_target(direction: Vector3) -> bool:
+	var next := combo % 4
+	var radius: float = REACHES[next] * (1.0+0.15*_rank("reach"))
+	var min_dot := cos(deg_to_rad(minf(55.0, HALF_ANGLES[next])))
 	for mob in mobs:
-		var distance := hero.position.distance_squared_to(mob.body.position)
-		if mob.hp > 0.0 and distance < best:
-			best = distance
-			nearest = mob
-	return nearest
+		var delta := mob.body.position - hero.position
+		if mob.hp > 0.0 and delta.length_squared() <= radius*radius:
+			if delta.length_squared() <= 0.01 or (delta.dot(_view_direction()) > 0.0 and delta.normalized().dot(direction) >= min_dot):
+				return true
+	return false
 
 func _begin_attack(heavy: bool, direction: Vector3) -> void:
-	if direction.length_squared() < 0.01:
-		direction = Vector3(0,0,1)
 	atk_dir = Vector3(direction.x,0,direction.z).normalized()
+	if atk_dir.length_squared() < 0.01:
+		atk_dir = _view_direction()
 	attack_heavy = heavy
-	if heavy:
-		burst_available = _rank("blast") > 0
-		attack_stage = maxi(1,combo)
-		combo = 0
-		chain_timer = 0.0
-	else:
-		combo = combo%4 + 1
-		attack_stage = combo
-		chain_timer = 1.02
-	attack_length = (0.50 if heavy else 0.29)/(1.0+0.12*_rank("tempo"))
+	attack_stage = 1 if heavy else (combo % 4 + 1)
+	linked_start = not heavy and link_next == attack_stage
+	link_next = 0
+	link_at = 1.0
+	var seconds: float = Motion.HEAVY_SECONDS if heavy else Motion.LIGHT_SECONDS[attack_stage-1]
+	attack_length = seconds / (1.0+0.12*_rank("tempo"))
 	attack_timer = attack_length
+	attack_connected = false
+	combo = 0 if heavy else attack_stage
+	chain_timer = 0.0 if heavy else attack_length + 0.57
+	burst_available = heavy and _rank("blast") > 0
 	hero.rotation.y = atan2(atk_dir.x,atk_dir.z)
-	var reach := 1.0+0.15*_rank("reach")
-	var color: Color = Color("#ffba68") if heavy else accent
+
+func _advance_attack(dt: float) -> void:
+	if attack_timer <= 0.0:
+		return
+	if not attack_heavy and not attack_connected and settings.get("first_person", false):
+		atk_dir = _aim_direction(_view_direction())
+	var previous := attack_progress()
+	attack_timer = maxf(0.0, attack_timer-dt)
+	var next := clampf(1.0-attack_timer/attack_length, 0.0, 1.0)
+	if attack_heavy:
+		var travel := Motion.jump_travel(next) - Motion.jump_travel(previous)
+		hero.position = _bound(hero.position + atk_dir*travel, LIMIT-0.5)
+	var hit: float = Motion.LANDING if attack_heavy else Motion.LIGHT_HIT[attack_stage-1]
+	if not attack_connected and next >= hit:
+		attack_connected = true
+		if attack_heavy:
+			_land_slam()
+		else:
+			_light_contact()
+
+func _light_contact() -> void:
+	var index := attack_stage-1
+	var reach: float = REACHES[index] * (1.0+0.15*_rank("reach"))
 	var origin := hero.position
-	if not heavy:
-		var base: float = [11.0,12.0,14.0,18.0][attack_stage-1]
-		var reach_base: float = [3.2,3.4,3.5,3.7][attack_stage-1]
-		var angle: float = [67.0,70.0,86.0,101.0][attack_stage-1]
-		_sector(origin,atk_dir,reach_base*reach,angle,base,0.52+attack_stage*0.14)
-		if attack_stage == 4 and _rank("blades") > 0:
-			for spread in [-0.17,0.17]:
-				_spawn_blade(origin,atk_dir.rotated(Vector3.UP,spread))
-		_arc(origin,atk_dir,reach_base*reach,angle,color,0.76+attack_stage*0.09,0.15)
+	if attack_stage == 3:
+		var end := origin + atk_dir*reach
+		_line_hit(origin,end,0.67*(1.0+0.15*_rank("reach")),LIGHT_DAMAGE[index],2.65)
+		_streak(origin+Vector3.UP*0.87,end+Vector3.UP*1.06,accent,0.14,0.12)
 	else:
-		if capacitor_ready:
-			capacitor_ready = false
-			shield = true
-			_gain_pressure(12.0)
-			_arc(origin,atk_dir,1.5,180,Color("#eefba0"),1.0,0.42)
-		var multiplier := 1.0+0.35*_rank("crush")
-		var push := 1.0+0.14*_rank("crush")
-		match attack_stage:
-			1:
-				_sector(origin,atk_dir,3.8*reach,65,28*multiplier,7*push,true)
-				_arc(origin,atk_dir,3.8*reach,65,color,0.65,0.25)
-			2:
-				var end := _bound(origin+atk_dir*6.8*reach,LIMIT)
-				_line_hit(origin,end,0.91*reach,34*multiplier,5*push,true)
-				_streak(origin+Vector3.UP*0.65,end+Vector3.UP*0.65,color,0.29,0.24)
-			3:
-				_sector(origin,atk_dir,4.5*reach,180,39*multiplier,5*push,true)
-				_arc(origin,atk_dir,4.5*reach,180,color,0.65,0.25)
-			4:
-				echo_pos = _bound(origin+atk_dir*1.25,LIMIT)
-				echo_time = 0.25
-				_sector(echo_pos,atk_dir,4.0*reach,180,33*multiplier,2*push,true)
-				_arc(echo_pos,atk_dir,4.0*reach,180,color,0.28,0.25)
-	feedback.emit("heavy" if heavy else "light",0.75 if heavy else 0.32)
+		_sector(origin,atk_dir,reach,HALF_ANGLES[index],LIGHT_DAMAGE[index],0.77+0.23*index)
+		_blade_ribbon(origin, reach, true)
+		if attack_stage == 4:
+			_blade_ribbon(origin, reach, false)
+			if _rank("blades") > 0:
+				for spread in [-0.17,0.17]:
+					_spawn_blade(origin,atk_dir.rotated(Vector3.UP,spread))
+	feedback.emit("light",0.30+0.065*index)
+
+func _land_slam() -> void:
+	var reach := 1.0+0.15*_rank("reach")
+	var radius := 3.85*reach
+	var ground := _bound(hero.position+atk_dir*0.72, LIMIT-0.04)
+	if capacitor_ready:
+		capacitor_ready = false
+		shield = true
+		_gain_pressure(12.0)
+		_arc(ground,atk_dir,1.5,180,Color("#eefba0"),0.36,0.32)
+	var multiplier := 1.0+0.35*_rank("crush")
+	var push := 1.0+0.14*_rank("crush")
+	_sector(ground,atk_dir,radius,180,48.0*multiplier,8.5*push,true)
+	for sign_x in [-1.0, 1.0]:
+		var tool_at: Vector3 = ground + atk_dir.cross(Vector3.UP)*sign_x*0.35
+		_arc(tool_at,atk_dir,1.05,180,Color("#fff1c1"),0.10,0.18)
+	_arc(ground,atk_dir,radius,180,Color("#ffba68"),0.11,0.30)
+	_arc(ground,atk_dir,radius*0.64,180,accent,0.17,0.24)
+	feedback.emit("heavy",1.0)
+
+func _blade_ribbon(origin: Vector3, reach: float, primary: bool) -> void:
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP,_mat(accent if primary else Color("#ffe1a3")))
+	var angle: float = deg_to_rad(HALF_ANGLES[attack_stage-1])
+	var backwards := attack_stage == 2 or not primary
+	for i in 21:
+		var t := i/20.0
+		var sweep := lerpf(-angle,angle,1.0-t if backwards else t)
+		var direction := atk_dir.rotated(Vector3.UP,sweep)
+		var rise := lerpf(1.38,0.76,t)
+		if attack_stage == 1:
+			rise = lerpf(1.10,0.94,t)
+		elif attack_stage == 2:
+			rise = lerpf(0.63,1.36,t)
+		var radius := reach*(0.65+0.25*sin(PI*t))
+		var point := direction*radius+Vector3.UP*rise
+		mesh.surface_add_vertex(point)
+		mesh.surface_add_vertex(point-direction*(0.006+0.11*sin(PI*t))+Vector3.UP*(0.035*sin(PI*t)))
+	mesh.surface_end()
+	var ribbon := MeshInstance3D.new()
+	ribbon.mesh = mesh
+	ribbon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	arena_content.add_child(ribbon)
+	ribbon.position = origin
+	var tween := ribbon.create_tween()
+	tween.tween_property(ribbon,"scale",Vector3(1.15,1,1.15),0.12)
+	tween.tween_callback(ribbon.queue_free)
 
 func _sector(center: Vector3, direction: Vector3, radius: float, angle: float, damage: float, force: float, heavy_strike := false) -> void:
 	var threshold := cos(deg_to_rad(angle))
@@ -514,12 +624,6 @@ func _tick_skills(dt: float) -> void:
 				ult_hits[mob.body] = true
 				_hit(mob,54.0+8.0*wave_idx,ult_center.direction_to(mob.body.position)*4.0,false)
 		ult_time = maxf(0,ult_time-dt)
-	if echo_time > 0:
-		echo_time = maxf(0,echo_time-dt)
-		if echo_time <= 0:
-			var radius := 4.8*(1.0+0.15*_rank("reach"))
-			_sector(echo_pos,facing,radius,180,31.0*(1.0+0.35*_rank("crush")),8,true)
-			_arc(echo_pos,Vector3.FORWARD,radius,180,Color("#ffdf85"),0.42,0.31)
 
 func _take_damage(amount: float) -> void:
 	if invuln > 0 or grace_time > 0 or not running:
@@ -682,12 +786,12 @@ func _enemy_strike(mob: Mob) -> void:
 		_spawn_shot(p,p.direction_to(mob.target),7.0,dmg)
 	elif mob.kind == 4:
 		_arc(mob.target,Vector3.FORWARD,3.25,180,Color("#ff735a"),0.27,0.28)
-		if hero.position.distance_to(mob.target) < 3.35:
+		if jump_height() < 0.53 and hero.position.distance_to(mob.target) < 3.35:
 			_take_damage(dmg)
 		for i in 8:
 			var angle := TAU*i/8.0+mob.phase
 			_spawn_shot(mob.target,Vector3(cos(angle),0,sin(angle)),4.3,dmg*0.56)
-	elif hero.position.distance_to(p) <= mob.size+1.08 and hero.position.distance_to(mob.target) < 1.45:
+	elif jump_height() < (0.85 if mob.kind == 2 else 0.62) and hero.position.distance_to(p) <= mob.size+1.08 and hero.position.distance_to(mob.target) < 1.45:
 		_take_damage(dmg)
 
 func _spawn_shot(pos: Vector3, direction: Vector3, speed: float, damage: float) -> void:
@@ -713,7 +817,7 @@ func _tick_shots(dt: float) -> void:
 		var body: Node3D = shot.body
 		body.position += (shot.velocity as Vector3)*dt
 		shot.life -= dt
-		var hit := Vector2(body.position.x-hero.position.x,body.position.z-hero.position.z).length_squared() < 0.58
+		var hit := body.position.y+0.15 >= jump_height() and Vector2(body.position.x-hero.position.x,body.position.z-hero.position.z).length_squared() < 0.58
 		if hit:
 			_take_damage(float(shot.damage))
 		if hit or float(shot.life) <= 0 or body.position.length_squared() > (LIMIT+1.0)*(LIMIT+1.0):

@@ -22,9 +22,9 @@ const PALETTE := [Color("#75e4ca"), Color("#ffcb72"), Color("#f1a7cd")]
 const DESIGN := Vector2(1280, 720)
 const SKILL_KEYS := ["Q", "E", "R"]
 const SKILL_NAMES := ["冲压突进", "虹吸涡流", "全闸泄洪"]
-const FINISHERS := ["挑飞", "贯通", "回旋", "震井"]
+const Motion = preload("res://melee_motion.gd")
 
-var config := {"accent": 0, "shake": true, "auto": false, "volume": 0.75}
+var config := {"accent": 0, "shake": true, "auto": false, "volume": 0.75, "first_person": false, "sensitivity": 1.0}
 var page := ""
 var return_page := ""
 var close_portrait := false
@@ -38,6 +38,26 @@ var mono: SystemFont
 var widgets := {}
 var toast_text: Label
 var toast_time := 0.0
+var damage_fade: Tween
+
+class Sight extends Control:
+	var on_target := false
+	var danger := Vector2.ZERO
+
+	func _draw() -> void:
+		var center := size * 0.5
+		var ink := Color("#102124ce")
+		var line := Color("#ffcc76") if on_target else Color("#ebf7f1e8")
+		draw_circle(center, 2.2, ink)
+		draw_circle(center, 1.05, line)
+		for axis in [Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2.DOWN]:
+			draw_line(center + axis*5.5, center + axis*10.0, ink, 3.0, true)
+			draw_line(center + axis*5.5, center + axis*10.0, line, 1.3, true)
+		if danger.length_squared() > 0.01:
+			var tip := center + danger * 66.0
+			var back := tip - danger*7.5
+			var lateral := Vector2(-danger.y,danger.x)*6.0
+			draw_colored_polygon(PackedVector2Array([tip,back+lateral,back-lateral]), Color("#ffae54ed"))
 
 class Insignia extends Control:
 	var tint: Color
@@ -258,55 +278,61 @@ func _show_help(origin: String) -> void:
 	_clear("help",0.75)
 	var p := _modal_header(303,60,674,600,"操作手册","FIELD MANUAL   /   07")
 	var rows := [
-		["WASD / 方向键","移动","鼠标指向攻击方向"],
-		["左键 / J","轻攻击","连续四段，按住可连击"],
-		["右键 / K","重攻击","接在轻击后触发对应终结技"],
-		["Q","冲压突进","突进时免伤，击退沿途怪物 · 冷却 10 秒"],
-		["E","虹吸涡流","原地聚怪后喷发 · 冷却 10 秒"],
-		["R","全闸泄洪","满压时释放三道向外扩散的冲击波"],
-		["Esc","暂停","调整装备配色、自动轻击和音量"]
+		["WASD / 方向键","移动","按镜头方向前进、后退和横移"],
+		["鼠标 / V","视角","移动鼠标环视，按 V 切换越肩与第一人称"],
+		["左键 / J","轻攻击","连按或按住：横扫、斜挑、直捣、交叉斩"],
+		["右键 / K","跳跃双锤","可单独使出或接轻击，落地造成范围伤害"],
+		["Q / E","冲压 / 虹吸","突进击退或原地聚怪，分别冷却 10 秒"],
+		["R","全闸泄洪","满压时释放三道扩散冲击波"],
+		["Esc","暂停","释放鼠标，调整视角、灵敏度或装备"]
 	]
 	for i in rows.size():
-		var y := 136 + i * 49
+		var y := 139 + i * 49
 		var row: Array = rows[i]
 		_panel(p,_box(30,y,137,33),DEEP,LINE)
 		_label(p,_box(32,y,133,33),row[0],15,GOLD,true,HORIZONTAL_ALIGNMENT_CENTER)
-		_label(p,_box(185,y,121,33),row[1],17,PAPER,true)
-		_label(p,_box(314,y,340,33),row[2],15,MUTED)
-	_label(p,_box(31,499,610,33),"轻击 Ⅰ 至 Ⅳ 接重击依次触发：挑飞、贯通、回旋、震井。",16,_tone())
+		_label(p,_box(181,y,113,33),row[1],17,PAPER,true)
+		_label(p,_box(295,y,360,33),row[2],15,MUTED)
+	_label(p,_box(31,492,610,33),"准星变金表示瞄准敌人；橙色箭头提示侧后方逼近的威胁。",15,_tone())
 	_button(p,_box(471,540,172,40),"返回",_return_from_sheet)
 
 func _show_settings(origin: String) -> void:
 	return_page = origin
 	_clear("settings",0.72)
-	var p := _modal_header(330,81,620,558,"个性化整备","OPERATOR SETTINGS   /   07")
-	_label(p,_box(30,139,250,28),"作业配色",19,PAPER,true)
+	var p := _modal_header(330,29,620,663,"个性化整备","OPERATOR SETTINGS   /   07")
+	_label(p,_box(30,132,250,28),"作业配色",19,PAPER,true)
 	var names := ["薄荷青","警示黄","莓果粉"]
 	for i in 3:
-		var btn := _button(p,_box(30+i*188,181,178,41),names[i],_set_accent.bind(i))
+		var btn := _button(p,_box(30+i*188,166,178,39),names[i],_set_accent.bind(i))
 		if int(config.accent) == i:
 			btn.add_theme_color_override("font_color", PALETTE[i])
 			btn.add_theme_stylebox_override("normal",_style(INK, PALETTE[i],3,2))
-	_rect(p,_box(30,248,560,1),LINE)
-	_label(p,_box(30,267,200,42),"镜头震动",19,PAPER,true)
-	_button(p,_box(446,269,144,37),"开启" if config.shake else "关闭",_toggle_setting.bind("shake"),false,16)
-	_label(p,_box(30,320,200,42),"自动轻击",19,PAPER,true)
-	_button(p,_box(446,322,144,37),"开启" if config.auto else "关闭",_toggle_setting.bind("auto"),false,16)
-	_label(p,_box(30,375,150,40),"主音量",19,PAPER,true)
-	var volume_text := _label(p,_box(510,375,80,40),"%d%%" % roundi(float(config.volume)*100.0),18,_tone(),true,HORIZONTAL_ALIGNMENT_RIGHT,true)
+	_rect(p,_box(30,222,560,1),LINE)
+	_label(p,_box(30,238,260,39),"战斗视角  ·  V",18,PAPER,true)
+	_button(p,_box(385,240,205,37),"第一人称" if config.first_person else "第三人称越肩",_toggle_setting.bind("first_person"),false,16)
+	_setting_slider(p,290,"鼠标灵敏度","sensitivity",0.45,2.0,0.05)
+	_label(p,_box(30,341,200,40),"镜头震动",18,PAPER,true)
+	_button(p,_box(446,342,144,37),"开启" if config.shake else "关闭",_toggle_setting.bind("shake"),false,16)
+	_label(p,_box(30,391,200,40),"自动轻击",18,PAPER,true)
+	_button(p,_box(446,392,144,37),"开启" if config.auto else "关闭",_toggle_setting.bind("auto"),false,16)
+	_setting_slider(p,445,"主音量","volume",0.0,1.0,0.01)
+	_rect(p,_box(30,531,560,1),LINE)
+	_button(p,_box(419,568,171,49),"完成",_return_from_sheet,true)
+
+func _setting_slider(p: Control, y: int, title: String, key: String, low: float, high: float, step_size: float) -> void:
+	_label(p,_box(30,y,155,38),title,18,PAPER,true)
+	var value_text := _label(p,_box(514,y,76,38),"%d%%" % roundi(float(config[key])*100.0),17,_tone(),true,HORIZONTAL_ALIGNMENT_RIGHT,true)
 	var slider := HSlider.new()
-	slider.min_value = 0.0
-	slider.max_value = 1.0
-	slider.step = 0.01
-	slider.value = float(config.volume)
+	slider.min_value = low
+	slider.max_value = high
+	slider.step = step_size
+	slider.value = float(config[key])
 	slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_place(slider,p,_box(181,382,305,25))
+	_place(slider,p,_box(190,y+9,312,22))
 	slider.value_changed.connect(func(v: float):
-		config.volume = v
-		volume_text.text = "%d%%" % roundi(v*100)
+		config[key] = v
+		value_text.text = "%d%%" % roundi(v*100)
 		settings_changed.emit(config.duplicate(true)))
-	_rect(p,_box(30,450,560,1),LINE)
-	_button(p,_box(419,477,171,48),"完成",_return_from_sheet,true)
 
 func _set_accent(index: int) -> void:
 	config.accent = index
@@ -320,6 +346,18 @@ func _toggle_setting(key: String) -> void:
 
 func show_hud() -> void:
 	_clear("hud")
+	var damage_edge := ColorRect.new()
+	damage_edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var edge_material := ShaderMaterial.new()
+	edge_material.shader = preload("res://damage_edge.gdshader")
+	damage_edge.material = edge_material
+	damage_edge.modulate.a = 0.0
+	_place(damage_edge,stage,_box(0,0,1280,720))
+	widgets.damage_edge = damage_edge
+	var sight := Sight.new()
+	sight.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(sight,stage,_box(550,270,180,180))
+	widgets.sight = sight
 	var left := _panel(stage,_box(24,22,265,89),Color("#0b2527ed"),LINE)
 	_rect(left,_box(0,0,4,89),_tone())
 	_label(left,_box(16,9,104,25),"值勤员生命",15,PAPER,true)
@@ -333,8 +371,10 @@ func show_hud() -> void:
 	var top_right := _panel(stage,_box(1041,22,164,57),Color("#0b2527ed"),LINE)
 	_label(top_right,_box(13,8,66,40),"已清除",15,MUTED)
 	widgets.kills = _label(top_right,_box(76,8,75,40),"0",23,PAPER,true,HORIZONTAL_ALIGNMENT_RIGHT,true)
-	var pause_btn := _button(stage,_box(1212,22,46,57),"Ⅱ",func(): pause_requested.emit(),false,24)
-	pause_btn.tooltip_text = "暂停（Esc）"
+	var pause_hint := _panel(stage,_box(1212,22,46,57),Color("#0b2527ed"),LINE)
+	_label(pause_hint,_box(0,4,46,22),"ESC",14,GOLD,true,HORIZONTAL_ALIGNMENT_CENTER,true)
+	_label(pause_hint,_box(0,28,46,19),"暂停",12,MUTED,false,HORIZONTAL_ALIGNMENT_CENTER)
+	_label(stage,_box(1041,82,216,22),"V   /   切换视角",13,MUTED,false,HORIZONTAL_ALIGNMENT_RIGHT)
 	var combo := _panel(stage,_box(24,605,264,66),Color("#0b2527ed"),LINE)
 	_label(combo,_box(13,4,85,27),"轻击连段",14,MUTED)
 	widgets.combo_text = _label(combo,_box(98,4,150,27),"",14,PAPER,true,HORIZONTAL_ALIGNMENT_RIGHT)
@@ -368,6 +408,25 @@ func show_hud() -> void:
 	if not latest.is_empty():
 		update_hud(latest)
 
+func show_damage() -> void:
+	if page != "hud" or not widgets.has("damage_edge"):
+		return
+	var edge: ColorRect = widgets.damage_edge
+	if damage_fade and damage_fade.is_valid():
+		damage_fade.kill()
+	edge.modulate.a = 1.0
+	damage_fade = edge.create_tween()
+	damage_fade.tween_property(edge,"modulate:a",0.0,0.36)
+
+func set_aim_state(hot: bool, danger: Vector2) -> void:
+	if page != "hud" or not widgets.has("sight"):
+		return
+	var sight: Sight = widgets.sight
+	if sight.on_target != hot or not sight.danger.is_equal_approx(danger):
+		sight.on_target = hot
+		sight.danger = danger
+		sight.queue_redraw()
+
 func update_hud(s: Dictionary) -> void:
 	latest = s.duplicate()
 	if page != "hud" or not widgets.has("hp"):
@@ -382,7 +441,7 @@ func update_hud(s: Dictionary) -> void:
 	widgets.wave.text = str(s.get("wave","泵站值守"))
 	widgets.kills.text = str(s.get("kills",0))
 	var step := clampi(int(s.get("combo",0)),0,4)
-	widgets.combo_text.text = "重击  ·  "+str(FINISHERS[step-1]) if step > 0 else "等待起手"
+	widgets.combo_text.text = "跳跃双锤" if s.get("heavy_active",false) else (str(Motion.LIGHT_NAMES[step-1]) if step > 0 else "等待起手")
 	for i in 4:
 		widgets.segments[i].color = GOLD if i < step else LINE
 	var experience := float(s.get("xp",0))

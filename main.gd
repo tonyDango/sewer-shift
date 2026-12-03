@@ -8,13 +8,16 @@ const Impacts = preload("res://impact_fx.gd")
 const PALETTE := [Color("#75e4ca"), Color("#ffcb72"), Color("#f1a7cd")]
 const PREFS := "user://shift.cfg"
 const MENU_ORIGIN := Vector3(0, 0, -12)
-const GAME_OFFSET := Vector3(0, 14.4, 9.8)
+const CombatCamera = preload("res://combat_camera.gd")
+const FirstPersonArms = preload("res://first_person_arms.gd")
+const BODY_LAYER := 2
+const HANDS_LAYER := 4
 
 var state: String = "menu":
 	set(value):
 		state = value
-		Input.set_default_cursor_shape(Input.CURSOR_CROSS if value == "play" else Input.CURSOR_ARROW)
-var prefs := {"accent": 0, "shake": true, "auto": false, "volume": 0.72}
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if value == "play" else Input.MOUSE_MODE_VISIBLE
+var prefs := {"accent": 0, "shake": true, "auto": false, "volume": 0.72, "first_person": false, "sensitivity": 1.0}
 var records := {"time": 0.0, "kills": 0, "wins": 0}
 var camera := Camera3D.new()
 var menu_air: Environment
@@ -28,7 +31,8 @@ var portrait_mix := 0.0
 var portrait_angle := -0.28
 var mascots: Array[Node3D] = []
 var clock := 0.0
-var focus := Vector3.ZERO
+var combat_view := CombatCamera.new()
+var hands := FirstPersonArms.new()
 var rumble := 0.0
 var refresh := 0.0
 var announced_wave := ""
@@ -40,8 +44,6 @@ var last_kill_tone := -1.0
 
 func _ready() -> void:
 	DisplayServer.window_set_min_size(Vector2i(800, 450))
-	if DisplayServer.get_name() != "headless":
-		Input.set_custom_mouse_cursor(preload("res://aim.svg"), Input.CURSOR_CROSS, Vector2(17, 17))
 	_load_prefs()
 	_bind_controls()
 	var world := World.new()
@@ -62,6 +64,10 @@ func _ready() -> void:
 	camera.current = true
 	camera.near = 0.1
 	camera.far = 140.0
+	camera.add_child(hands)
+	hands.setup(PALETTE[int(prefs.accent)])
+	_set_layers(hands, HANDS_LAYER)
+	hands.visible = false
 	_prepare_display()
 	add_child(ui)
 	ui.portrait_toggled.connect(_view_portrait)
@@ -104,6 +110,8 @@ func _load_prefs() -> void:
 			records[key] = config.get_value("records", key, records[key])
 	prefs.accent = clampi(int(prefs.accent), 0, 2)
 	prefs.volume = clampf(float(prefs.volume), 0.0, 1.0)
+	prefs.sensitivity = clampf(float(prefs.sensitivity), 0.45, 2.0)
+	prefs.first_person = bool(prefs.first_person)
 
 func _save() -> void:
 	var config := ConfigFile.new()
@@ -114,6 +122,7 @@ func _save() -> void:
 	config.save(PREFS)
 
 func _settings(value: Dictionary) -> void:
+	var previous_first := bool(prefs.first_person)
 	for key in prefs:
 		if value.has(key):
 			prefs[key] = value[key]
@@ -122,6 +131,10 @@ func _settings(value: Dictionary) -> void:
 	fight.set_settings(prefs)
 	if is_instance_valid(fight.hero):
 		Cast.set_accent(fight.hero, PALETTE[int(prefs.accent)])
+	hands.set_accent(PALETTE[int(prefs.accent)])
+	if previous_first != bool(prefs.first_person) and state != "menu" and is_instance_valid(fight.hero):
+		_apply_perspective()
+		_game_camera(0.0, true)
 	if not prefs.shake:
 		rumble = 0.0
 	_save()
@@ -181,6 +194,8 @@ func _tone(cue: String, strength: float = 1.0) -> void:
 	voice.play()
 
 func _feedback(cue: String, power: float) -> void:
+	if cue == "hurt" and state == "play":
+		ui.show_damage()
 	if cue == "boss" and state == "play":
 		ui.show_notice("主渠警报  ·  冠冕污王入侵")
 	if cue == "kill":
@@ -193,6 +208,9 @@ func _feedback(cue: String, power: float) -> void:
 
 func _menu() -> void:
 	state = "menu"
+	hands.visible = false
+	camera.cull_mask = 1
+	camera.near = 0.10
 	camera.environment = menu_air
 	inspection = false
 	ui.close_portrait = false
@@ -233,14 +251,17 @@ func _start() -> void:
 	fight.process_mode = Node.PROCESS_MODE_INHERIT
 	fight.visible = true
 	impacts.clear_effects()
+	combat_view.reset()
+	fight.view_forward = combat_view.forward()
 	fight.start_run(prefs)
+	_set_layers(fight.hero, BODY_LAYER)
+	_apply_perspective()
 	announced_wave = ""
 	rumble = 0.0
-	camera.fov = 48.0
-	focus = Vector3(0, 0.15, 0)
 	_game_camera(0.0, true)
 	ui.show_hud()
 	ui.update_hud(fight.snapshot())
+	ui.show_notice("鼠标环视   ·   V 切换视角   ·   右键跳砸")
 
 func _pause() -> void:
 	if state != "play":
@@ -290,6 +311,18 @@ func _finished(won: bool) -> void:
 	_tone("level" if won else "hurt")
 
 func _input(event: InputEvent) -> void:
+	if state == "play" and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		combat_view.rotate_mouse(event.screen_relative, float(prefs.sensitivity))
+		fight.view_forward = combat_view.forward()
+		get_viewport().set_input_as_handled()
+		return
+	if state == "play" and event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_V or event.keycode == KEY_V):
+		var first := not bool(prefs.first_person)
+		ui.config.first_person = first
+		_settings({"first_person":first})
+		ui.show_notice("第一人称" if first else "第三人称越肩")
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		if ui.has_method("handle_escape") and ui.handle_escape():
 			get_viewport().set_input_as_handled()
@@ -304,18 +337,28 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and state == "play" and is_node_ready():
 		_pause()
 
+func _set_layers(root: Node3D, layer_mask: int) -> void:
+	for visual in root.find_children("*", "VisualInstance3D", true, false):
+		(visual as VisualInstance3D).layers = layer_mask
+
+func _apply_perspective() -> void:
+	var first := bool(prefs.first_person)
+	camera.cull_mask = 1 | (HANDS_LAYER if first else BODY_LAYER)
+	camera.near = 0.035 if first else 0.10
+	camera.fov = 78.0 if first else 62.5
+	hands.visible = first
+
 func _game_camera(dt: float, snap: bool = false) -> void:
-	var target := Vector3(fight.hero.position.x * 0.90, 0.15, fight.hero.position.z * 0.90)
-	focus = target if snap else focus.lerp(target, 1.0-exp(-10.0*dt))
-	camera.position = focus + GAME_OFFSET
-	camera.look_at(focus)
-	if rumble > 0.002:
-		camera.position += Vector3(sin(clock*108.0), sin(clock*83.0)*0.35, 0.0) * rumble
+	combat_view.update(camera, fight, dt, bool(prefs.first_person), rumble, clock, snap)
 	rumble = maxf(0.0, rumble - dt*1.4)
-	var cursor := get_viewport().get_mouse_position()
-	var ground = Plane(Vector3.UP, 0.0).intersects_ray(camera.project_ray_origin(cursor), camera.project_ray_normal(cursor))
-	if ground is Vector3:
-		fight.aim_pos = ground
+	if hands.visible:
+		var walk := Input.get_vector("move_left","move_right","move_up","move_down").length()
+		var prepared := 0.0
+		if fight.linked_start and int(fight.hero.get_meta("prepared_stage",0)) == fight.attack_stage:
+			prepared = float(fight.hero.get_meta("prepared_phase",0.0))
+		hands.pose(dt, fight.phase, walk, fight.attack_progress(), fight.attack_stage, fight.attack_heavy,
+			fight.attack_timer > 0.0, fight.link_next, fight.link_at, prepared)
+	ui.set_aim_state(combat_view.aim_hot, combat_view.rear_danger)
 
 func _process(dt: float) -> void:
 	clock += dt
@@ -345,5 +388,4 @@ func _exit_tree() -> void:
 		if is_instance_valid(voice):
 			voice.stop()
 			voice.stream = null
-	if DisplayServer.get_name() != "headless":
-		Input.set_custom_mouse_cursor(null, Input.CURSOR_CROSS)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

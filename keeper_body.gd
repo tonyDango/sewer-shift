@@ -3,6 +3,8 @@ extends RefCounted
 # Cloth, skin and hardware are separate tailored meshes. Y is up; the face points toward +Z.
 const COTTON_MAP = preload("res://character/cotton_fabric.png")
 const TWILL_MAP = preload("res://character/twill_fabric.png")
+const Trails = preload("res://keeper_trails.gd")
+const Choreography = preload("res://keeper_motion.gd")
 const Head = preload("res://portrait_head.gd")
 const SKIN = Color("#be8f74")
 const SHIRT = Color("#bbc0bd")
@@ -111,6 +113,9 @@ static func _point(sec: Vector4,a: float,kind: String,s: float) -> Vector3:
 		"shirt":
 			var low := 1.0-smoothstep(1.17,1.95,y)
 			var side := pow(absf(cx),1.8)
+			var hip_clearance := 1.0-smoothstep(1.27,1.54,y)
+			dx += hip_clearance*0.023
+			dz += hip_clearance*(0.032+0.057*maxf(-sz,0.0))
 			var folds := sin(9.0*a+1.48*y)+0.50*sin(15*a-4.1*y+0.5)
 			dx += (0.004+low*0.008)*folds
 			dz += (0.005+low*0.012)*folds
@@ -424,78 +429,19 @@ static func make_hero(accent: Color = Color("#36d9bd")) -> Node3D:
 	model.set_meta("head_socket",socket)
 	model.set_meta("arms",arms)
 	model.set_meta("legs",legs)
+	var trails := Trails.new()
+	trails.bind(model,accent)
+	model.set_meta("trails",trails)
 	animate_hero(model,0.0,0.0,0.0,1,false)
 	return model
 
 static func set_accent(model: Node3D,accent: Color) -> void:
+	(model.get_meta("trails") as Trails).tint = accent
 	var arms: Array = model.get_meta("arms")
 	for arm in arms:
 		for mesh in arm[3]:
 			(mesh as MeshInstance3D).material_override = _mat(accent)
 
 static func animate_hero(model: Node3D,phase: float,move: float,attack: float,stage: int,heavy: bool) -> void:
-	var rig := model.get_meta("rig") as Node3D
-	var chest := model.get_meta("trunk") as Node3D
-	var head := model.get_meta("head_socket") as Node3D
-	var arms: Array = model.get_meta("arms")
-	var legs: Array = model.get_meta("legs")
-	var step := sin(phase*8.35)*move
-	var breath := sin(phase*2.4)
-	var a := clampf(attack,0.0,1.0)
-	var prep := smoothstep(0.0,0.20,a)*(1.0-smoothstep(0.25,0.56,a))
-	var hit := smoothstep(0.20,0.53,a)*(1.0-smoothstep(0.66,1.0,a))
-	var side := -1.0 if stage%2==0 else 1.0
-	var power := 1.36 if heavy else 1.0
-	var twist := (hit*0.59-prep*0.46)*side*power
-	rig.position = Vector3(step*0.013,0.012*absf(step)-prep*(0.074 if heavy else 0.027),0)
-	chest.rotation = Vector3(0.025+move*0.065-prep*0.095+hit*0.15,step*0.064+twist,step*0.022+side*(prep-hit)*0.065)
-	var upper_body := model.get_meta("upper") as Node3D
-	var hem_transform := (chest.transform*upper_body.transform).affine_inverse()
-	for mat in model.get_meta("garment"):
-		mat.set_shader_parameter("joint_correction",hem_transform)
-	head.rotation = Vector3(-chest.rotation.x*0.67+breath*0.007,-chest.rotation.y*0.66,-chest.rotation.z*0.52)
-	for j in 2:
-		var s := -1.0 if j==0 else 1.0
-		var stride := s*step
-		var pushing := float(s==side)
-		var upper_leg := legs[j][0] as Node3D
-		var knee := legs[j][1] as Node3D
-		var foot := legs[j][2] as Node3D
-		upper_leg.rotation = Vector3(-0.07-stride*0.53-prep*0.16-hit*pushing*0.17,s*0.032+twist*0.08,s*(0.026+prep*0.05))
-		knee.rotation.x = 0.085+maxf(0.0,stride)*0.51+maxf(0.0,-stride)*0.18+prep*0.35
-		var following := knee.transform*Transform3D(Basis.IDENTITY,-knee.position)
-		(legs[j][3] as ShaderMaterial).set_shader_parameter("joint_correction",following)
-		foot.rotation.x = -0.015-upper_leg.rotation.x*0.30-knee.rotation.x*0.40
-		var shoulder := arms[j][0] as Node3D
-		var elbow := arms[j][1] as Node3D
-		var wrist := arms[j][2] as Node3D
-		var active := 1.0 if s==side or stage==4 or heavy else 0.18
-		var wind := active*prep
-		var strike := active*hit
-		var upper := Vector3(-0.14+stride*0.28+breath*0.010, -s*0.036, s*0.204)
-		var bend := -0.72 if s<0.0 else -0.95
-		var roll := 0.0
-		match stage:
-			1:
-				upper += Vector3(-wind*0.27-strike*0.96,s*(wind*0.56-strike*0.83),s*(wind*0.66+strike*0.10))
-				bend += -wind*0.51+strike*0.56
-				roll = s*(wind*0.27-strike*0.37)
-			2:
-				upper += Vector3(-wind*0.76-strike*0.78,s*(-wind*0.66+strike*0.66),s*(-wind*0.24+strike*0.95))
-				bend += -wind*0.43+strike*0.43
-				roll = s*(-wind*0.31+strike*0.38)
-			3:
-				upper += Vector3(-wind*1.80-strike*0.82,s*(wind*0.27-strike*0.25),s*(wind*0.36+strike*0.06))
-				bend += -wind*0.54+strike*0.71
-				roll = s*wind*0.30
-			_:
-				upper += Vector3(-wind*0.50-strike*1.09,s*(wind*0.43-strike*0.70),s*(wind*0.97-strike*0.12))
-				bend += -wind*0.45+strike*0.53
-				roll = s*(wind*0.22-strike*0.30)
-		if heavy:
-			upper.x -= 0.40*wind+0.19*strike
-			upper.z += s*0.21*wind
-			bend += -0.16*wind+0.13*strike
-		shoulder.rotation = upper
-		elbow.rotation = Vector3(bend,-s*0.15,0)
-		wrist.rotation = Vector3(0.02-strike*0.16,s*0.035,roll)
+	Choreography.animate(model,phase,move,attack,stage,heavy)
+	(model.get_meta("trails") as Trails).draw_motion(phase,attack,stage,heavy)

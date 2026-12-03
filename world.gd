@@ -19,9 +19,11 @@ func _ready() -> void:
 	_walkway()
 	_surface_channels()
 	_outer_wall()
+	_roof_structure()
 	_inlet(0.0,3.65,"07","MAIN INTERCEPTOR")
 	_inlet(deg_to_rad(-66),2.30,"B2","FILTER RETURN")
 	_inlet(deg_to_rad(70),2.48,"C3","EAST RELIEF")
+	_inlet(PI,2.76,"A1","OUTFALL BAY")
 	_plant_room(-1.0)
 	_plant_room(1.0)
 	_flush()
@@ -44,6 +46,7 @@ func _light_pump_room() -> void:
 	sunlight.light_color = Color("#ffeada")
 	sunlight.light_energy = 0.76
 	sunlight.shadow_enabled = true
+	sunlight.shadow_opacity = 0.65
 	sunlight.directional_shadow_max_distance = 77.0
 	sunlight.shadow_bias = 0.065
 	add_child(sunlight)
@@ -254,39 +257,81 @@ func _surface_channels() -> void:
 		_at("cube",Color("#758077"),Vector3(0.36,0.076,(j-2)*0.19),Vector3(0.71,0.024,0.063),Vector3.ZERO,hatch)
 	_label("V–8",Vector3(-0.43,0.078,0),0.010,Color("#d2b580"),Vector3(-PI/2,0,0),hatch)
 
+func _masonry_material(shade: Color) -> ShaderMaterial:
+	var key := "masonry_" + shade.to_html()
+	if not materials.has(key):
+		var stone_material := ShaderMaterial.new()
+		stone_material.shader = preload("res://pump_masonry.gdshader")
+		stone_material.set_shader_parameter("base_color", shade)
+		materials[key] = stone_material
+	return materials[key]
+
 func _outer_wall() -> void:
-	var block_a := Color("#556b6e")
-	var block_b := Color("#677775")
+	var block_a := Color("#45585a")
+	var block_b := Color("#536362")
 	var grime := Color("#42585c")
 	for i in 72:
 		var angle := TAU*i/72.0
 		var f := _frame(angle,28.49)
-		var front := f.origin.z
-		var height := lerpf(6.7,1.07,smoothstep(-4.0,16.0,front))
-		var step_height := height/4.0
-		for row in 4:
+		var height := 10.6
+		var step_height := height/7.0
+		for row in 7:
 			var off := 0.21 if row%2 else -0.21
 			var tint := block_a.lerp(block_b,float((i*11+row*7)%9)/10.0)
-			_at("cube",tint,Vector3(off,-1.27+(row+0.5)*step_height,0),Vector3(2.44,step_height-0.052,0.62),Vector3.ZERO,f)
+			var size := Vector3(2.44,step_height-0.052,0.62)
+			var position_in_wall := Vector3(off,-1.27+(row+0.5)*step_height,0)
+			_save(_primitive("cube"),_masonry_material(tint),f*Transform3D(Basis.IDENTITY.scaled(size),position_in_wall))
 		_at("cube",grime,Vector3(0,height-1.19,0),Vector3(2.53,0.24,0.87),Vector3.ZERO,f)
 		if i%3 == 0:
 			_at("cube",grime,Vector3(0,height*0.5-1.22,0.26),Vector3(0.35,height+0.21,0.73),Vector3.ZERO,f)
-			if front < 10:
-				_at("cube",iron,Vector3(0,height-1.64,0.78),Vector3(0.54,0.66,0.32),Vector3.ZERO,f)
+			if i%6 == 0:
+				_at("cube",iron,Vector3(0,5.73,0.78),Vector3(0.54,0.66,0.32),Vector3.ZERO,f)
 				_at("cube",Color("#ffce7e"),Vector3(0,height-1.64,0.993),Vector3(0.38,0.37,0.12),Vector3.ZERO,f,1.45)
-	# Paired utility mains run along the masonry and descend below the cutaway.
+	# Paired utility mains continue around the whole chamber.
 	for n in 2:
 		for i in 72:
 			var a := TAU*i/72.0
 			var b := TAU*(i+1)/72.0
 			var v := _frame(a,27.75-n*0.38).origin
 			var w := _frame(b,27.75-n*0.38).origin
-			v.y = lerpf(3.07,0.014,smoothstep(-4,16,v.z))-0.57*n
-			w.y = lerpf(3.07,0.014,smoothstep(-4,16,w.z))-0.57*n
+			v.y = 3.10-0.57*n
+			w.y = 3.10-0.57*n
 			_beam(v,w,0.45-0.17*n,pipe if n == 0 else oxidized)
 			if i%2 == 0:
 				var tangent := (w-v).normalized()
 				_beam(v-tangent*0.096,v+tangent*0.096,0.551-0.17*n,iron)
+
+func _roof_structure() -> void:
+	var roof := MeshInstance3D.new()
+	roof.name = "VaultCeiling"
+	roof.mesh = _primitive("floor")
+	roof.material_override = _material(Color("#24383a"))
+	roof.position.y = 9.53
+	roof.scale = Vector3(58.0,0.42,58.0)
+	roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(roof)
+	var beam := Color("#354d50")
+	var joint := Color("#23373b")
+	var lamp := Color("#b8e3d4")
+	for i in range(-3,4):
+		var x := float(i)*7.15
+		var half_span := sqrt(28.1*28.1-x*x)
+		_at("cube",beam,Vector3(x,9.0,0),Vector3(0.23,0.53,half_span*2.0))
+		_at("cube",joint,Vector3(x,8.75,0),Vector3(0.52,0.10,half_span*2.0))
+		for j in range(-2,3):
+			var z := float(j)*7.9 + (1.1 if i%2 else 0.0)
+			if absf(z)>half_span-1.9:
+				continue
+			_at("cube",iron,Vector3(x,8.62,z),Vector3(0.64,0.18,2.6))
+			_at("cube",lamp,Vector3(x,8.51,z),Vector3(0.39,0.045,2.31),Vector3.ZERO,Transform3D.IDENTITY,0.75)
+	for i in 4:
+		var z := -17.5+float(i)*11.1
+		var half_span := sqrt(28.0*28.0-z*z)
+		_beam(Vector3(-half_span,8.28,z),Vector3(half_span,8.28,z),0.23,pipe.darkened(0.17))
+		for j in range(-4,5):
+			var x := float(j)*5.3
+			if absf(x) < half_span-0.25:
+				_beam(Vector3(x-0.07,8.28,z),Vector3(x+0.07,8.28,z),0.31,iron)
 
 func _inlet(a: float, r: float, number: String, title: String) -> void:
 	var f := _frame(a,26.61)
