@@ -68,7 +68,7 @@ v2.5 恢复了 v2.3 的正脸，并根据新三视图重做人物侧后方的轮
 如果已经把 Godot 程序配置为命令 `godot`，也可以在源码根目录运行以下两行。
 
 ```powershell
-godot --headless --editor --path . --import
+godot --editor --path . --import
 godot --path .
 ```
 
@@ -78,7 +78,7 @@ godot --path .
 
 ```powershell
 New-Item -ItemType Directory -Force Windows | Out-Null
-godot --headless --editor --path . --import
+godot --editor --path . --import
 godot --headless --path . --export-release Windows Windows/SewerShift.exe
 ```
 
