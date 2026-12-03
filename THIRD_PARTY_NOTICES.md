@@ -1,0 +1,38 @@
+# 素材来源与许可
+
+项目原创代码及文档采用[项目 MIT 许可](LICENSE)。下面列出随源码或 Windows 发行包提供的第三方材料。历史版本使用其中与该版内容对应的材料。
+
+## Godot
+
+Windows 游戏程序嵌入 Godot Engine。引擎采用 MIT 许可。Copyright © 2014–present Godot Engine contributors；Copyright © 2007–2014 Juan Linietsky, Ariel Manzur。[引擎许可原文](licenses/godot-MIT.txt) · [Godot 4.5.1 的第三方版权与许可清单](licenses/godot-third-party.txt) · [Godot 官方许可说明](https://godotengine.org/license/)
+
+## 字体和标题
+
+| 使用位置 | 作者和修改 | 许可 |
+| --- | --- | --- |
+| v2.4 界面字体 Station Ledger Serif | Noto Serif SC 的静态字重子集，已改名。Copyright © 2017–2023 Adobe。 | [SIL Open Font License 1.1](ui/type/OFL.txt) |
+| ZCOOL XiaoWei | 旧版界面用字。Copyright © 2018 The ZCOOL XiaoWei Project Authors。 | [SIL Open Font License 1.1](ui/type/OFL.txt) |
+| 标题中文字形 | Ma Shan Zheng，Copyright © 2018 The Ma Shan Zheng Project Authors。标题将四个字的轮廓转换为固定 SVG 路径。 | [SIL Open Font License 1.1](licenses/ma-shan-zheng-OFL.txt) |
+
+标题右侧的呕吐脸由项目的 SVG 曲线路径绘制，与四个中文字共用同一张标题图。游戏在系统中查询到的其他界面字体由操作系统提供。
+
+## 泵站材质
+
+`station/` 中的下列颜色与法线贴图来自 Poly Haven，以 CC0 1.0 提供。[Poly Haven 资产许可](https://polyhaven.com/license)
+
+| 材质 | 作者 |
+| --- | --- |
+| [Factory Brick](https://polyhaven.com/a/factory_brick) | Rob Tuytel |
+| [Concrete Floor Damaged 01](https://polyhaven.com/a/concrete_floor_damaged_01) | Rob Tuytel |
+| [Concrete Floor Worn 001](https://polyhaven.com/a/concrete_floor_worn_001) | Dimitrios Savva、Rico Cilliers |
+| [Rusty Metal 05](https://polyhaven.com/a/rusty_metal_05) | Amal Kumar |
+
+## 人物模型
+
+主角面部使用 MediaPipe 的 canonical face model 拓扑进行拟合，经过校准、细分、重塑和贴图，输出为 Godot 可导入的模型。原始拓扑采用 Apache License 2.0。MediaPipe 用于制作角色，运行游戏只需要包内已有的模型。[MediaPipe 原始模型](https://github.com/google-ai-edge/mediapipe/blob/v0.10.14/mediapipe/modules/face_geometry/data/canonical_face_model.obj) · [上游许可全文](licenses/mediapipe-Apache-2.0.txt)
+
+人物外观依据项目的参考人像制作。项目代码的 MIT 许可只涉及著作权授权，使用真人形象仍涉及当事人的肖像权益。
+
+## 游戏音效与界面插图
+
+泵房底噪、脚步、金属弹刀和水枪命中声等音效在项目制作过程中合成。改装手册的器材插图 `ui/press_atlas.png` 使用图像生成工具为本项目制作。

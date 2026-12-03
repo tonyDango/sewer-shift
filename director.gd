@@ -1,0 +1,867 @@
+extends Node3D
+
+signal upgrades_offered(options: Array)
+signal finished(won: bool)
+signal feedback(cue: String, power: float)
+signal impacted(at: Vector3, direction: Vector3, lethal: bool, tint: Color, heavy: bool)
+
+const Cast = preload("res://cast.gd")
+const LIMIT := 21.0
+const DURATION := 720.0
+const COLORS := [Color("#75e4ca"), Color("#ffcb72"), Color("#f1a7cd")]
+const UPGRADE_DATA := {
+	"force": ["重锤手柄", "全部攻击伤害提高 20%。", "强袭"],
+	"reach": ["伸缩长柄", "近战攻击距离提高 15%。", "强袭"],
+	"tempo": ["滚珠握把", "轻重击攻速提高 12%。", "连击"],
+	"vital": ["铆钉护衣", "生命上限 +24，并恢复 36 生命。", "生存"],
+	"speed": ["防滑胶靴", "移动速度提高 10%。", "机动"],
+	"magnet": ["回流水泵", "经验吸取半径 +1.8 米，经验收益 +10%。", "成长"],
+	"charge": ["蓄压阀芯", "大招充能效率提高 25%。", "蓄压"],
+	"skill": ["加压喷嘴", "双技能伤害 +28%，作用范围 +8%。", "水力"],
+	"crush": ["双层吸盘", "重攻击伤害 +35%，额外击退敌人。", "终结"],
+	"repair": ["应急补给", "恢复 55% 最大生命，护盾抵挡下次伤害。", "补给"],
+	"blades": ["双岔水刃", "第四段轻击额外甩出两道穿透水刃，每道 22 伤害。", "质变 · 连击"],
+	"blast": ["爆浆吸盘", "每次重击首次击杀时爆裂，对 3 米内敌人造成 26 伤害。", "质变 · 终结"],
+	"capacitor": ["回压护瓣", "施放 Q 或 E 后，下一次重击获得护盾并回复 12 压力。", "质变 · 水力"],
+	"patch": ["加焊护片", "最大生命 +8，恢复 16 生命。", "储备"],
+	"rim": ["加固钢圈", "全部攻击伤害提高 3%。", "储备"]
+}
+const UNIQUE_UPGRADES := ["blades","blast","capacitor"]
+const RESERVE_UPGRADES := ["patch","rim"]
+const WAVE_NAMES := ["初段 · 支渠渗漏", "二段 · 急流来袭", "三段 · 沉积重压", "四段 · 污流喷涌", "末段 · 王冠暴潮"]
+const HP_BASE := [19.0, 13.0, 75.0, 29.0, 750.0]
+const SPEED_BASE := [2.25, 3.65, 1.4, 1.85, 1.65]
+const XP_BASE := [2.0, 2.0, 7.0, 4.0, 60.0]
+const BODY_SIZE := [0.47, 0.38, 0.79, 0.52, 1.15]
+const DAMAGE_BASE := [9.0, 7.0, 19.0, 10.0, 25.0]
+
+class Mob:
+	var body: Node3D
+	var kind: int
+	var hp: float
+	var life: float
+	var speed: float
+	var phase: float
+	var timer := 0.0
+	var tell := 0.0
+	var target := Vector3.ZERO
+	var shove := Vector3.ZERO
+	var size: float
+	var anim_clock := 0.0
+
+var hero: Node3D
+var aim_pos := Vector3.ZERO
+var running := false
+var clock := 0.0
+var hp := 120.0
+var max_hp := 120.0
+var xp := 0.0
+var xp_next := 8.0
+var level := 1
+var kills := 0
+var combo := 0
+var q_cd := 0.0
+var e_cd := 0.0
+var ult := 20.0
+var settings := {}
+var stacks := {}
+var mobs: Array[Mob] = []
+var drops: Array[Dictionary] = []
+var shots: Array[Dictionary] = []
+var blades: Array[Dictionary] = []
+var burst_available := false
+var capacitor_ready := false
+var chosen_ids: Array = []
+var arena_content: Node3D
+var accent := Color("#35e0cc")
+var invuln := 0.0
+var shield := false
+var spawn_clock := 0.0
+var boss_count := 0
+var wave := 0
+var phase := 0.0
+var facing := Vector3(0,0,1)
+var atk_dir := Vector3(0,0,1)
+var attack_timer := 0.0
+var attack_length := 0.3
+var attack_stage := 1
+var attack_heavy := false
+var chain_timer := 0.0
+var light_buffer := 0.0
+var heavy_buffer := 0.0
+var dash_time := 0.0
+var dash_dir := Vector3.ZERO
+var dash_hits := {}
+var well_time := 0.0
+var well_pos := Vector3.ZERO
+var well_tick := 0.0
+var ult_time := 0.0
+var ult_center := Vector3.ZERO
+var ult_hits := {}
+var ult_wave := -1
+var echo_time := 0.0
+var echo_pos := Vector3.ZERO
+var grace_time := 0.0
+var rng := RandomNumberGenerator.new()
+var material_cache := {}
+var drop_mesh: SphereMesh
+var shot_mesh: SphereMesh
+
+func _ready() -> void:
+	rng.randomize()
+
+func _rank(id: String) -> int:
+	return int(stacks.get(id,0))
+
+func set_settings(value: Dictionary) -> void:
+	settings = value.duplicate()
+	accent = COLORS[clampi(int(settings.get("accent",0)),0,2)]
+
+func start_run(value: Dictionary) -> void:
+	if is_instance_valid(arena_content):
+		remove_child(arena_content)
+		arena_content.queue_free()
+	arena_content = Node3D.new()
+	add_child(arena_content)
+	set_settings(value)
+	mobs.clear()
+	drops.clear()
+	shots.clear()
+	blades.clear()
+	burst_available = false
+	capacitor_ready = false
+	stacks.clear()
+	chosen_ids.clear()
+	dash_hits.clear()
+	ult_hits.clear()
+	max_hp = 120.0
+	hp = max_hp
+	clock = 0.0
+	kills = 0
+	level = 1
+	xp = 0.0
+	xp_next = 8.0
+	combo = 0
+	q_cd = 0.0
+	e_cd = 0.0
+	ult = 20.0
+	wave = 0
+	boss_count = 0
+	phase = 0.0
+	shield = false
+	invuln = 0.0
+	dash_time = 0.0
+	well_time = 0.0
+	ult_time = 0.0
+	echo_time = 0.0
+	attack_timer = 0.0
+	attack_length = 0.3
+	attack_stage = 1
+	attack_heavy = false
+	heavy_buffer = 0.0
+	light_buffer = 0.0
+	chain_timer = 0.0
+	facing = Vector3(0,0,1)
+	atk_dir = facing
+	aim_pos = Vector3.ZERO
+	grace_time = 0.0
+	spawn_clock = 1.2
+	hero = Cast.make_hero(accent)
+	arena_content.add_child(hero)
+	running = true
+	for i in 6:
+		var angle := TAU * float(i) / 6.0 + rng.randf_range(-0.2,0.2)
+		_spawn_at(0,Vector3(cos(angle),0,sin(angle))*rng.randf_range(6.5,10.0))
+
+func snapshot() -> Dictionary:
+	var boss_hp := 0.0
+	var boss_max := 0.0
+	for mob in mobs:
+		if mob.kind == 4:
+			boss_hp += maxf(mob.hp,0.0)
+			boss_max += mob.life
+	return {"hp":hp,"max_hp":max_hp,"xp":xp,"xp_next":xp_next,"level":level,"kills":kills,
+		"time":clock,"duration":DURATION,"combo":combo,"q_cd":q_cd,"e_cd":e_cd,"ult":ult,
+		"wave":WAVE_NAMES[wave],"boss_hp":boss_hp,"boss_max":boss_max,"shield":shield,
+		"build":stacks.duplicate(),"charged":capacitor_ready}
+
+func choose_upgrade(id: String) -> void:
+	if running or not chosen_ids.has(id):
+		return
+	chosen_ids.clear()
+	stacks[id] = _rank(id) + 1
+	if id == "vital":
+		max_hp += 24.0
+		hp = minf(max_hp,hp+36.0)
+	if id == "patch":
+		max_hp += 8.0
+		hp = minf(max_hp,hp+16.0)
+	if id == "repair":
+		hp = minf(max_hp,hp+max_hp*0.55)
+		shield = true
+	running = true
+	grace_time = 0.22
+	_offer_if_ready()
+
+func _offer_if_ready() -> void:
+	if xp < xp_next or not running:
+		return
+	xp -= xp_next
+	level += 1
+	xp_next = floorf(8.0 + level * 4.0 + pow(level,1.4))
+	var pool: Array = []
+	for id: String in UPGRADE_DATA:
+		if id in RESERVE_UPGRADES:
+			continue
+		if id == "repair":
+			if hp < max_hp * 0.92 or not shield:
+				pool.append(id)
+		elif _rank(id) < (1 if id in UNIQUE_UPGRADES else 6):
+			pool.append(id)
+	if pool.size() < 3:
+		if not pool.has("repair"):
+			pool.append("repair")
+		pool.append_array(RESERVE_UPGRADES)
+	pool.shuffle()
+	var cards: Array = []
+	for id in pool.slice(0,3):
+		var data: Array = UPGRADE_DATA[id]
+		chosen_ids.append(id)
+		cards.append({"id":id,"title":data[0],"desc":data[1],"tag":data[2]})
+	running = false
+	feedback.emit("level",0.8)
+	upgrades_offered.emit(cards)
+
+func _physics_process(dt: float) -> void:
+	if not running or not is_instance_valid(hero):
+		return
+	clock += dt
+	phase += dt
+	wave = 4 if clock >= 540.0 else (3 if clock >= 250.0 else (2 if clock >= 115.0 else (1 if clock >= 45.0 else 0)))
+	if clock >= DURATION:
+		clock = DURATION
+		_end(true)
+		return
+	invuln = maxf(0,invuln-dt)
+	grace_time = maxf(0,grace_time-dt)
+	q_cd = maxf(0,q_cd-dt)
+	e_cd = maxf(0,e_cd-dt)
+	chain_timer = maxf(0,chain_timer-dt)
+	if chain_timer <= 0:
+		combo = 0
+	attack_timer = maxf(0,attack_timer-dt)
+	_tick_input(dt)
+	_tick_skills(dt)
+	_tick_blades(dt)
+	_tick_mobs(dt)
+	if not running:
+		return
+	_tick_shots(dt)
+	if not running:
+		return
+	_tick_drops(dt)
+	_tick_spawning(dt)
+	_offer_if_ready()
+
+func _end(won: bool) -> void:
+	running = false
+	chosen_ids.clear()
+	finished.emit(won)
+
+func _tick_input(dt: float) -> void:
+	var stick := Input.get_vector("move_left","move_right","move_up","move_down")
+	var walk := Vector3(stick.x,0,stick.y)
+	if dash_time <= 0:
+		var pace := 4.8 * (1.0+0.1*_rank("speed"))
+		hero.position = _bound(hero.position + walk*pace*dt,LIMIT-0.5)
+	var look := aim_pos-hero.position
+	look.y = 0
+	if look.length_squared() > 0.04:
+		facing = look.normalized()
+	elif walk.length_squared() > 0.01:
+		facing = walk.normalized()
+	if grace_time <= 0.0:
+		if Input.is_action_just_pressed("skill_q") and q_cd <= 0.0:
+			_start_dash()
+		if Input.is_action_just_pressed("skill_e") and e_cd <= 0.0:
+			_start_well()
+		if Input.is_action_just_pressed("ultimate") and ult >= 99.99:
+			_start_ult()
+		heavy_buffer = maxf(0.0,heavy_buffer-dt)
+		light_buffer = maxf(0.0,light_buffer-dt)
+		if Input.is_action_just_pressed("heavy"):
+			heavy_buffer = 0.36
+		if Input.is_action_pressed("light"):
+			light_buffer = 0.16
+		var target: Mob = null
+		if settings.get("auto",false):
+			target = _nearest(3.55*(1.0+0.15*_rank("reach")))
+		if attack_timer <= 0 and dash_time <= 0:
+			if heavy_buffer > 0:
+				_begin_attack(true,facing)
+				heavy_buffer = 0.0
+			elif light_buffer > 0 or target != null:
+				var direction := facing
+				if target != null and light_buffer <= 0:
+					direction = hero.position.direction_to(target.body.position)
+				_begin_attack(false,direction)
+				light_buffer = 0.0
+	var orientation := atk_dir if attack_timer > 0 else (dash_dir if dash_time > 0 else facing)
+	var yaw := atan2(orientation.x,orientation.z)
+	hero.rotation.y = lerp_angle(hero.rotation.y,yaw,minf(1.0,20.0*dt))
+	var progress := 0.0
+	if attack_timer > 0:
+		progress = maxf(0.001,1.0-attack_timer/attack_length)
+	Cast.animate_hero(hero,phase,stick.length(),progress,attack_stage,attack_heavy)
+	hero.visible = invuln < 0.01 or int(invuln*16.0)%2 == 0 or dash_time > 0
+
+func _bound(pos: Vector3, radius: float) -> Vector3:
+	return Vector3(pos.x,0,pos.z).limit_length(radius)
+
+func _nearest(radius: float) -> Mob:
+	var nearest: Mob = null
+	var best := radius*radius
+	for mob in mobs:
+		var distance := hero.position.distance_squared_to(mob.body.position)
+		if mob.hp > 0.0 and distance < best:
+			best = distance
+			nearest = mob
+	return nearest
+
+func _begin_attack(heavy: bool, direction: Vector3) -> void:
+	if direction.length_squared() < 0.01:
+		direction = Vector3(0,0,1)
+	atk_dir = Vector3(direction.x,0,direction.z).normalized()
+	attack_heavy = heavy
+	if heavy:
+		burst_available = _rank("blast") > 0
+		attack_stage = maxi(1,combo)
+		combo = 0
+		chain_timer = 0.0
+	else:
+		combo = combo%4 + 1
+		attack_stage = combo
+		chain_timer = 1.02
+	attack_length = (0.50 if heavy else 0.29)/(1.0+0.12*_rank("tempo"))
+	attack_timer = attack_length
+	hero.rotation.y = atan2(atk_dir.x,atk_dir.z)
+	var reach := 1.0+0.15*_rank("reach")
+	var color: Color = Color("#ffba68") if heavy else accent
+	var origin := hero.position
+	if not heavy:
+		var base: float = [11.0,12.0,14.0,18.0][attack_stage-1]
+		var reach_base: float = [3.2,3.4,3.5,3.7][attack_stage-1]
+		var angle: float = [67.0,70.0,86.0,101.0][attack_stage-1]
+		_sector(origin,atk_dir,reach_base*reach,angle,base,0.52+attack_stage*0.14)
+		if attack_stage == 4 and _rank("blades") > 0:
+			for spread in [-0.17,0.17]:
+				_spawn_blade(origin,atk_dir.rotated(Vector3.UP,spread))
+		_arc(origin,atk_dir,reach_base*reach,angle,color,0.76+attack_stage*0.09,0.15)
+	else:
+		if capacitor_ready:
+			capacitor_ready = false
+			shield = true
+			_gain_pressure(12.0)
+			_arc(origin,atk_dir,1.5,180,Color("#eefba0"),1.0,0.42)
+		var multiplier := 1.0+0.35*_rank("crush")
+		var push := 1.0+0.14*_rank("crush")
+		match attack_stage:
+			1:
+				_sector(origin,atk_dir,3.8*reach,65,28*multiplier,7*push,true)
+				_arc(origin,atk_dir,3.8*reach,65,color,0.65,0.25)
+			2:
+				var end := _bound(origin+atk_dir*6.8*reach,LIMIT)
+				_line_hit(origin,end,0.91*reach,34*multiplier,5*push,true)
+				_streak(origin+Vector3.UP*0.65,end+Vector3.UP*0.65,color,0.29,0.24)
+			3:
+				_sector(origin,atk_dir,4.5*reach,180,39*multiplier,5*push,true)
+				_arc(origin,atk_dir,4.5*reach,180,color,0.65,0.25)
+			4:
+				echo_pos = _bound(origin+atk_dir*1.25,LIMIT)
+				echo_time = 0.25
+				_sector(echo_pos,atk_dir,4.0*reach,180,33*multiplier,2*push,true)
+				_arc(echo_pos,atk_dir,4.0*reach,180,color,0.28,0.25)
+	feedback.emit("heavy" if heavy else "light",0.75 if heavy else 0.32)
+
+func _sector(center: Vector3, direction: Vector3, radius: float, angle: float, damage: float, force: float, heavy_strike := false) -> void:
+	var threshold := cos(deg_to_rad(angle))
+	for mob in mobs:
+		if mob.hp <= 0:
+			continue
+		var offset := mob.body.position-center
+		var distance := offset.length()
+		if distance > radius+mob.size*0.45:
+			continue
+		if distance > 0.60 and angle < 179.0 and offset.normalized().dot(direction) < threshold:
+			continue
+		_hit(mob,damage,offset.normalized()*force,true,heavy_strike)
+
+func _line_hit(start: Vector3, end: Vector3, width: float, damage: float, force: float, heavy_strike := false) -> void:
+	var diff := end-start
+	if diff.length_squared() < 0.001:
+		return
+	for mob in mobs:
+		if mob.hp <= 0:
+			continue
+		var nearest := Geometry3D.get_closest_point_to_segment(mob.body.position,start,end)
+		if mob.body.position.distance_to(nearest) <= width+mob.size*0.5:
+			_hit(mob,damage,diff.normalized()*force,true,heavy_strike)
+
+func _hit(mob: Mob, damage: float, impulse: Vector3, charge := true, heavy_strike := false) -> void:
+	if mob.hp <= 0:
+		return
+	mob.hp -= damage*(1.0+0.20*_rank("force")+0.03*_rank("rim"))
+	mob.shove += impulse*(0.25 if mob.kind == 4 else (0.55 if mob.kind == 2 else 1.0))
+	var hit_dir := impulse.normalized()
+	if hit_dir.length_squared() < 0.001:
+		hit_dir = hero.position.direction_to(mob.body.position)
+	var at := mob.body.position + Vector3.UP * (0.30 + 0.67 * mob.size)
+	impacted.emit(at,hit_dir,mob.hp <= 0,Color("#ffba68") if heavy_strike else accent,heavy_strike)
+	if charge:
+		_gain_pressure(0.68)
+	if mob.hp <= 0:
+		kills += 1
+		if charge:
+			_gain_pressure(1.6 if mob.kind < 4 else 18.0)
+		_drop(mob.body.position,XP_BASE[mob.kind])
+		if mob.kind == 4:
+			hp = minf(max_hp,hp+30)
+			_arc(mob.body.position,Vector3.FORWARD,3,180,Color("#ffb369"),0.6,0.5)
+		feedback.emit("kill",0.20 if mob.kind != 4 else 1.0)
+		if heavy_strike and burst_available:
+			burst_available = false
+			var center := mob.body.position
+			_arc(center,Vector3.FORWARD,3.0,180,Color("#ff9560"),0.45,0.32)
+			_sector(center,Vector3.FORWARD,3.0,180,26.0,3.6)
+
+func _gain_pressure(amount: float) -> void:
+	ult = minf(100.0,ult+amount*(1.0+0.25*_rank("charge")))
+
+func _start_dash() -> void:
+	q_cd = 10.0
+	if _rank("capacitor") > 0:
+		capacitor_ready = true
+	dash_dir = facing
+	dash_time = 0.24
+	invuln = maxf(invuln,0.40)
+	dash_hits.clear()
+	var end := _bound(hero.position+dash_dir*5.5,LIMIT-0.5)
+	_streak(hero.position+Vector3.UP*0.32,end+Vector3.UP*0.32,accent,0.66,0.32)
+	feedback.emit("q",0.85)
+
+func _start_well() -> void:
+	e_cd = 10.0
+	if _rank("capacitor") > 0:
+		capacitor_ready = true
+	well_time = 1.1
+	well_pos = hero.position
+	well_tick = 0.0
+	_arc(well_pos,Vector3.FORWARD,6.2*(1+0.08*_rank("skill")),180,accent,0.16,1.05,true)
+	feedback.emit("e",0.8)
+
+func _start_ult() -> void:
+	ult = 0
+	ult_time = 1.8
+	ult_center = hero.position
+	ult_wave = -1
+	ult_hits.clear()
+	invuln = maxf(invuln,1.3)
+	feedback.emit("ult",1.0)
+
+func _tick_skills(dt: float) -> void:
+	var skill_power := 1.0+0.28*_rank("skill")
+	var skill_span := 1.0+0.08*_rank("skill")
+	if dash_time > 0:
+		var old := hero.position
+		var travel_dt := minf(dt,dash_time)
+		dash_time = maxf(0,dash_time-dt)
+		hero.position = _bound(old+dash_dir*22.0*travel_dt,LIMIT-0.5)
+		for mob in mobs:
+			if mob.hp <= 0 or dash_hits.has(mob.body):
+				continue
+			var nearest := old
+			if old.distance_squared_to(hero.position) > 0.0001:
+				nearest = Geometry3D.get_closest_point_to_segment(mob.body.position,old,hero.position)
+			if nearest.distance_to(mob.body.position) <= 1.5*skill_span+mob.size:
+				dash_hits[mob.body] = true
+				_hit(mob,39*skill_power,dash_dir*7.8)
+	if well_time > 0:
+		well_time = maxf(0,well_time-dt)
+		well_tick -= dt
+		if well_tick <= 0:
+			well_tick = 0.24
+			_arc(well_pos,Vector3.FORWARD,(2.2+3.5*well_time)*skill_span,180,accent,0.23,0.22,true)
+		for mob in mobs:
+			if mob.hp <= 0:
+				continue
+			var distance := mob.body.position.distance_to(well_pos)
+			if distance <= 6.2*skill_span:
+				var pull := 1.8 if mob.kind == 4 else 5.8
+				mob.body.position = mob.body.position.move_toward(well_pos,pull*dt)
+		if well_time <= 0:
+			_sector(well_pos,facing,4.7*skill_span,180,54*skill_power,9)
+			_arc(well_pos,Vector3.FORWARD,4.7*skill_span,180,Color("#d5fff5"),0.38,0.32)
+	if ult_time > 0:
+		var elapsed := 1.8-ult_time
+		var wave_idx := mini(2,int(elapsed/0.6))
+		var radius := minf(15.5,(fmod(elapsed,0.6)+dt)*28.5)
+		if wave_idx != ult_wave:
+			ult_wave = wave_idx
+			ult_hits.clear()
+			_arc(ult_center,Vector3.FORWARD,15.5,180,accent.lightened(0.2*wave_idx),0.20+wave_idx*0.14,0.58)
+		for mob in mobs:
+			if mob.hp > 0 and not ult_hits.has(mob.body) and mob.body.position.distance_to(ult_center) <= radius:
+				ult_hits[mob.body] = true
+				_hit(mob,54.0+8.0*wave_idx,ult_center.direction_to(mob.body.position)*4.0,false)
+		ult_time = maxf(0,ult_time-dt)
+	if echo_time > 0:
+		echo_time = maxf(0,echo_time-dt)
+		if echo_time <= 0:
+			var radius := 4.8*(1.0+0.15*_rank("reach"))
+			_sector(echo_pos,facing,radius,180,31.0*(1.0+0.35*_rank("crush")),8,true)
+			_arc(echo_pos,Vector3.FORWARD,radius,180,Color("#ffdf85"),0.42,0.31)
+
+func _take_damage(amount: float) -> void:
+	if invuln > 0 or grace_time > 0 or not running:
+		return
+	invuln = 0.72
+	if shield:
+		shield = false
+		_arc(hero.position,Vector3.FORWARD,1.4,180,accent,0.8,0.4)
+	else:
+		hp = maxf(0,hp-amount)
+	feedback.emit("hurt",0.76)
+	if hp <= 0:
+		_end(false)
+
+func _tick_spawning(dt: float) -> void:
+	if boss_count < 3:
+		var threshold: float = [200.0,430.0,635.0][boss_count]
+		if clock >= threshold:
+			boss_count += 1
+			_spawn_at(4,_spawn_position())
+			feedback.emit("boss",1.0)
+	spawn_clock -= dt
+	if spawn_clock > 0:
+		return
+	var progress := clock/DURATION
+	spawn_clock = maxf(0.28,1.32-1.04*progress)
+	var burst := 1 + int(clock >= 70.0) + int(clock >= 340.0) + int(clock >= 580.0)
+	for i in burst:
+		if mobs.size() >= 32+int(24*progress):
+			break
+		var roll := rng.randf()
+		var kind := 0
+		if wave >= 3 and roll < 0.16:
+			kind = 3
+		elif wave >= 2 and roll < 0.38:
+			kind = 2
+		elif wave >= 1 and roll < 0.68:
+			kind = 1
+		_spawn_at(kind,_spawn_position())
+
+func _spawn_position() -> Vector3:
+	var candidate := Vector3.ZERO
+	for attempt in 12:
+		var angle := rng.randf_range(0,TAU)
+		candidate = _bound(hero.position+Vector3(cos(angle),0,sin(angle))*rng.randf_range(11.5,16.5),LIMIT-0.65)
+		if candidate.distance_squared_to(hero.position) >= 85.0:
+			break
+	return candidate
+
+func _spawn_at(kind: int, pos: Vector3) -> void:
+	var mob := Mob.new()
+	mob.kind = kind
+	mob.phase = rng.randf_range(0,TAU)
+	mob.speed = SPEED_BASE[kind] * rng.randf_range(0.94,1.06) * (1.0+clock/DURATION*0.15)
+	mob.life = HP_BASE[kind]*(1.0+clock/DURATION*(0.85 if kind == 4 else 1.4))
+	mob.hp = mob.life
+	mob.size = BODY_SIZE[kind]
+	mob.timer = rng.randf_range(0.7,1.8)
+	mob.body = Cast.make_enemy(kind)
+	arena_content.add_child(mob.body)
+	mob.body.position = _bound(pos,LIMIT-mob.size*0.5)
+	mobs.append(mob)
+
+func _tick_mobs(dt: float) -> void:
+	var grid := {}
+	for mob in mobs:
+		if mob.hp > 0:
+			var p := mob.body.position
+			var cell := Vector2i(floori(p.x/1.9),floori(p.z/1.9))
+			if not grid.has(cell):
+				grid[cell] = []
+			grid[cell].append(mob)
+	for i in range(mobs.size()-1,-1,-1):
+		var mob := mobs[i]
+		if mob.hp <= 0:
+			mob.body.queue_free()
+			mobs.remove_at(i)
+			continue
+		var pos := mob.body.position
+		var to_player := hero.position-pos
+		var distance := to_player.length()
+		var direction := to_player / maxf(distance,0.001)
+		mob.timer -= dt
+		var walking := 0.0
+		if mob.tell > 0:
+			mob.tell -= dt
+			if mob.tell <= 0:
+				_enemy_strike(mob)
+				if not running:
+					return
+		elif _wants_attack(mob,distance):
+			_begin_enemy_attack(mob)
+		else:
+			var forward := 1.0
+			if mob.kind == 3:
+				forward = -0.54 if distance < 4.8 else (0.0 if distance < 7.5 else 1.0)
+			var steer := direction*forward
+			if mob.kind == 1:
+				steer += Vector3(-direction.z,0,direction.x)*sin(phase*2.7+mob.phase)*0.20
+			mob.body.position += steer * mob.speed*dt
+			walking = absf(forward)
+		mob.body.position += (_separate(mob,grid)+mob.shove)*dt
+		mob.shove = mob.shove.move_toward(Vector3.ZERO,20.0*dt)
+		mob.body.position = _bound(mob.body.position,LIMIT-mob.size*0.48)
+		if mob.tell <= 0:
+			mob.body.rotation.y = lerp_angle(mob.body.rotation.y,atan2(direction.x,direction.z),minf(1,7*dt))
+		mob.anim_clock -= dt
+		if mob.anim_clock <= 0:
+			mob.anim_clock = 0.05 if distance < 10.0 else 0.105
+			Cast.animate_enemy(mob.body,phase+mob.phase,walking)
+
+func _separate(mob: Mob, grid: Dictionary) -> Vector3:
+	var p := mob.body.position
+	var cell := Vector2i(floori(p.x/1.9),floori(p.z/1.9))
+	var steer := Vector3.ZERO
+	for x in range(-1,2):
+		for z in range(-1,2):
+			var near: Array = grid.get(cell+Vector2i(x,z),[])
+			for other: Mob in near:
+				if other == mob or other.hp <= 0.0:
+					continue
+				var diff := p-other.body.position
+				var space := (mob.size+other.size)*0.88
+				var sq := diff.length_squared()
+				if sq > 0.0001 and sq < space*space:
+					var distance := sqrt(sq)
+					steer += diff * (space-distance)/distance
+	return steer.limit_length(1.3)*6.5
+
+func _wants_attack(mob: Mob, distance: float) -> bool:
+	if mob.timer > 0:
+		return false
+	if mob.kind == 3:
+		return distance < 10.8
+	if mob.kind == 4:
+		return distance < 5.8
+	return distance <= mob.size+0.91
+
+func _begin_enemy_attack(mob: Mob) -> void:
+	mob.target = hero.position
+	var p := mob.body.position
+	if mob.kind == 3:
+		mob.tell = 0.62
+		mob.timer = 2.6
+		_streak(p+Vector3.UP*0.14,mob.target+Vector3.UP*0.14,Color("#cce769"),0.075,mob.tell)
+	elif mob.kind == 4:
+		mob.tell = 1.1
+		mob.timer = 3.5
+		_arc(mob.target,Vector3.FORWARD,3.25,180,Color("#ff745a"),0.12,mob.tell,true)
+	else:
+		mob.tell = 0.48 if mob.kind == 2 else 0.32
+		mob.timer = 1.55 if mob.kind == 2 else 1.2
+		if mob.kind == 2:
+			_arc(p,p.direction_to(mob.target),2.2,70,Color("#ff905e"),0.13,mob.tell,true)
+
+func _enemy_strike(mob: Mob) -> void:
+	var p := mob.body.position
+	var dmg: float = DAMAGE_BASE[mob.kind]*(1.0+clock/DURATION*0.28)
+	if mob.kind == 3:
+		_spawn_shot(p,p.direction_to(mob.target),7.0,dmg)
+	elif mob.kind == 4:
+		_arc(mob.target,Vector3.FORWARD,3.25,180,Color("#ff735a"),0.27,0.28)
+		if hero.position.distance_to(mob.target) < 3.35:
+			_take_damage(dmg)
+		for i in 8:
+			var angle := TAU*i/8.0+mob.phase
+			_spawn_shot(mob.target,Vector3(cos(angle),0,sin(angle)),4.3,dmg*0.56)
+	elif hero.position.distance_to(p) <= mob.size+1.08 and hero.position.distance_to(mob.target) < 1.45:
+		_take_damage(dmg)
+
+func _spawn_shot(pos: Vector3, direction: Vector3, speed: float, damage: float) -> void:
+	if shots.size() >= 50:
+		return
+	if not shot_mesh:
+		shot_mesh = SphereMesh.new()
+		shot_mesh.radius = 0.21
+		shot_mesh.height = 0.42
+		shot_mesh.radial_segments = 8
+		shot_mesh.rings = 4
+		shot_mesh.material = _mat(Color("#dced65"))
+	var body := MeshInstance3D.new()
+	body.mesh = shot_mesh
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	arena_content.add_child(body)
+	body.position = pos+Vector3.UP*0.65
+	shots.append({"body":body,"velocity":direction*speed,"life":3.6,"damage":damage})
+
+func _tick_shots(dt: float) -> void:
+	for i in range(shots.size()-1,-1,-1):
+		var shot := shots[i]
+		var body: Node3D = shot.body
+		body.position += (shot.velocity as Vector3)*dt
+		shot.life -= dt
+		var hit := Vector2(body.position.x-hero.position.x,body.position.z-hero.position.z).length_squared() < 0.58
+		if hit:
+			_take_damage(float(shot.damage))
+		if hit or float(shot.life) <= 0 or body.position.length_squared() > (LIMIT+1.0)*(LIMIT+1.0):
+			body.queue_free()
+			shots.remove_at(i)
+		if not running:
+			return
+
+func _drop(pos: Vector3, value: float) -> void:
+	if drops.size() >= 70:
+		var best_index := 0
+		var best_dist := INF
+		for i in drops.size():
+			var at: Node3D = drops[i].body
+			var dist := pos.distance_squared_to(at.position)
+			if dist < best_dist:
+				best_dist = dist
+				best_index = i
+		drops[best_index].value += value
+		return
+	if not drop_mesh:
+		drop_mesh = SphereMesh.new()
+		drop_mesh.radius = 0.16
+		drop_mesh.height = 0.40
+		drop_mesh.radial_segments = 4
+		drop_mesh.rings = 1
+		drop_mesh.material = _mat(Color("#71ffcd"))
+	var body := MeshInstance3D.new()
+	body.mesh = drop_mesh
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	arena_content.add_child(body)
+	body.position = pos+Vector3.UP*0.42
+	if value >= 6:
+		body.scale = Vector3.ONE*1.45
+	drops.append({"body":body,"value":value,"phase":rng.randf_range(0,TAU),"magnet":false})
+
+func _tick_drops(dt: float) -> void:
+	var radius := 3.8 + 1.8*_rank("magnet")
+	var aim := hero.position+Vector3.UP*0.55
+	for i in range(drops.size()-1,-1,-1):
+		var drop := drops[i]
+		var body: Node3D = drop.body
+		var distance := body.position.distance_squared_to(aim)
+		if distance <= radius*radius:
+			drop.magnet = true
+		if drop.magnet:
+			body.position = body.position.move_toward(aim,dt*12.8)
+		else:
+			body.position.y = 0.43 + 0.08*sin(phase*4.0+float(drop.phase))
+			body.rotation.y += dt*1.9
+		if body.position.distance_squared_to(aim) < 0.56:
+			xp += float(drop.value)*(1.0+0.10*_rank("magnet"))
+			body.queue_free()
+			drops.remove_at(i)
+
+func _mat(color: Color) -> StandardMaterial3D:
+	var key := color.to_html()
+	if material_cache.has(key):
+		return material_cache[key]
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = color
+	material_cache[key] = mat
+	return mat
+
+func _arc(center: Vector3, direction: Vector3, radius: float, angle: float, color: Color, height: float, duration: float, warning := false) -> void:
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP,_mat(color))
+	var yaw := atan2(direction.x,direction.z)
+	var steps := maxi(9,int(angle/5))
+	for i in range(steps+1):
+		var t := float(i)/steps
+		var heading := yaw+deg_to_rad(lerpf(-angle,angle,t))
+		var outward := Vector3(sin(heading),0,cos(heading))
+		var thickness := maxf(0.045,0.025*radius) if warning else (0.07+0.16*sin(t*PI))
+		mesh.surface_add_vertex(outward*(radius-thickness))
+		mesh.surface_add_vertex(outward*radius)
+	mesh.surface_end()
+	var vis := MeshInstance3D.new()
+	vis.mesh = mesh
+	vis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	arena_content.add_child(vis)
+	vis.position = center+Vector3.UP*height
+	var tween := vis.create_tween()
+	if warning:
+		vis.scale = Vector3.ONE
+		tween.tween_interval(duration)
+	else:
+		vis.scale = Vector3.ONE*(0.10 if radius>=10.0 else 0.72)
+		tween.tween_property(vis,"scale",Vector3.ONE,duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_callback(vis.queue_free)
+
+func _streak(start: Vector3, end: Vector3, color: Color, width: float, duration: float) -> void:
+	var along := end-start
+	if along.length_squared() < 0.001:
+		return
+	var across := Vector3(-along.z,0,along.x).normalized()*width*0.5
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP,_mat(color))
+	mesh.surface_add_vertex(start-across)
+	mesh.surface_add_vertex(start+across)
+	mesh.surface_add_vertex(end-across*0.55)
+	mesh.surface_add_vertex(end+across*0.55)
+	mesh.surface_end()
+	var vis := MeshInstance3D.new()
+	vis.mesh = mesh
+	vis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	arena_content.add_child(vis)
+	var tween := vis.create_tween()
+	tween.tween_interval(duration)
+	tween.tween_callback(vis.queue_free)
+
+func _spawn_blade(origin: Vector3, direction: Vector3) -> void:
+	var vis := MeshInstance3D.new()
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP,_mat(Color("#acfff1")))
+	for j in range(9):
+		var t := float(j)/8.0
+		var x := lerpf(-0.86,0.86,t)
+		var z := sin(t*PI)*0.56
+		mesh.surface_add_vertex(Vector3(x,0,z))
+		mesh.surface_add_vertex(Vector3(x,0,z-0.17*sin(t*PI)))
+	mesh.surface_end()
+	vis.mesh = mesh
+	vis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	arena_content.add_child(vis)
+	vis.position = origin + Vector3.UP*0.81
+	vis.rotation.y = atan2(direction.x,direction.z)
+	blades.append({"mesh":vis,"direction":direction,"life":0.64,"hits":{}})
+
+func _tick_blades(dt: float) -> void:
+	for i in range(blades.size()-1,-1,-1):
+		var blade := blades[i]
+		var vis: Node3D = blade.mesh
+		var direction: Vector3 = blade.direction
+		var old := Vector3(vis.position.x,0,vis.position.z)
+		var end := old+direction*15.0*dt
+		var hits: Dictionary = blade.hits
+		for mob in mobs:
+			if mob.hp <= 0 or hits.has(mob.body.get_instance_id()):
+				continue
+			var near := Geometry3D.get_closest_point_to_segment(mob.body.position,old,end)
+			if near.distance_squared_to(mob.body.position) <= pow(0.62+mob.size*0.5,2):
+				hits[mob.body.get_instance_id()] = true
+				_hit(mob,22.0,direction*2.0)
+		vis.position = end + Vector3.UP*0.81
+		blade.life -= dt
+		if float(blade.life) <= 0 or end.length() > LIMIT:
+			vis.queue_free()
+			blades.remove_at(i)

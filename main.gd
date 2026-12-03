@@ -1,0 +1,305 @@
+extends Node3D
+
+const World = preload("res://world.gd")
+const Cast = preload("res://cast.gd")
+const Fight = preload("res://director.gd")
+const Interface = preload("res://interface.gd")
+const Impacts = preload("res://impact_fx.gd")
+const PALETTE := [Color("#75e4ca"), Color("#ffcb72"), Color("#f1a7cd")]
+const PREFS := "user://shift.cfg"
+const MENU_ORIGIN := Vector3(0, 0, -12)
+const GAME_OFFSET := Vector3(0, 14.4, 9.8)
+
+var state: String = "menu":
+	set(value):
+		state = value
+		Input.set_default_cursor_shape(Input.CURSOR_CROSS if value == "play" else Input.CURSOR_ARROW)
+var prefs := {"accent": 0, "shake": true, "auto": false, "volume": 0.72}
+var records := {"time": 0.0, "kills": 0, "wins": 0}
+var camera := Camera3D.new()
+var ui = Interface.new()
+var fight = Fight.new()
+var impacts = Impacts.new()
+var display_set := Node3D.new()
+var mannequin: Node3D
+var mascots: Array[Node3D] = []
+var clock := 0.0
+var focus := Vector3.ZERO
+var rumble := 0.0
+var refresh := 0.0
+var announced_wave := ""
+var ambience: AudioStreamPlayer
+var sound_pool: Array[AudioStreamPlayer] = []
+var clips := {}
+var pool_slot := 0
+var last_kill_tone := -1.0
+
+func _ready() -> void:
+	DisplayServer.window_set_min_size(Vector2i(800, 450))
+	if DisplayServer.get_name() != "headless":
+		Input.set_custom_mouse_cursor(preload("res://aim.svg"), Input.CURSOR_CROSS, Vector2(17, 17))
+	_load_prefs()
+	_bind_controls()
+	add_child(World.new())
+	add_child(fight)
+	fight.add_child(impacts)
+	fight.impacted.connect(impacts.impact)
+	add_child(camera)
+	camera.current = true
+	camera.near = 0.1
+	camera.far = 140.0
+	_prepare_display()
+	add_child(ui)
+	ui.start_requested.connect(_start)
+	ui.restart_requested.connect(_start)
+	ui.pause_requested.connect(_pause)
+	ui.resume_requested.connect(_resume)
+	ui.menu_requested.connect(_menu)
+	ui.upgrade_chosen.connect(_upgrade)
+	ui.settings_changed.connect(_settings)
+	fight.upgrades_offered.connect(_offer)
+	fight.finished.connect(_finished)
+	fight.feedback.connect(_feedback)
+	_audio()
+	_menu()
+
+func _bind_controls() -> void:
+	var keys := {"move_left":[KEY_A, KEY_LEFT], "move_right":[KEY_D, KEY_RIGHT],
+		"move_up":[KEY_W, KEY_UP], "move_down":[KEY_S, KEY_DOWN],
+		"light":[KEY_J], "heavy":[KEY_K], "skill_q":[KEY_Q], "skill_e":[KEY_E], "ultimate":[KEY_R]}
+	for action in keys:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+		for code in keys[action]:
+			var event := InputEventKey.new()
+			event.physical_keycode = code
+			InputMap.action_add_event(action, event)
+	for action in ["light", "heavy"]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT if action == "light" else MOUSE_BUTTON_RIGHT
+		InputMap.action_add_event(action, click)
+
+func _load_prefs() -> void:
+	var config := ConfigFile.new()
+	if config.load(PREFS) == OK:
+		for key in prefs:
+			prefs[key] = config.get_value("settings", key, prefs[key])
+		for key in records:
+			records[key] = config.get_value("records", key, records[key])
+	prefs.accent = clampi(int(prefs.accent), 0, 2)
+	prefs.volume = clampf(float(prefs.volume), 0.0, 1.0)
+
+func _save() -> void:
+	var config := ConfigFile.new()
+	for key in prefs:
+		config.set_value("settings", key, prefs[key])
+	for key in records:
+		config.set_value("records", key, records[key])
+	config.save(PREFS)
+
+func _settings(value: Dictionary) -> void:
+	for key in prefs:
+		if value.has(key):
+			prefs[key] = value[key]
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(prefs.volume), 0.0001)))
+	Cast.set_accent(mannequin, PALETTE[int(prefs.accent)])
+	fight.set_settings(prefs)
+	if is_instance_valid(fight.hero):
+		Cast.set_accent(fight.hero, PALETTE[int(prefs.accent)])
+	if not prefs.shake:
+		rumble = 0.0
+	_save()
+
+func _prepare_display() -> void:
+	add_child(display_set)
+	display_set.position = MENU_ORIGIN
+	mannequin = Cast.make_hero(PALETTE[int(prefs.accent)])
+	mannequin.rotation.y = -0.28
+	display_set.add_child(mannequin)
+	for i in 3:
+		var mob: Node3D = Cast.make_enemy([0, 1, 3][i])
+		mob.position = [Vector3(1.27,0,-0.69),Vector3(-1.37,0,-1.23),Vector3(2.32,0,-3.4)][i]
+		mob.rotation.y = [-0.50,0.55,-0.70][i]
+		mascots.append(mob)
+		display_set.add_child(mob)
+	var key := OmniLight3D.new()
+	key.position = Vector3(-1.5, 3.2, 2.6)
+	key.light_color = Color("#ffe4c3")
+	key.light_energy = 0.49
+	key.omni_range = 8.0
+	display_set.add_child(key)
+	var rim := OmniLight3D.new()
+	rim.position = Vector3(2.0, 2.4, -1.3)
+	rim.light_color = Color("#65ffe5")
+	rim.light_energy = 0.58
+	rim.omni_range = 6.8
+	display_set.add_child(rim)
+
+func _audio() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for cue in ["light","heavy","q","e","ult","hurt","kill","level","click","boss"]:
+		clips[cue] = load("res://audio/%s.wav" % cue)
+	for i in 10:
+		var voice := AudioStreamPlayer.new()
+		add_child(voice)
+		sound_pool.append(voice)
+	ambience = AudioStreamPlayer.new()
+	add_child(ambience)
+	var loop := load("res://audio/pump_room.wav") as AudioStreamWAV
+	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	loop.loop_end = int(loop.get_length() * loop.mix_rate)
+	ambience.stream = loop
+	ambience.volume_db = -3
+	ambience.play()
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(prefs.volume), 0.0001)))
+
+func _tone(cue: String, strength: float = 1.0) -> void:
+	if not clips.has(cue):
+		return
+	var voice := sound_pool[pool_slot]
+	pool_slot = (pool_slot + 1) % sound_pool.size()
+	voice.stream = clips[cue]
+	voice.pitch_scale = randf_range(0.94, 1.07)
+	voice.volume_db = -10.0 + 4.0 * clampf(strength, 0, 1)
+	voice.play()
+
+func _feedback(cue: String, power: float) -> void:
+	if cue == "boss" and state == "play":
+		ui.show_notice("主渠警报  ·  冠冕污王入侵")
+	if cue == "kill":
+		if clock - last_kill_tone < 0.14:
+			return
+		last_kill_tone = clock
+	_tone(cue, power)
+	if prefs.shake and cue in ["heavy","hurt","q","e","ult"]:
+		rumble = maxf(rumble, minf(0.24, power * 0.18))
+
+func _menu() -> void:
+	state = "menu"
+	fight.running = false
+	fight.process_mode = Node.PROCESS_MODE_DISABLED
+	fight.visible = false
+	display_set.visible = true
+	rumble = 0
+	camera.fov = 39.0
+	_menu_camera()
+	ui.show_menu(prefs)
+
+func _menu_camera() -> void:
+	camera.position = MENU_ORIGIN + Vector3(0.18 + 0.07 * sin(clock * 0.16), 1.76, 5.0)
+	camera.look_at(MENU_ORIGIN + Vector3(-1.18, 1.23, 0.0))
+
+func _start() -> void:
+	state = "play"
+	_tone("click")
+	display_set.visible = false
+	fight.process_mode = Node.PROCESS_MODE_INHERIT
+	fight.visible = true
+	impacts.clear_effects()
+	fight.start_run(prefs)
+	announced_wave = ""
+	rumble = 0.0
+	camera.fov = 48.0
+	focus = Vector3(0, 0.15, 0)
+	_game_camera(0.0, true)
+	ui.show_hud()
+	ui.update_hud(fight.snapshot())
+
+func _pause() -> void:
+	if state != "play":
+		return
+	state = "pause"
+	fight.process_mode = Node.PROCESS_MODE_DISABLED
+	ui.show_pause()
+	_tone("click")
+
+func _resume() -> void:
+	if state != "pause":
+		return
+	state = "play"
+	fight.process_mode = Node.PROCESS_MODE_INHERIT
+	ui.show_hud()
+	ui.update_hud(fight.snapshot())
+
+func _offer(options: Array) -> void:
+	state = "upgrade"
+	fight.process_mode = Node.PROCESS_MODE_DISABLED
+	ui.show_upgrades(options)
+
+func _upgrade(id: String) -> void:
+	if state != "upgrade" or not fight.chosen_ids.has(id):
+		return
+	var label_text := str(fight.UPGRADE_DATA[id][0])
+	state = "play"
+	fight.process_mode = Node.PROCESS_MODE_INHERIT
+	fight.choose_upgrade(id)
+	if state == "play":
+		ui.show_hud()
+		ui.update_hud(fight.snapshot())
+		ui.show_notice("已装配  ·  " + label_text)
+	_tone("click")
+
+func _finished(won: bool) -> void:
+	state = "result"
+	fight.process_mode = Node.PROCESS_MODE_DISABLED
+	var report: Dictionary = fight.snapshot()
+	records.time = maxf(float(records.time), float(report.time))
+	records.kills = maxi(int(records.kills), int(report.kills))
+	if won:
+		records.wins += 1
+	_save()
+	report["records"] = records.duplicate()
+	ui.show_result(won, report)
+	_tone("level" if won else "hurt")
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if ui.has_method("handle_escape") and ui.handle_escape():
+			get_viewport().set_input_as_handled()
+			return
+		if state == "play":
+			_pause()
+		elif state == "pause":
+			_resume()
+		get_viewport().set_input_as_handled()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and state == "play" and is_node_ready():
+		_pause()
+
+func _game_camera(dt: float, snap: bool = false) -> void:
+	var target := Vector3(fight.hero.position.x * 0.90, 0.15, fight.hero.position.z * 0.90)
+	focus = target if snap else focus.lerp(target, 1.0-exp(-10.0*dt))
+	camera.position = focus + GAME_OFFSET
+	camera.look_at(focus)
+	if rumble > 0.002:
+		camera.position += Vector3(sin(clock*108.0), sin(clock*83.0)*0.35, 0.0) * rumble
+	rumble = maxf(0.0, rumble - dt*1.4)
+	var cursor := get_viewport().get_mouse_position()
+	var ground = Plane(Vector3.UP, 0.0).intersects_ray(camera.project_ray_origin(cursor), camera.project_ray_normal(cursor))
+	if ground is Vector3:
+		fight.aim_pos = ground
+
+func _process(dt: float) -> void:
+	clock += dt
+	if state == "menu":
+		_menu_camera()
+		Cast.animate_hero(mannequin, clock, 0, 0, 1, false)
+		for i in mascots.size():
+			Cast.animate_enemy(mascots[i], clock * 0.8 + i, 0.32)
+	elif state == "play" and is_instance_valid(fight.hero):
+		_game_camera(dt)
+		refresh -= dt
+		if refresh <= 0.0:
+			refresh = 0.06
+			var stats: Dictionary = fight.snapshot()
+			ui.update_hud(stats)
+			if stats.wave != announced_wave:
+				if not announced_wave.is_empty():
+					ui.show_notice(stats.wave)
+				announced_wave = stats.wave
+
+func _exit_tree() -> void:
+	if DisplayServer.get_name() != "headless":
+		Input.set_custom_mouse_cursor(null, Input.CURSOR_CROSS)
