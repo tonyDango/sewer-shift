@@ -11,6 +11,9 @@ const CHAPTERS := [
 	{"at":595, "name":"王冠暴潮", "cap":44, "interval":3.2, "packs":[[6,5,1,6,1,0],[3,2,5,1,3,7],[7,0,7,2,5,1],[2,6,3,5,1,0,1]]}
 ]
 const CROWNS := [180.0,405.0,615.0]
+# Starting vitality in EnemyMoves.NAMES order. A stock jet deals 11 damage:
+# the opening runners take four direct hits, the sludge five, the spitter eight.
+const START_HEALTH := [48.0, 34.0, 212.0, 84.0, 2300.0, 106.0, 186.0, 132.0]
 # North/south interceptors and the four maintenance crossings in world.gd.
 const ENTRIES := [-139.0,-53.0,4.0,54.0,127.0,188.0]
 const ENTRY_RADIUS := 18.8
@@ -29,6 +32,10 @@ var crown_slot := 0
 var crown_due := false
 var crown_after := 0.0
 var active_crown: RefCounted
+
+static func spawn_health(kind: int, progress: float) -> float:
+	var end_multiplier := 2.22 if kind == 4 else 2.78
+	return roundf(START_HEALTH[kind] * lerpf(1.0, end_multiplier, clampf(progress, 0.0, 1.0)))
 
 static func chapter_at(seconds: float) -> int:
 	for i in range(CHAPTERS.size()-1,0,-1):

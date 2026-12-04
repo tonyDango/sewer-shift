@@ -56,7 +56,6 @@ const UPGRADE_DATA := {
 const WaterBuilds = preload("res://water_builds.gd")
 const UNIQUE_UPGRADES := ["blades","blast","capacitor"]
 const RESERVE_UPGRADES := ["patch","rim"]
-const HP_BASE := [21.0, 16.0, 92.0, 35.0, 1050.0, 42.0, 77.0, 55.0]
 const SPEED_BASE := [2.55, 4.13, 1.60, 2.16, 1.90, 3.06, 2.22, 2.52]
 const XP_BASE := [2.0, 2.0, 7.0, 4.0, 60.0, 4.0, 6.0, 5.0]
 const BODY_SIZE := [0.47, 0.38, 0.79, 0.52, 1.15, 0.53, 0.74, 0.58]
@@ -264,7 +263,7 @@ func start_run(value: Dictionary, selected_mode: String = "shooter") -> void:
 	has_view_aim = false
 	grace_time = 0.0
 	tide.reset()
-	hero = Cast.make_hero(accent)
+	hero = Cast.make_hero(accent, str(settings.get("outfit", Cast.Catalog.DEFAULT_ID)))
 	arena_content.add_child(hero)
 	_sync_melee_pose()
 	hero.rotation.y = atan2(facing.x,facing.z)
@@ -978,12 +977,12 @@ func _spawn_at(kind: int, pos: Vector3) -> Mob:
 	mob.kind = kind
 	mob.phase = rng.randf_range(0,TAU)
 	mob.speed = SPEED_BASE[kind] * rng.randf_range(0.94,1.06) * (1.0+clock/DURATION*0.20)
-	mob.life = HP_BASE[kind]*(1.0+clock/DURATION*(1.08 if kind == 4 else 1.55))
-	mob.hp = mob.life
 	mob.size = BODY_SIZE[kind]
 	mob.timer = rng.randf_range(0.7,1.8)
 	mob.body = Cast.make_enemy(kind)
 	if is_shooter():
+		mob.life = SurvivalTide.spawn_health(kind, clock / DURATION)
+		mob.hp = mob.life
 		mob.size = SurvivalTarget.fit(mob.body,kind)
 	for visual: VisualInstance3D in mob.body.find_children("*","VisualInstance3D",true,false):
 		visual.layers = 8

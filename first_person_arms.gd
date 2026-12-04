@@ -2,6 +2,7 @@ extends Node3D
 
 const Techniques = preload("res://first_person_techniques.gd")
 const Body = preload("res://keeper_body.gd")
+const Outfits = preload("res://wardrobe_models.gd")
 const Motion = preload("res://melee_motion.gd")
 
 # Keyframes give the grip center and the axis from the hand to the rubber cup.
@@ -116,6 +117,11 @@ void fragment() {
 	for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pose(0.0, 0.0, 0.0, 0.0, 1, false, false)
+
+func set_outfit(id: String) -> void:
+	Outfits.apply_arms(limbs, id)
+	for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _finish_tools(arm: Array) -> void:
 	var plunger := (arm[2] as Node3D).get_node("Plunger") as Node3D

@@ -3,6 +3,8 @@ extends CanvasLayer
 signal portrait_toggled(close: bool)
 signal portrait_turned(amount: float)
 signal portrait_faced(angle: float)
+signal outfit_previewed(id: String)
+signal outfit_equipped(id: String)
 signal mode_changed(mode: String)
 signal start_requested
 signal resume_requested
@@ -23,7 +25,7 @@ const RED := Color("#ec7454")
 const PALETTE := [Color("#75e4ca"), Color("#ffcb72"), Color("#f1a7cd")]
 const DESIGN := Vector2(1280, 720)
 
-var config := {"accent": 0, "shake": true, "auto": false, "volume": 0.75, "first_person": false, "sensitivity": 1.0}
+var config := {"accent": 0, "shake": true, "auto": false, "volume": 0.75, "music_volume": 0.78, "first_person": false, "sensitivity": 1.0}
 var mode := "shooter"
 var page := ""
 var return_page := ""
@@ -65,6 +67,7 @@ var menu = preload("res://ui/station_menu.gd").new(self)
 var hud = preload("res://ui/station_hud.gd").new(self)
 var notebook = preload("res://ui/combat_notebook.gd").new(self)
 var sheets = preload("res://ui/station_sheets.gd").new(self)
+var wardrobe = preload("res://ui/wardrobe.gd").new(self)
 
 func _ready() -> void:
 	layer = 12
@@ -303,6 +306,9 @@ func _process(delta: float) -> void:
 			toast_text.text = ""
 
 func handle_escape() -> bool:
+	if page == "wardrobe":
+		wardrobe.close()
+		return true
 	if page == "notebook":
 		notebook.close()
 		return true

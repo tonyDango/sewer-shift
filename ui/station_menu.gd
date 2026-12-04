@@ -286,11 +286,14 @@ func show_menu(settings: Dictionary = {}) -> void:
 	label(stub,Rect2(215,88,224,24),"守到闸门重开即可撤班。" if shooter else "每次处决击破一条命。",16,DIM)
 	var start:=button(stage,Rect2(50,508,457,64),"开始值守" if shooter else "挑战首领",func(): u.start_requested.emit(),"lead",31)
 	start.name="StartRun"
-	var setup:=button(stage,Rect2(51,588,168,39),"值勤整备",func(): u._show_settings("menu"),"text",19)
+	var clothes:=button(stage,Rect2(51,588,135,39),"服装更衣室",u.wardrobe.open,"text",19)
+	clothes.name="Wardrobe"
+	var setup:=button(stage,Rect2(223,588,118,39),"值勤整备",func(): u._show_settings("menu"),"text",19)
 	setup.name="Settings"
-	var sep:=u._rect(stage,Rect2(247,597,1,18),Color("#b4a07d88")) as ColorRect
-	sep.rotation=0.22
-	var guide:=button(stage,Rect2(277,588,174,39),"操作手册",func(): u._show_help("menu"),"text",19)
+	for x in [198,365]:
+		var sep:=u._rect(stage,Rect2(x,597,1,18),Color("#b4a07d88")) as ColorRect
+		sep.rotation=0.22
+	var guide:=button(stage,Rect2(393,588,117,39),"操作手册",func(): u._show_help("menu"),"text",19)
 	guide.name="FieldManual"
 	# The basin elevation line echoes the three sluices beneath the real station.
 	for i in 3:
@@ -298,7 +301,7 @@ func show_menu(settings: Dictionary = {}) -> void:
 	label(stage,Rect2(88,659,350,38),"地下排水系统　清淤夜班",14,DUST,true)
 	var close:=button(stage,Rect2(1055,645,177,43),"查看人物近照",u._toggle_portrait,"sign",17)
 	close.name="InspectKeeper"
-	_focus_loop([wet,melee,start,setup,guide,close])
+	_focus_loop([wet,melee,start,clothes,setup,guide,close])
 	start.grab_focus()
 
 func _pick_mode(chosen: String) -> void:
@@ -413,7 +416,7 @@ func _slider(p: Control,y: int,title_value: String,key: String,lo: float,hi: flo
 		var tall:=7.0 if i%4==0 else 3.0
 		u._rect(p,Rect2(541+i*30,y+52,1,tall),Color("#85755597"))
 	var s:=HSlider.new()
-	s.name="Sensitivity" if key=="sensitivity" else "Volume"
+	s.name={"sensitivity":"Sensitivity","volume":"Volume","music_volume":"MusicVolume"}[key]
 	s.accessibility_name=title_value
 	s.focus_mode=Control.FOCUS_ALL
 	s.min_value=lo
@@ -465,7 +468,7 @@ func show_settings(origin: String, focus_target: String = "") -> void:
 	var vals:=[["近战视角","first_person","第一人称","第三人称越肩"],["镜头震动","shake","开启","关闭"],["近战自动轻击","auto","开启","关闭"]]
 	for i in vals.size():
 		var entry:Array=vals[i]
-		var y:=119+75*i
+		var y:=110+62*i
 		label(p,Rect2(539,y,228,54),entry[0],21,SOOT,true,true)
 		var on:=bool(u.config[entry[1]])
 		var name_id:="Option"+str(entry[1])
@@ -473,10 +476,12 @@ func show_settings(origin: String, focus_target: String = "") -> void:
 		toggle.name=name_id
 		controls.append(toggle)
 		_rule(p,539,y+62,486)
-	var sense:=_slider(p,357,"鼠标灵敏度","sensitivity",0.45,2.0,0.05)
-	var volume:=_slider(p,447,"主音量","volume",0.0,1.0,0.01)
+	var sense:=_slider(p,310,"鼠标灵敏度","sensitivity",0.45,2.0,0.05)
+	var volume:=_slider(p,389,"主音量","volume",0.0,1.0,0.01)
+	var music:=_slider(p,468,"配乐音量","music_volume",0.0,1.0,0.01)
 	controls.append(sense)
 	controls.append(volume)
+	controls.append(music)
 	var back:=button(p,Rect2(880,551,143,44),"整备完成",u._return_from_sheet,"tab",19,true,true)
 	back.name="ReturnFromSettings"
 	controls.append(back)

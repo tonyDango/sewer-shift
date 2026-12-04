@@ -7,6 +7,8 @@ const Fight = preload("res://director.gd")
 const Interface = preload("res://interface.gd")
 const Impacts = preload("res://impact_fx.gd")
 const PALETTE := [Color("#75e4ca"), Color("#ffcb72"), Color("#f1a7cd")]
+const Catalog = preload("res://wardrobe_catalog.gd")
+const PumpSoundtrack = preload("res://pump_soundtrack.gd")
 const PREFS := "user://shift.cfg"
 # Read-only location used by releases through v2.5.
 const LEGACY_PREFS := "零号堵塞/shift.cfg"
@@ -19,9 +21,14 @@ const BODY_LAYER := 2
 const HANDS_LAYER := 4
 const ECHO_LAYER := 16
 
+var soundtrack := PumpSoundtrack.new()
+var wardrobe_fill := OmniLight3D.new()
+
 var state: String = "menu":
 	set(value):
 		state = value
+		if soundtrack.is_node_ready():
+			soundtrack.scene_changed(value, mode)
 		if value != "play":
 			for source in hazard_voices:
 				source.stop()
@@ -31,7 +38,7 @@ var state: String = "menu":
 			else:
 				score_voice.stream_paused = value!="play"
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if value == "play" else Input.MOUSE_MODE_VISIBLE
-var prefs := {"accent": 0, "shake": true, "auto": false, "volume": 0.72, "first_person": false, "sensitivity": 1.0}
+var prefs := {"accent": 0, "shake": true, "auto": false, "volume": 0.72, "music_volume": 0.78, "outfit": Catalog.DEFAULT_ID, "first_person": false, "sensitivity": 1.0}
 var records := {"time": 0.0, "kills": 0, "wins": 0, "rush_cleared": 0, "rush_best": 0.0, "rush_wins": 0, "rush7_best": 0.0, "rush7_wins": 0}
 var camera := Camera3D.new()
 var menu_air: Environment
@@ -113,10 +120,13 @@ func _ready() -> void:
 	camera.add_child(portrait_light)
 	camera.add_child(hands)
 	hands.setup(PALETTE[int(prefs.accent)])
+	hands.set_outfit(prefs.outfit)
 	_set_layers(hands, HANDS_LAYER)
 	hands.visible = false
 	_prepare_display()
 	add_child(ui)
+	ui.outfit_previewed.connect(_preview_outfit)
+	ui.outfit_equipped.connect(_equip_outfit)
 	ui.portrait_toggled.connect(_view_portrait)
 	ui.portrait_turned.connect(_turn_portrait)
 	ui.portrait_faced.connect(func(angle: float): portrait_angle = angle)
@@ -134,6 +144,8 @@ func _ready() -> void:
 	fight.struck.connect(_struck)
 	fight.hazard_sounded.connect(_hazard_sound)
 	_audio()
+	add_child(soundtrack)
+	soundtrack.set_level(prefs.music_volume)
 	_menu()
 
 func _bind_controls() -> void:
@@ -185,14 +197,30 @@ func _load_prefs() -> void:
 	prefs.volume = clampf(float(prefs.volume), 0.0, 1.0)
 	prefs.sensitivity = clampf(float(prefs.sensitivity), 0.45, 2.0)
 	prefs.first_person = bool(prefs.first_person)
+	prefs.music_volume = clampf(float(prefs.music_volume), 0.0, 1.0)
+	prefs.outfit = Catalog.find_outfit(str(prefs.outfit)).id
 
 func _save() -> void:
 	var config := ConfigFile.new()
+	if FileAccess.file_exists(PREFS):
+		config.load(PREFS)
 	for key in prefs:
 		config.set_value("settings", key, prefs[key])
 	for key in records:
 		config.set_value("records", key, records[key])
 	config.save(PREFS)
+
+func _preview_outfit(id: String) -> void:
+	Cast.Outfits.apply(mannequin, id)
+
+func _equip_outfit(id: String) -> void:
+	var suit := Catalog.find_outfit(id)
+	if prefs.outfit == suit.id:
+		return
+	prefs.outfit = suit.id
+	hands.set_outfit(prefs.outfit)
+	_set_layers(hands, HANDS_LAYER)
+	_save()
 
 func _settings(value: Dictionary) -> void:
 	var previous_first := bool(prefs.first_person)
@@ -200,6 +228,7 @@ func _settings(value: Dictionary) -> void:
 		if value.has(key):
 			prefs[key] = value[key]
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(prefs.volume), 0.0001)))
+	soundtrack.set_level(prefs.music_volume)
 	Cast.set_accent(mannequin, PALETTE[int(prefs.accent)])
 	fight.set_settings(prefs)
 	if is_instance_valid(fight.hero):
@@ -215,7 +244,7 @@ func _settings(value: Dictionary) -> void:
 func _prepare_display() -> void:
 	add_child(display_set)
 	display_set.position = MENU_ORIGIN
-	mannequin = Cast.make_hero(PALETTE[int(prefs.accent)])
+	mannequin = Cast.make_hero(PALETTE[int(prefs.accent)], prefs.outfit)
 	mannequin.rotation.y = -0.28
 	display_set.add_child(mannequin)
 	for i in 3:
@@ -236,8 +265,15 @@ func _prepare_display() -> void:
 	rim.light_energy = 0.58
 	rim.omni_range = 6.8
 	display_set.add_child(rim)
+	wardrobe_fill.position = Vector3(0.4, 2.15, 2.8)
+	wardrobe_fill.light_color = Color("#fff3de")
+	wardrobe_fill.light_energy = 0.72
+	wardrobe_fill.omni_range = 4.8
+	wardrobe_fill.visible = false
+	display_set.add_child(wardrobe_fill)
 
 func _audio() -> void:
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(prefs.volume), 0.0001)))
 	if DisplayServer.get_name() == "headless":
 		return
 	for cue in ["light","heavy","q","e","ult","hurt","kill","level","click","boss","red","blue_tell","guard","deflect","perfect_deflect","boss_block","boss_deflect","guard_break","boss_break","deathblow","concrete_step","grate_step","jump","dodge","perfect_dodge"]:
@@ -297,7 +333,6 @@ func _audio() -> void:
 	overflow.max_distance = 53.0
 	overflow.volume_db = -18.8
 	overflow.play()
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(prefs.volume), 0.0001)))
 
 func _hazard_sound(cue: String, at: Vector3) -> void:
 	if state != "play" or mode != "shooter" or hazard_voices.is_empty() or not clips.has(cue):
@@ -311,6 +346,10 @@ func _hazard_sound(cue: String, at: Vector3) -> void:
 	source.play()
 
 func _tone(cue: String, strength: float = 1.0) -> void:
+	if cue in ["red", "blue_tell"]:
+		soundtrack.accent(0.68, 0.18)
+	elif cue in ["perfect_dodge", "perfect_deflect", "boss_deflect", "deathblow"]:
+		soundtrack.accent(0.50, 0.30)
 	if not clips.has(cue):
 		return
 	if cue=="perfect_dodge":
@@ -340,6 +379,7 @@ func _feedback(cue: String, power: float) -> void:
 		xp_note = maxf(xp_note,power)
 		return
 	if cue == "ult_ready":
+		soundtrack.accent(0.60, 0.36)
 		ready_pending = true
 		return
 	if cue == "level" and xp_note >= 0.0:
@@ -455,6 +495,23 @@ func _turn_portrait(amount: float) -> void:
 	portrait_angle = wrapf(portrait_angle + amount, -PI, PI)
 
 func _menu_camera() -> void:
+	var trying_on: bool = ui.page == "wardrobe"
+	wardrobe_fill.visible = trying_on
+	if trying_on:
+		# Keep the whole outfit in the open area beside the swatch book.
+		camera.environment = null
+		var bounds := get_viewport().get_visible_rect()
+		var book_height: float = ui.DESIGN.y * ui.stage.scale.y
+		camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(18.4)) * bounds.size.y / book_height))
+		camera.position = MENU_ORIGIN + Vector3(0, 1.35, 4.95)
+		camera.look_at(MENU_ORIGIN + Vector3(0, 1.27, 0))
+		var center: Vector2 = ui.stage.get_global_transform() * Vector2(850, 337)
+		var offset := (center - bounds.get_center()) / maxf(bounds.size.y, 1.0)
+		var height := 2.0 * 4.95 * tan(deg_to_rad(camera.fov * 0.5))
+		camera.position += (-camera.basis.x * offset.x + camera.basis.y * offset.y) * height
+		mannequin.rotation.y = portrait_angle
+		return
+	camera.environment = menu_air
 	var wide := Vector3(0.12 + 0.03*sin(clock*0.16), 1.75, 4.04)
 	var stand := Vector3(0,1.36,5.05).lerp(Vector3(0,2.23,1.11),portrait_detail_mix)
 	var inspect_at := Vector3(0,1.18,0).lerp(Vector3(0,2.255,0.014),portrait_detail_mix)
@@ -728,6 +785,8 @@ func _game_camera(dt: float, snap: bool = false) -> void:
 	ui.set_target_lock(marked != null, uv, mode == "boss_rush" and uv.x >= 0.0)
 	if mode == "shooter":
 		ui.set_water_impact(fight.water.hit_flash,fight.water.kill_flash)
+		if fight.water.hit_flash > 0.10:
+			soundtrack.accent(0.84, 0.07)
 		return
 	var warning: Dictionary = fight.rush.current_tell(fight)
 	var source = warning.get("mob")

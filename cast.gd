@@ -6,6 +6,8 @@ const EnemyVisual = preload("res://enemy_visual.gd")
 static var appendage_meshes: Dictionary = {}
 
 const Wardrobe = preload("res://keeper_body.gd")
+const Outfits = preload("res://wardrobe_models.gd")
+const Catalog = preload("res://wardrobe_catalog.gd")
 
 # Shared geometry is baked per moving body part so a whole creature draws as one mesh.
 static var shapes: Dictionary = {}
@@ -195,8 +197,10 @@ static func _smile(p: Node3D, c: Color, teeth: bool) -> void:
 				indices.append_array(PackedInt32Array([h,h+NX,h+1,h+1,h+NX,h+NX+1]))
 	_part(p,_arrays_mesh(verts,norms,indices),c,Vector3.ZERO)
 
-static func make_hero(accent: Color = Color("#36d9bd")) -> Node3D:
-	return Wardrobe.make_hero(accent)
+static func make_hero(accent: Color = Color("#36d9bd"), outfit: String = Catalog.DEFAULT_ID) -> Node3D:
+	var model := Wardrobe.make_hero(accent)
+	Outfits.apply(model, outfit)
+	return model
 
 static func set_accent(model: Node3D, accent: Color) -> void:
 	Wardrobe.set_accent(model,accent)
