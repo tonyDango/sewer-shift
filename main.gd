@@ -515,13 +515,13 @@ func _menu_camera() -> void:
 	wardrobe_fill.visible = trying_on
 	if trying_on:
 		# The whole figure stands in the open area right of the fabric rail;
-		# the close view frames chest to hem for embroidery and the back tank.
+		# the close view includes the crown, face and jacket from either side.
 		camera.environment = menu_air
 		var bounds := get_viewport().get_visible_rect()
 		var design_height: float = ui.DESIGN.y * ui.stage.scale.y
 		wardrobe_zoom = lerpf(wardrobe_zoom, 1.0 if ui.wardrobe.zoom else 0.0, 1.0 - exp(-10.0 * get_process_delta_time()))
 		var distance := lerpf(4.7, 2.6, wardrobe_zoom)
-		var aim_y := lerpf(1.02, 1.36, wardrobe_zoom)
+		var aim_y := lerpf(1.13, 1.91, wardrobe_zoom)
 		camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(20.5)) * bounds.size.y / design_height))
 		camera.position = MENU_ORIGIN + Vector3(0, aim_y + 0.08, distance)
 		camera.look_at(MENU_ORIGIN + Vector3(0, aim_y, 0))

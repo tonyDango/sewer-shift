@@ -4,13 +4,18 @@ render_mode cull_disabled, unshaded, depth_prepass_alpha;
 // The UV chart is the same one embedded in the editable Blender groom.
 uniform sampler2D pigment : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D flow : repeat_enable, filter_linear_mipmap_anisotropic;
+// The cap hides the groom inside its crown while retaining bangs and nape.
+uniform bool under_crown = false;
+varying float under_band;
 varying vec3 oriented_normal;
 
 void vertex() {
+    under_band = VERTEX.y - (.240 + .065*(VERTEX.z+.05));
     oriented_normal=normalize(MODEL_NORMAL_MATRIX*NORMAL);
 }
 
 void fragment() {
+    if (under_crown && under_band > 0.0) {discard;}
     vec4 cut=texture(pigment,UV);
     vec3 base=cut.rgb;
     float a=(UV.x-.5)*6.2831853;

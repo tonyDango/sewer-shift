@@ -158,7 +158,7 @@ static func symbol(c: Control, id: String, at: Vector2, colour: Color) -> void:
 			points.append(at + Vector2(coords[i], coords[i+1]))
 		c.draw_polyline(points, colour, 2.4, true)
 
-class PumpButton extends Button:
+class PumpButton extends "res://ui/station_button.gd":
 	var look := "line"
 	var selected := false
 	var px := 19
@@ -169,12 +169,16 @@ class PumpButton extends Button:
 	var tint := Color("#f7eed6")
 	var align := HORIZONTAL_ALIGNMENT_LEFT
 	var seed_value := 0
+	var leading_inset := 0.0
 	var travel := 0.0
 	var motion: Tween
 
-	func _shift() -> void:
+	func _shift(active: bool) -> void:
 		if not is_inside_tree(): return
 		if motion: motion.kill()
+		if not active:
+			_travel(0.0)
+			return
 		motion = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		motion.tween_method(_travel, travel, 1.0 if hot() else 0.0, 0.13)
 		queue_redraw()
@@ -191,12 +195,11 @@ class PumpButton extends Button:
 			add_theme_stylebox_override(state, StyleBoxEmpty.new())
 		for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_disabled_color","font_hover_pressed_color"]:
 			add_theme_color_override(state, Color.TRANSPARENT)
-		for changed in [mouse_entered, mouse_exited, focus_entered, focus_exited, button_down, button_up]:
-			changed.connect(_shift)
+		highlight_changed.connect(_shift)
 
 
 	func hot() -> bool:
-		return not disabled and (is_hovered() or has_focus())
+		return not disabled and (highlighted)
 
 	func _draw() -> void:
 		if face == null:
@@ -248,14 +251,16 @@ class PumpButton extends Button:
 				ink = Color("#213b30") if selected else Color("#f2e5bf")
 				x = 11
 			"line", "quiet":
-				x = 15.0 + 5.0*travel
-				if travel > 0.01 or selected:
+				x = leading_inset + 15.0 + 5.0*travel
+				if on:
 					var reach := maxf(travel,0.45 if selected else 0.0)
 					var edge := Color("#ffc572")
 					edge.a = reach
-					draw_polyline(PackedVector2Array([Vector2(3,h*0.5-5),Vector2(9,h*0.5),Vector2(3,h*0.5+5)]),edge,2.4,true)
+					draw_polyline(PackedVector2Array([Vector2(leading_inset+3,h*0.5-5),Vector2(leading_inset+9,h*0.5),Vector2(leading_inset+3,h*0.5+5)]),edge,2.4,true)
 					draw_line(Vector2(x,h-5),Vector2(x+minf(w-x-6,tw)*reach,h-5),edge,2,true)
 					ink = Color("#ffdf9c")
+		if selected and look == "line":
+			draw_circle(Vector2(w-10,h*0.5),3,PumpStyle.WATER)
 		var base := (h + face.get_ascent(px) - face.get_descent(px)) * 0.5 + sink
 		if not hint.is_empty() and hint_face != null:
 			var hint_w := hint_face.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x

@@ -120,6 +120,9 @@ static func _point(sec: Vector4,a: float,kind: String,_side: float) -> Vector3:
 			var throat := smoothstep(2.044,2.061,sec.x)*(1.0-smoothstep(2.121,2.169,sec.x))
 			var lower := 1.0-smoothstep(2.079,2.122,sec.x)
 			var front := smoothstep(-.82,-.10,sz)
+			var waist := smoothstep(2.046,2.105,sec.x)*(1.0-smoothstep(2.185,2.224,sec.x))
+			dx *= (1.0-0.085*waist)
+			dz *= (1.0-0.055*waist)
 			dx *= fitted*(1.0-throat*(.068+.048*lower)*front)
 			offset -= .0050*throat*maxf(sz,0.0)
 			dz *= fitted

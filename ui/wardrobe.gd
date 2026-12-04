@@ -25,7 +25,7 @@ const FIGURE := Vector2(830, 360)
 func _init(owner_ui) -> void:
 	u = owner_ui
 
-class FabricTag extends Button:
+class FabricTag extends "res://ui/station_button.gd":
 	var entry: Dictionary
 	var face: Font
 	var chosen := false
@@ -42,7 +42,7 @@ class FabricTag extends Button:
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
-		var hot := is_hovered() or has_focus()
+		var hot := highlighted
 		var lift := -2.0 if chosen else 0.0
 		var body := Rect2(0, lift, w, h)
 		var seed_value: int = absi(hash(str(entry.id))) % 89

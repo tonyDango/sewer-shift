@@ -87,7 +87,19 @@ def build(display):
         ImageDraw.Draw(img).text((20, 160), ch, font=face, fill=255, anchor="ls")
         mask = np.asarray(img).copy()
         adv = round(face.getlength(ch) * 6.25)
-        if ch == "∞":
+        if ch == "回":
+            # The XiaoWei source maps this character to a solid block. Cut both
+            # enclosures explicitly, preserving the open counters at HUD sizes.
+            mask.fill(0)
+            for points, ink in [
+                ([(32,28),(165,25),(163,152),(30,155)],255),
+                ([(46,42),(149,40),(148,137),(45,139)],0),
+                ([(65,59),(132,58),(130,121),(64,122)],255),
+                ([(79,73),(117,72),(116,107),(78,108)],0),
+            ]:
+                cv2.fillPoly(mask,[np.array(points,np.int32)],ink)
+            adv=1000
+        elif ch == "∞":
             mask.fill(0)
             angles = np.linspace(0, 2 * math.pi, 97)
             curve = np.column_stack(
@@ -171,6 +183,11 @@ def build(display):
     fb.setupPost()
     fb.setupMaxp()
     fb.save(BASE / (family.replace(" ", "") + ".ttf"))
+    for px in (16, 22, 42):
+        rendered = ImageFont.truetype(BASE / (family.replace(" ", "") + ".ttf"), px).getmask("回")
+        bitmap = np.asarray(rendered).reshape(rendered.size[::-1])
+        counters, _ = cv2.findContours((bitmap > 120).astype("uint8"), cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
+        assert len(counters) == 4, (family, px, "回 lost an enclosure")
     missing = [c for c in chars if "\u4e00" <= c <= "\u9fff" and ord(c) not in cmap]
     assert not missing, missing
     print(family, len(cmap))

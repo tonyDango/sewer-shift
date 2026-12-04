@@ -55,9 +55,10 @@ func _draw_book() -> void:
 		var hint := ""
 		if not boss and in_run:
 			hint = "%d / %d" % [routes[i].points, routes[i].cap]
-		var b: Button = u.button(p, Rect2(34 + (40 if not boss else 0), 110 + 50 * i, 300 - (40 if not boss else 0), 44), label_text, _browse.bind(i, 0), "line", 18, i == selection, hint)
+		var b: Button = u.button(p, Rect2(34, 110 + 50 * i, 300, 44), label_text, _browse.bind(i, 0), "line", 18, i == selection, hint)
 		if not boss:
-			u.route_seal(p, Rect2(34, 116 + 50 * i, 32, 32), str(Builds.ROUTES[i]))
+			b.leading_inset = 40
+			u.route_seal(b, Rect2(0, 6, 32, 32), str(Builds.ROUTES[i]))
 		items.append(b)
 		if i == selection:
 			focus = b

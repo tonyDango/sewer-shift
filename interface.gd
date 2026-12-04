@@ -38,6 +38,9 @@ var cinema_top: ColorRect
 var cinema_bottom: ColorRect
 var stage: Control
 var backdrop: ColorRect
+var pointer_navigation := false
+var highlighted_button: Control
+
 var regular: Font = preload("res://ui/type/SluiceInk.ttf")
 var bold := FontVariation.new()
 var numerals: Font = preload("res://ui/type/SluiceSigncut.ttf")
@@ -319,7 +322,24 @@ func show_notice(message: String, tint: Color = PAPER) -> void:
 		toast_text.text = message
 		toast_time = 1.5
 
+# Mouse hits and keyboard focus are separate in Godot. Resolve a single visual
+# target after GUI dispatch, including on paused pages and after a page rebuild.
+func _update_highlight() -> void:
+	var viewport := get_viewport()
+	var target := viewport.gui_get_hovered_control() if pointer_navigation else viewport.gui_get_focus_owner()
+	while is_instance_valid(target) and target != stage and not target.has_method("set_highlight"):
+		target = target.get_parent_control()
+	var next: Control = target if target and target.has_method("set_highlight") else null
+	if next and ((next is BaseButton and next.disabled) or not stage.is_ancestor_of(next) or not next.is_visible_in_tree()):
+		next = null
+	if is_instance_valid(highlighted_button) and highlighted_button != next:
+		highlighted_button.set_highlight(false)
+	highlighted_button = next
+	if next:
+		next.set_highlight(true)
+
 func _process(delta: float) -> void:
+	if page != "hud": _update_highlight()
 	if toast_time > 0 and is_instance_valid(toast_text):
 		toast_time = maxf(0,toast_time-delta)
 		toast_text.modulate.a = minf(1,toast_time*3)
@@ -344,6 +364,12 @@ func handle_escape() -> bool:
 	return false
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouse or event is InputEventScreenTouch:
+		pointer_navigation = true
+	elif event is InputEventKey and event.pressed or event is InputEventJoypadButton and event.pressed:
+		pointer_navigation = false
+	elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.5:
+		pointer_navigation = false
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	if event.keycode == KEY_ESCAPE and handle_escape():

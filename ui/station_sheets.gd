@@ -90,7 +90,7 @@ func confirm_leave(again: bool) -> void:
 
 # One card per school: the body is dyed in the school's colour, the header
 # band is the colour at full strength with the school's sticker logo on it.
-class ModCard extends Button:
+class ModCard extends "res://ui/station_button.gd":
 	var route := ""
 	var face: Font
 	var tilt := 0.0
@@ -104,13 +104,11 @@ class ModCard extends Button:
 			add_theme_stylebox_override(state, StyleBoxEmpty.new())
 		for changed in [mouse_entered, mouse_exited, focus_entered, focus_exited, button_down, button_up]:
 			changed.connect(queue_redraw)
-		for changed in [mouse_entered,mouse_exited,focus_entered,focus_exited]:
-			changed.connect(_settle)
+		highlight_changed.connect(_settle)
 		resized.connect(func(): pivot_offset = size * 0.5)
 		rotation = tilt
 
-	func _settle() -> void:
-		var on := is_hovered() or has_focus()
+	func _settle(on: bool) -> void:
 		if not is_inside_tree(): return
 		if slide: slide.kill()
 		slide = create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -118,7 +116,7 @@ class ModCard extends Button:
 		slide.parallel().tween_property(self, "scale", Vector2.ONE * (1.035 if on else 1.0), 0.18)
 
 	func _draw() -> void:
-		var on := is_hovered() or has_focus()
+		var on := highlighted
 		var w := size.x
 		var h := size.y
 		var sink := 2.0 if is_pressed() else 0.0

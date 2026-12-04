@@ -127,7 +127,7 @@ class DiversionSign extends Enamel:
 		for b in [Vector2(18, 18), Vector2(size.x - 18, 18), Vector2(18, size.y - 18), Vector2(size.x - 18, size.y - 18)]:
 			bolt(b, 18.0 if b.y < 40 else 0.0)
 
-class Branch extends Button:
+class Branch extends "res://ui/station_button.gd":
 	var mode_id := "shooter"
 	var heading := ""
 	var note := ""
@@ -144,7 +144,9 @@ class Branch extends Button:
 			add_theme_color_override(state, Color.TRANSPARENT)
 		for changed in [mouse_entered, mouse_exited, focus_entered, focus_exited, button_down, button_up]:
 			changed.connect(_changed)
-		mouse_entered.connect(grab_focus)
+		highlight_changed.connect(func(active: bool):
+			_changed()
+			if active and not has_focus(): grab_focus())
 
 	func _changed() -> void:
 		queue_redraw()
@@ -152,7 +154,7 @@ class Branch extends Button:
 			sign.queue_redraw()
 
 	func hot() -> bool:
-		return is_hovered() or has_focus()
+		return highlighted
 
 	func _draw() -> void:
 		var on := hot()
@@ -371,7 +373,7 @@ func _slider(p: Control, y: float, title_value: String, key: String, lo: float, 
 	var scale = Style.Scale.new()
 	scale.steps = 20
 	u._place(scale, p, Rect2(561, y + 65, 330, 6))
-	var s := HSlider.new()
+	var s := preload("res://ui/station_slider.gd").new()
 	s.name = {"sensitivity":"Sensitivity","volume":"Volume","music_volume":"MusicVolume"}[key]
 	s.accessibility_name = title_value
 	s.focus_mode = Control.FOCUS_ALL
@@ -389,16 +391,11 @@ func _slider(p: Control, y: float, title_value: String, key: String, lo: float, 
 	s.add_theme_stylebox_override("slider", groove)
 	s.add_theme_stylebox_override("grabber_area", filled)
 	s.add_theme_stylebox_override("grabber_area_highlight", filled)
-	var focus := StyleBoxFlat.new()
-	focus.draw_center = false
-	focus.border_color = Style.BRASS
-	focus.set_border_width_all(0)
-	focus.border_width_left = 3
-	focus.expand_margin_left = 12
-	s.add_theme_stylebox_override("focus", focus)
-	var knob := _knob(false)
-	s.add_theme_icon_override("grabber", knob)
-	s.add_theme_icon_override("grabber_highlight", _knob(true))
+	s.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	s.rest_knob = _knob(false)
+	s.active_knob = _knob(true)
+	s.add_theme_icon_override("grabber", s.rest_knob)
+	s.add_theme_icon_override("grabber_highlight", s.rest_knob)
 	u._place(s, p, Rect2(556, y + 40, 339, 24))
 	s.value_changed.connect(func(v: float):
 		u.config[key] = v

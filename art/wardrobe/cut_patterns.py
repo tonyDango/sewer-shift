@@ -1,4 +1,4 @@
-"""Build the twelve rig-fitted outfit GLBs in character/outfits.
+"""Build the rig-fitted outfit GLBs in character/outfits.
 
 Run with Python, NumPy and Pillow from any directory. Silhouettes are cut around
 the hero's actual Godot shoulder, elbow, hip, knee, and ankle pivots.
@@ -8,6 +8,7 @@ from pathlib import Path
 import json
 
 import numpy as np
+from headwear import make as fit_headwear
 from cloth_mesh import Pattern, write_weave, export
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -15,6 +16,7 @@ OUT=ROOT/'character'/'outfits'
 
 # hem, chest ease, sleeve hem width, cuff width, surface roughness
 CUTS={
+    'frontier': (1.29,.003,.104,.069,.81),
     'harbor': (1.17,.010,.112,.094,.86), 'relay': (1.29,-.032,.087,.061,.63),
     'rescue': (1.17,.025,.134,.106,.82), 'ronin': (1.18,.005,.190,.063,.93),
     'pilot': (1.26,.020,.120,.083,.52), 'polar': (1.20,.032,.135,.113,.64),
@@ -146,7 +148,7 @@ class Garment:
                 (-.058,.126+max(0,sleeve-.12)*.22,.132,0),(.013,.123,.127,0),(.061,.08,.096,0),(.084,.004,.005,0)]
         if short:
             rows[0]=(-.465,sleeve,sleeve*.88,0);rows[1]=(-.422,sleeve*.99,sleeve*.86,0)
-        g.rings(SHELL,rows,flutes=.0025)
+        g.rings(SECOND if kind=="frontier" else SHELL,rows,flutes=.0025)
         def band(joint,mat,y0,y1,w,d):
             g.joint=joint+side
             g.rings(mat,[(y0,w*.985,d*.985,0),(y0+.004,w,d,0),(y1-.004,w,d,0),(y1,w*.985,d*.985,0)],n=28)
@@ -155,7 +157,7 @@ class Garment:
             rows=[(-.351,cuff*.72,cuff*.74,0),(-.305,cuff,cuff*1.01,-.003),
                   (-.224,cuff*1.05,cuff*1.08,-.003),(-.105,max(.082,cuff*1.13),max(.085,cuff*1.13),0),
                   (-.028,max(.088,cuff*1.10),max(.088,cuff*1.10),0),(.032,.080,.086,0)]
-            g.rings(SHELL if kind not in ('relay','signal','diver') else SECOND,rows,n=32,flutes=.002)
+            g.rings(SHELL if kind not in ('relay','signal','diver','frontier') else SECOND,rows,n=32,flutes=.002)
         band('Elbow',SECOND,-.325,-.281,max(.064,cuff*.94),max(.064,cuff*.94))
         if short:
             band('Shoulder',SECOND,-.459,-.409,sleeve*1.01,sleeve*.89)
@@ -231,6 +233,9 @@ def trousers(g,kind,side):
               (-.166,knee*1.11,knee*1.24,-.010),(-.048,knee*1.02,knee*1.13,.001),
               (-.006,knee*.99,knee*1.09,.003)]
     rows=np.array([(y-.562,w,d,z+.011) for y,w,d,z in base]+top)
+    if kind=='frontier':
+        # Tuck denim inside the tall moving boot shaft.
+        rows[:,1:3] *= np.interp(rows[:,0],[-1.12,-.93,-.84],[.64,.69,1.])[:,None]
     def section(y):
         return (y,*[np.interp(y,rows[:,0],rows[:,i]) for i in (1,2,3)])
     ys=np.unique(np.r_[rows[:,0],np.linspace(-.68,-.43,14)])
@@ -262,13 +267,13 @@ def trousers(g,kind,side):
 
 
 def boots(g,kind,side):
-    if kind not in ('harbor','rescue','diver','rider','polar','regent','ronin','noir'):
+    if kind not in ('harbor','rescue','diver','rider','polar','regent','ronin','noir','frontier'):
         return
     g.joint='Ankle'+side
     sole=LINING if kind!='polar' else SECOND
-    leather=LINING if kind in ('regent','ronin','diver','noir','harbor') else SECOND
+    leather=SHELL if kind=='frontier' else LINING if kind in ('regent','ronin','diver','noir','harbor') else SECOND
     height={'regent':.18,'diver':.23,'rescue':.26,'rider':.165,'polar':.185,
-            'ronin':.143,'noir':.095,'harbor':.074}[kind]
+            'ronin':.143,'noir':.095,'harbor':.074,'frontier':.198}[kind]
     last=[(-.09,.101,.198,.066),(-.065,.105,.199,.067),(-.047,.106,.193,.065),
           (-.026,.103,.184,.061),(.004,.096,.155,.037),(.041,.088,.132,.012),
           (.071,.085,.107,-.001),(height-.012,.088+height*.065,.105+height*.055,-.001),
@@ -289,7 +294,11 @@ def boots(g,kind,side):
             if (abs(x/w)**2.15+abs((z-centre)/d)**2.17)>1:
                 return y+.003
         return height+.004
-    if kind in ('rider','regent','harbor','noir'):
+    if kind=='frontier':
+        for side_sign in (-1,1):
+            path=[(side_sign*x,upper_y(x,z),z) for x,z in [(.073,.167),(.050,.176),(.029,.173),(0,.151)]]
+            g.pipe(IVORY,path,.0027,6)
+    elif kind in ('rider','regent','harbor','noir'):
         path=[(x,upper_y(x,.181-.28*abs(x)),.181-.28*abs(x)) for x in np.linspace(-.079,.079,15)]
         g.pipe(sole,path,.0032,7)
         for k in range(3):
@@ -321,7 +330,24 @@ def breathing_tank(g,x,y,r,height,mat):
 def detail(w):
     g=w.g
     k=w.style
-    if k=='harbor':
+    if k=='frontier':
+        # Indigo shirt shows between two saddle-leather vest fronts.
+        w.panel(SECOND,[(1.29,-.086,.086),(1.70,-.060,.060),(2.035,-.183,.183)],lift=.013)
+        for side in (-1,1):
+            def mirror(rows):
+                return [(y,min(x*side,z*side),max(x*side,z*side)) for y,x,z in rows]
+            w.panel(SHELL,mirror([(1.31,.077,.117),(1.36,.066,.235),(1.62,.057,.277),
+                                 (1.76,.063,.264),(1.96,.171,.229),(2.018,.176,.207)]),lift=.030,edge=SHELL)
+            w.stitch(IVORY,[(side*x,y) for x,y in [(.071,1.668),(.142,1.644),(.200,1.672),(.257,1.68)]],radius=.0034,lift=.042)
+            w.pocket(side*.175,1.46,.095,.078,SHELL)
+            w.stitch(BAND,[(side*.08,1.935),(side*.19,1.862),(side*.27,1.92)],-1,.005)
+        for y in [1.46,1.55,1.65,1.75,1.84]: w.button(0,y,IVORY,.007)
+        w.hem(1.305,.050,LINING)
+        g.box(METAL,(0,1.336,.206),(.091,.051,.014),.009)
+        g.box(SHELL,(0,1.336,.216),(.066,.028,.008),.006)
+        w.collar(BAND,.014)
+        w.panel(BAND,[(1.817,-.005,.006),(1.90,-.057,.061),(2.015,-.128,.119),(2.05,-.106,.109)],lift=.039)
+    elif k=='harbor':
         w.lapels(SECOND,.105)
         # Sailor collar folds over the back yoke with three sewn stripes.
         w.panel(SECOND,[(1.72,-.20,.20),(1.75,-.233,.233),(1.98,-.243,.243),(2.034,-.15,.15)],-1,.018)
@@ -495,6 +521,7 @@ def build_all():
         shell,secondary,trim=(choice[slot].lstrip('#') for slot in ('primary','secondary','trim'))
         suit=Garment(key)
         detail(suit)
+        fit_headwear(suit.g,key)
         for side in ('L','R'):
             suit.lengthwise(side)
         palette=[(SHELL,shell,.78,.0),(SECOND,secondary,.73,.015),(BAND,trim,.51,.13),
