@@ -1,7 +1,7 @@
 extends Control
 
-const RED := Color("#ff926e")
-const BLUE := Color("#8cd9ff")
+const RED := Color("#ff6a48")
+const BLUE := Color("#5ccfff")
 const IVORY := Color("#eadbbb")
 const DARK := Color("#17221ef2")
 var pattern: Array = []

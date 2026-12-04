@@ -12,9 +12,10 @@ Windows 游戏程序嵌入 Godot Engine。引擎采用 MIT 许可。Copyright ©
 | --- | --- | --- |
 | Station Ledger Serif 界面字体 | Noto Serif SC 的静态字重子集，已改名。Copyright © 2017–2023 Adobe。 | [SIL Open Font License 1.1](ui/type/OFL.txt) |
 | ZCOOL XiaoWei | 旧版界面用字。Copyright © 2018 The ZCOOL XiaoWei Project Authors。 | [SIL Open Font License 1.1](ui/type/OFL.txt) |
-| 标题中文字形 | Ma Shan Zheng，Copyright © 2018 The Ma Shan Zheng Project Authors。标题将四个字的轮廓转换为固定 SVG 路径。 | [SIL Open Font License 1.1](licenses/ma-shan-zheng-OFL.txt) |
+| 标题中文字形（v3.0 起） | 取自 Station Ledger Serif（Noto Serif SC 子集）的轮廓，经 `art/wordmark/build_wordmark.py` 加入手绘抖动和镂空桥后输出为 `ui/wordmark.svg`。Copyright © 2017–2023 Adobe。 | [SIL Open Font License 1.1](ui/type/OFL.txt) |
+| 标题中文字形（v1.4–v2.9） | Ma Shan Zheng，Copyright © 2018 The Ma Shan Zheng Project Authors。 | [SIL Open Font License 1.1](licenses/ma-shan-zheng-OFL.txt) |
 
-标题右侧的呕吐脸由项目的 SVG 曲线路径绘制，与四个中文字共用同一张标题图。游戏在系统中查询到的其他界面字体由操作系统提供。
+标题右侧的呕吐脸、搪瓷站牌、分流指示牌、六系喷头标志和界面图形均由项目代码绘制。游戏在系统中查询到的其他界面字体由操作系统提供。
 
 ## 泵站材质
 
@@ -37,4 +38,4 @@ Windows 游戏程序嵌入 Godot Engine。引擎采用 MIT 许可。Copyright ©
 
 更衣室的十二种服装造型及菜单、生存、连战配乐均为本项目原创。
 
-泵房底噪、脚步、金属弹刀和水枪命中声等音效在项目制作过程中合成。改装手册的器材插图 `ui/press_atlas.png` 使用图像生成工具为本项目制作。
+泵房底噪、脚步、金属弹刀和水枪命中声等音效在项目制作过程中合成。v2.2–v2.9 改装手册的器材插图 `ui/press_atlas.png` 使用图像生成工具为本项目制作，v3.0 起界面不再使用该插图。

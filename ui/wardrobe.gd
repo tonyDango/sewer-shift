@@ -1,169 +1,205 @@
 extends RefCounted
 
+# The changing room gives the screen to the figure. Fabric tags sit in a
+# narrow rail on the left; the outfit being tried on is framed in brass, the
+# one being worn carries a corner tag.
 const Catalog = preload("res://wardrobe_catalog.gd")
-const Print = preload("res://ui/station_menu.gd")
-const CHARCOAL := Color("#252d28")
-const TWILL := Color("#d7c8a5")
-const SEAM := Color("#97886b")
-const INK := Color("#302e25")
-const RUST := Color("#9b4531")
+const Style = preload("res://ui/pump_style.gd")
 
 var u
 var selection := ""
 var samples := {}
+var zoom := false
 var garment_name: Label
 var materials: Label
 var description: Label
-var worn_label: Label
+var status: Label
 var equip_button: Button
+var view_button: Button
+var facing_button: Button
+var facing_back := false
+
+# Where the figure stands on the 1280x720 design canvas.
+const FIGURE := Vector2(830, 360)
 
 func _init(owner_ui) -> void:
 	u = owner_ui
 
-# A stitched sample-book cover with a soft cloth edge and brass press studs.
-class SampleBoard extends Print.Surface:
-	func _draw() -> void:
-		var w := size.x
-		var h := size.y
-		tooth_sheet(Rect2(4,7,w-4,h-7),Color("#111713d1"),97)
-		tooth_sheet(Rect2(0,0,w-5,h-7),Color("#313d35"),318)
-		tooth_sheet(Rect2(8,9,w-22,h-28),Color("#d7c8a5"),717)
-		grain(Rect2(12,12,w-31,h-37),1250,Color("#6a634a30"),97)
-		for y in range(17,int(h)-22,8):
-			draw_line(Vector2(13,y),Vector2(13,y+3),Color("#796b52"),1.0)
-		for x in range(18,int(w)-21,8):
-			draw_line(Vector2(x,h-26),Vector2(x+4,h-26),Color("#887b60"),1.0)
-		for y in [91,466]:
-			draw_line(Vector2(26,y),Vector2(w-32,y),Color("#8a7d61"),1.0)
-		for p in [Vector2(18,18),Vector2(w-22,18),Vector2(w-22,h-24)]:
-			rivet(p,3.0)
-
-class FabricSample extends Button:
+class FabricTag extends Button:
 	var entry: Dictionary
-	var lettering: Font
+	var face: Font
 	var chosen := false
 	var worn := false
 
 	func _ready() -> void:
-		flat = true
 		focus_mode = Control.FOCUS_ALL
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		for state in ["normal","hover","pressed","hover_pressed","focus","disabled"]:
-			add_theme_stylebox_override(state,StyleBoxEmpty.new())
-		for changed in [mouse_entered,mouse_exited,focus_entered,focus_exited,button_down,button_up]:
+			add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		for changed in [mouse_entered, mouse_exited, focus_entered, focus_exited, button_down, button_up]:
 			changed.connect(queue_redraw)
 
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
 		var hot := is_hovered() or has_focus()
-		var bg := Color("#37483d") if chosen else (Color("#e9ddc0") if hot else Color("#cabc9c"))
-		draw_rect(Rect2(1,2,w-1,h-2),Color("#786e56"))
-		draw_rect(Rect2(0,0,w-2,h-3),bg)
-		draw_line(Vector2(3,h-5),Vector2(w-5,h-5),Color("#867b6166"),1.0)
+		var lift := -2.0 if chosen else 0.0
+		var body := Rect2(0, lift, w, h)
+		var seed_value: int = absi(hash(str(entry.id))) % 89
+		if chosen:
+			Style.ink(self, Style.blob(Rect2(-5, -5 + lift, w + 10, h + 10), 18.0, seed_value + 2, 1.2), Style.BRASS, Style.INK, 2.5, Vector2.ZERO)
+		Style.ink(self, Style.blob(body, 14.0, seed_value, 1.2), Color("#1d3f39") if chosen or hot else Color("#132a26e8"), Style.INK, 2.5, Vector2(3, 4))
+		# Swatch: a pinked fabric circle, main cloth over second cloth, with trim stitches.
 		var upper := Color(str(entry.primary))
 		var lower := Color(str(entry.secondary))
 		var trim := Color(str(entry.trim))
-		var y := floorf((h-25)*0.5)
-		draw_rect(Rect2(7,y,32,24),Color("#726d59"))
-		draw_colored_polygon(PackedVector2Array([Vector2(8,y+1),Vector2(37,y+1),
-			Vector2(36,y+19),Vector2(32,y+22),Vector2(8,y+21)]),upper)
-		draw_colored_polygon(PackedVector2Array([Vector2(8,y+17),Vector2(37,y+5),
-			Vector2(36,y+19),Vector2(32,y+22),Vector2(8,y+21)]),lower)
-		draw_line(Vector2(9,y+16),Vector2(36,y+5),trim,2.3,true)
-		for x in [12,18,24,30]:
-			draw_line(Vector2(x,y+3),Vector2(x+2,y+3),Color("#ffffff6b"),1.0)
-		var font_size := 19
-		var fg := Color("#fff1d0") if chosen else Color("#332f25")
-		var baseline := (h+lettering.get_ascent(font_size)-lettering.get_descent(font_size))*0.5-1.0
-		draw_string(lettering,Vector2(47,baseline),str(entry.name),HORIZONTAL_ALIGNMENT_LEFT,
-			w-(73 if worn else 54),font_size,fg)
+		var c := Vector2(h * 0.5 + 2, h * 0.5 + lift)
+		var rad := h * 0.5 - 7.0
+		var pinked := PackedVector2Array()
+		var lower_half := PackedVector2Array()
+		for k in 28:
+			var ang := TAU * k / 28.0
+			var p := c + Vector2.RIGHT.rotated(ang) * (rad + (2.0 if k % 2 == 0 else -0.5))
+			pinked.append(p)
+		Style.ink(self, pinked, upper, Style.INK, 2.0, Vector2(1, 2))
+		for k in 15:
+			var ang := -0.35 + PI * k / 14.0
+			lower_half.append(c + Vector2.RIGHT.rotated(ang) * (rad - 1.0))
+		draw_colored_polygon(lower_half, lower)
+		var a := c + Vector2.RIGHT.rotated(-0.35) * (rad - 4.0)
+		var b := c + Vector2.RIGHT.rotated(PI - 0.35) * (rad - 4.0)
+		for i in 5:
+			draw_line(a.lerp(b, i / 5.0), a.lerp(b, (i + 0.55) / 5.0), trim, 2.0, true)
+		var ink := Color("#f1e8d0") if chosen or hot else Color("#bdb8a3")
+		if face:
+			draw_string(face, Vector2(h + 2, h * 0.5 + 6 + lift), str(entry.name), HORIZONTAL_ALIGNMENT_LEFT, w - h - 8, 16, ink)
+		if hot and not chosen:
+			Style.squiggle(self, Vector2(h + 2, h - 8 + lift), minf(w - h - 12, 64.0), Style.BRASS, 2.0, 1.5)
 		if worn:
-			var p := Vector2(w-15,h*0.5-1.0)
-			var copper := Color("#efc079") if chosen else Color("#81402e")
-			draw_arc(p,7.5,0,TAU,22,copper,1.2,true)
-			draw_polyline(PackedVector2Array([p+Vector2(-4,0),p+Vector2(-1,3),p+Vector2(4,-3)]),copper,1.8,true)
-		if hot:
-			draw_line(Vector2(1,2),Vector2(1,h-4),Color("#b75335"),3.0)
+			# Round sticker: the outfit currently worn.
+			var p := Vector2(w - 4, 4 + lift)
+			draw_circle(p + Vector2(1, 2), 10.0, Style.INK)
+			draw_circle(p, 10.0, Color("#f7eed6"))
+			draw_arc(p, 10.0, 0, TAU, 20, Style.INK, 2.0, true)
+			draw_polyline(PackedVector2Array([p + Vector2(-5, 0), p + Vector2(-1.5, 3.5), p + Vector2(5, -3.5)]), Style.INK, 2.4, true)
 
 func open() -> void:
-	var worn: Dictionary = Catalog.find_outfit(str(u.config.get("outfit",Catalog.DEFAULT_ID)))
+	var worn: Dictionary = Catalog.find_outfit(str(u.config.get("outfit", Catalog.DEFAULT_ID)))
 	selection = str(worn.id)
+	zoom = false
+	facing_back = false
 	u.portrait_detail = false
-	u._clear("wardrobe",0.06)
+	u._clear("wardrobe", 0.0)
+	u.close_portrait = true
 	u.portrait_toggled.emit(true)
+	u.portrait_faced.emit(0.0)
 	u.outfit_previewed.emit(selection)
 	_build()
 	_refresh()
 	samples[selection].grab_focus()
 
 func close() -> void:
-	var worn: Dictionary = Catalog.find_outfit(str(u.config.get("outfit",Catalog.DEFAULT_ID)))
+	var worn: Dictionary = Catalog.find_outfit(str(u.config.get("outfit", Catalog.DEFAULT_ID)))
 	u.outfit_previewed.emit(str(worn.id))
+	u.close_portrait = false
+	zoom = false
 	u.portrait_toggled.emit(false)
 	samples.clear()
 	u.show_menu()
-	var opener := u.stage.get_node_or_null("Wardrobe") as Button
+	var opener := u.stage.find_child("Wardrobe", true, false) as Button
 	if opener != null:
 		opener.grab_focus()
 
 func _build() -> void:
-	var board := SampleBoard.new()
-	u._place(board,u.stage,Rect2(24,18,456,687))
-	u.menu.label(board,Rect2(29,24,243,58),"更衣室",42,INK,true,true)
-	worn_label = u.menu.label(board,Rect2(219,35,201,39),"",15,Color("#5c5545"),true)
-	worn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var rail := ColorRect.new()
+	rail.color = Color("#0a100ee6")
+	rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	u._place(rail, u.stage, Rect2(-400, 0, 790, 720))
+	rail.set_meta("design_origin", Vector2(-400, 0))
+	u.title(u.stage, Rect2(46, 34, 200, 44), "更衣", 32)
 	samples.clear()
 	var buttons := []
-	var new_index := 0
+	var i := 0
 	for item: Dictionary in Catalog.OUTFITS:
-		var box := Rect2(27,101,395,40)
-		if str(item.id) != Catalog.DEFAULT_ID:
-			var column := new_index % 2
-			var row := floori(new_index / 2.0)
-			box = Rect2(27+column*202,154+row*50,193,41)
-			new_index += 1
-		var sample := FabricSample.new()
-		sample.name = "Sample_" + str(item.id)
-		sample.entry = item
-		sample.lettering = u.bold
-		sample.pressed.connect(_select.bind(str(item.id)))
-		u._place(sample,board,box)
-		samples[str(item.id)] = sample
-		buttons.append(sample)
-	garment_name = u.menu.label(board,Rect2(27,473,393,46),"",30,INK,true,true)
-	materials = u.menu.label(board,Rect2(29,518,386,24),"",15,RUST,true)
-	description = u._paragraph(board,Rect2(29,550,387,60),"",18,Color("#4c493d"))
-	equip_button = u.menu.button(board,Rect2(27,613,216,49),"穿上这套",_equip,"lead",22)
+		var col := i % 2
+		var row := floori(i / 2.0)
+		var tag := FabricTag.new()
+		tag.name = "Sample_" + str(item.id)
+		tag.entry = item
+		tag.face = u.bold
+		tag.accessibility_name = str(item.name)
+		tag.pressed.connect(_select.bind(str(item.id)))
+		u._place(tag, u.stage, Rect2(46 + col * 164, 96 + row * 52, 156, 44))
+		samples[str(item.id)] = tag
+		buttons.append(tag)
+		i += 1
+	garment_name = u.title(u.stage, Rect2(46, 468, 320, 38), "", 26)
+	materials = u._label(u.stage, Rect2(46, 504, 320, 22), "", 14, Style.DIM)
+	description = u._paragraph(u.stage, Rect2(46, 532, 320, 50), "", 15, Style.BONE)
+	status = u._label(u.stage, Rect2(46, 584, 320, 22), "", 14, Style.BRASS, true)
+	equip_button = u.button(u.stage, Rect2(46, 620, 150, 50), "穿上", _equip, "plate", 20)
 	equip_button.name = "EquipOutfit"
-	var back: Button = u.menu.button(board,Rect2(278,617,145,41),"返回主菜单",close,"tab",18,true)
+	var back: Button = u.button(u.stage, Rect2(214, 624, 140, 42), "返回", close, "line", 18, false, "Esc")
 	back.name = "LeaveWardrobe"
-	buttons.append_array([equip_button,back])
+	buttons.append_array([equip_button, back])
 	var spin := Control.new()
 	spin.name = "TurnMannequin"
 	spin.mouse_filter = Control.MOUSE_FILTER_STOP
 	spin.mouse_default_cursor_shape = Control.CURSOR_DRAG
 	spin.gui_input.connect(_spin)
-	u._place(spin,u.stage,Rect2(486,10,788,609))
-	var turns := [
-		["向左转",func(): u.portrait_turned.emit(-PI/5.0)],
-		["正面",func(): u.portrait_faced.emit(0.0)],
-		["背面",func(): u.portrait_faced.emit(PI)],
-		["向右转",func(): u.portrait_turned.emit(PI/5.0)]]
-	for i in turns.size():
-		var turn: Button = u.menu.button(u.stage,Rect2(628+i*116,639,105,41),
-			turns[i][0],turns[i][1],"sign",17)
-		turn.name = "WardrobeTurn%d" % i
-		buttons.append(turn)
-	u.menu._focus_loop(buttons)
+	u._place(spin, u.stage, Rect2(420, 0, 860, 620))
+	var turn_left: Button = u.button(u.stage, Rect2(FIGURE.x - 230, 650, 96, 40), "← 转", func(): u.portrait_turned.emit(-PI / 6.0), "quiet", 17)
+	facing_button = u.button(u.stage, Rect2(FIGURE.x - 108, 650, 96, 40), "看背面", _flip, "quiet", 17)
+	view_button = u.button(u.stage, Rect2(FIGURE.x + 12, 650, 96, 40), "近看", _toggle_zoom, "quiet", 17)
+	var turn_right: Button = u.button(u.stage, Rect2(FIGURE.x + 134, 650, 96, 40), "转 →", func(): u.portrait_turned.emit(PI / 6.0), "quiet", 17)
+	for b in [turn_left, facing_button, view_button, turn_right]:
+		b.align = HORIZONTAL_ALIGNMENT_CENTER
+	turn_left.name = "WardrobeTurnLeft"
+	turn_right.name = "WardrobeTurnRight"
+	facing_button.name = "WardrobeFacing"
+	view_button.name = "WardrobeZoom"
+	buttons.append_array([turn_left, facing_button, view_button, turn_right])
+	_focus_grid(buttons)
+
+func _focus_grid(buttons: Array) -> void:
+	var tags := samples.values()
+	for k in tags.size():
+		var t: Control = tags[k]
+		var up := k - 2
+		var down := k + 2
+		t.focus_neighbor_top = t.get_path_to(tags[up] if up >= 0 else tags[k])
+		t.focus_neighbor_bottom = t.get_path_to(tags[down] if down < tags.size() else equip_button)
+		t.focus_neighbor_left = t.get_path_to(tags[k - 1] if k % 2 == 1 else tags[k])
+		t.focus_neighbor_right = t.get_path_to(tags[k + 1] if k % 2 == 0 and k + 1 < tags.size() else facing_button)
+	for k in buttons.size():
+		var c: Control = buttons[k]
+		c.focus_next = c.get_path_to(buttons[(k + 1) % buttons.size()])
+		c.focus_previous = c.get_path_to(buttons[posmod(k - 1, buttons.size())])
+	equip_button.focus_neighbor_top = equip_button.get_path_to(tags[tags.size() - 1])
 
 func _spin(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
-		u.portrait_turned.emit(event.relative.x*0.012)
+		u.portrait_turned.emit(event.relative.x * 0.012)
 	elif event is InputEventScreenDrag:
-		u.portrait_turned.emit(event.relative.x*0.012)
+		u.portrait_turned.emit(event.relative.x * 0.012)
+	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		var closer: bool = event.button_index == MOUSE_BUTTON_WHEEL_UP
+		if closer != zoom:
+			_toggle_zoom()
+
+func _flip() -> void:
+	facing_back = not facing_back
+	u.portrait_faced.emit(PI if facing_back else 0.0)
+	facing_button.caption = "看正面" if facing_back else "看背面"
+	facing_button.queue_redraw()
+
+func _toggle_zoom() -> void:
+	zoom = not zoom
+	view_button.caption = "全身" if zoom else "近看"
+	view_button.queue_redraw()
 
 func _select(id: String) -> void:
+	u.click()
 	if id == selection:
 		return
 	selection = id
@@ -171,7 +207,7 @@ func _select(id: String) -> void:
 	_refresh()
 
 func _equip() -> void:
-	if selection == str(u.config.get("outfit",Catalog.DEFAULT_ID)):
+	if selection == str(u.config.get("outfit", Catalog.DEFAULT_ID)):
 		return
 	u.config["outfit"] = selection
 	u.outfit_equipped.emit(selection)
@@ -179,19 +215,21 @@ func _equip() -> void:
 	samples[selection].grab_focus()
 
 func _refresh() -> void:
-	var worn: Dictionary = Catalog.find_outfit(str(u.config.get("outfit",Catalog.DEFAULT_ID)))
+	var worn: Dictionary = Catalog.find_outfit(str(u.config.get("outfit", Catalog.DEFAULT_ID)))
 	var preview: Dictionary = Catalog.find_outfit(selection)
-	worn_label.text = "已穿　" + str(worn.name)
 	garment_name.text = str(preview.name)
 	materials.text = str(preview.material)
 	description.text = str(preview.desc)
-	equip_button.disabled = str(worn.id) == selection
-	equip_button.text = "已穿戴" if equip_button.disabled else "穿上这套"
+	var wearing := str(worn.id) == selection
+	status.text = "正穿着" if wearing else "试穿中　·　身上是 %s" % str(worn.name)
+	status.add_theme_color_override("font_color", Style.BRASS if wearing else Style.DIM)
+	equip_button.disabled = wearing
+	equip_button.text = "已穿上" if wearing else "穿上"
 	equip_button.accessibility_name = equip_button.text
-	equip_button.modulate.a = 0.63 if equip_button.disabled else 1.0
+	equip_button.queue_redraw()
 	for id: String in samples:
-		var sample: FabricSample = samples[id]
-		sample.chosen = id == selection
-		sample.worn = id == str(worn.id)
-		sample.accessibility_name = str(sample.entry.name) + ("，已穿戴" if sample.worn else "")
-		sample.queue_redraw()
+		var tag: FabricTag = samples[id]
+		tag.chosen = id == selection
+		tag.worn = id == str(worn.id)
+		tag.accessibility_name = str(tag.entry.name) + ("，正穿着" if tag.worn else "")
+		tag.queue_redraw()

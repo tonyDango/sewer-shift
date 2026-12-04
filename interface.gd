@@ -14,23 +14,21 @@ signal pause_requested
 signal upgrade_chosen(id: String)
 signal settings_changed(settings: Dictionary)
 
-const INK := Color("#202622")
-const PLATE := Color("#2c3028")
-const DEEP := Color("#181f1d")
-const LINE := Color("#695c44")
-const PAPER := Color("#f3e6c6")
-const MUTED := Color("#c4bba1")
-const GOLD := Color("#e9b763")
-const RED := Color("#ec7454")
+const Style = preload("res://ui/pump_style.gd")
+const PAPER := Style.CREAM
+const MUTED := Style.DIM
+const GOLD := Style.BRASS
+const RED := Style.RUST
 const PALETTE := [Color("#75e4ca"), Color("#ffcb72"), Color("#f1a7cd")]
 const DESIGN := Vector2(1280, 720)
 
 var config := {"accent": 0, "shake": true, "auto": false, "volume": 0.75, "music_volume": 0.78, "first_person": false, "sensitivity": 1.0}
+var records := {}
 var mode := "shooter"
 var page := ""
 var return_page := ""
 var close_portrait := false
-var portrait_detail := true
+var portrait_detail := false
 var latest := {}
 var upgrade_keys: Array[String] = []
 var cinema: Control
@@ -42,23 +40,17 @@ var stage: Control
 var backdrop: ColorRect
 var regular: SystemFont
 var bold: SystemFont
-var mono: SystemFont
+var numerals: SystemFont
 var widgets := {}
 var toast_text: Label
 var toast_time := 0.0
 var damage_fade: Tween
-
-const IMPRESSIONS = preload("res://ui/press_atlas.png")
-const CUTS := {
-	"gun":Rect2(0,0,520,512), "plungers":Rect2(521,0,503,512), "valve":Rect2(1024,0,512,512),
-	"king":Rect2(0,512,512,512), "wrench":Rect2(512,512,512,512), "gauge":Rect2(1024,512,512,512)
-}
+var hud_fade := 1.0
 
 const RouteSeal = preload("res://ui/route_seal.gd")
 const DuelBook = preload("res://boss_duels.gd")
 const ORDINALS := ["一","二","三","四","五","六","七","八","九","十"]
 var display_font: Font = preload("res://ui/type/StationLedgerSerif.ttf")
-var impressions := {}
 var extra_canvas := Vector2.ZERO
 var printed_scene := ColorRect.new()
 var page_voice := AudioStreamPlayer.new()
@@ -78,9 +70,10 @@ func _ready() -> void:
 	title_face.base_font = display_font
 	title_face.fallbacks = [bold]
 	display_font = title_face
-	mono = SystemFont.new()
-	mono.font_names = PackedStringArray(["Cascadia Mono", "Consolas", "DejaVu Sans Mono", "Microsoft YaHei UI", "Noto Sans CJK SC"])
-	mono.font_weight = 650
+	numerals = SystemFont.new()
+	numerals.font_names = PackedStringArray(["Bahnschrift", "DIN Alternate", "Segoe UI", "Microsoft YaHei UI", "sans-serif"])
+	numerals.font_weight = 600
+	numerals.fallbacks = [bold]
 	printed_scene.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var grade := ShaderMaterial.new()
 	grade.shader = preload("res://ui/menu_print.gdshader")
@@ -105,8 +98,9 @@ func _ready() -> void:
 
 func _font(heavy: bool) -> SystemFont:
 	var f := SystemFont.new()
-	f.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", "WenQuanYi Zen Hei", "Droid Sans Fallback", "Arial Unicode MS", "sans-serif"])
-	f.font_weight = 750 if heavy else 450
+	f.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", "WenQuanYi Zen Hei", "Droid Sans Fallback", "sans-serif"])
+	f.font_weight = 700 if heavy else 400
+	f.fallbacks = [display_font] if display_font is FontFile else []
 	return f
 
 func _fit() -> void:
@@ -137,22 +131,32 @@ func _clear(next: String, darkness := 0.0) -> void:
 	cinema.visible = false
 	var previous := page
 	page = next
-	printed_scene.visible = (next == "menu" and not close_portrait) or (next in ["help","settings"] and return_page == "menu")
+	var over_menu := next == "menu" or (next in ["help","settings","records"] and return_page == "menu")
+	printed_scene.visible = over_menu
+	(printed_scene.material as ShaderMaterial).set_shader_parameter("sheet", 0.0 if next == "menu" else 1.0)
 	if page_turn and page_turn.is_valid():
 		page_turn.kill()
 	stage.modulate.a = 1.0
+	hud_fade = 1.0
 	if previous != next and next != "hud" and not previous.is_empty():
-		stage.modulate.a = 0.65
+		stage.modulate.a = 0.0
 		page_turn = stage.create_tween()
-		page_turn.tween_property(stage,"modulate:a",1.0,0.14)
-		if DisplayServer.get_name() != "headless":
-			page_voice.stream = preload("res://ui/page_turn.wav")
-			page_voice.play()
+		page_turn.tween_property(stage,"modulate:a",1.0,0.16)
+		_voice(preload("res://ui/page_turn.wav"))
 	widgets.clear()
 	toast_text = null
 	toast_time = 0
-	backdrop.color = Color(0.066, 0.077, 0.064, darkness)
+	backdrop.color = Color(0.03, 0.05, 0.047, darkness)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE if next == "hud" else Control.MOUSE_FILTER_STOP
+
+func _voice(stream: AudioStream) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	page_voice.stream = stream
+	page_voice.play()
+
+func click() -> void:
+	_voice(preload("res://ui/selector.wav"))
 
 func _place(node: Control, parent: Control, box: Rect2) -> void:
 	parent.add_child(node)
@@ -170,12 +174,18 @@ func _label(parent: Control, b: Rect2, value: String, px: int, c := PAPER, stron
 	var l := Label.new()
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.text = value
-	l.add_theme_font_override("font", mono if technical else (bold if strong else regular))
+	l.add_theme_font_override("font", numerals if technical else (bold if strong else regular))
 	l.add_theme_font_size_override("font_size", px)
 	l.add_theme_color_override("font_color", c)
 	l.horizontal_alignment = align
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.clip_text = false
 	_place(l,parent,b)
+	return l
+
+func title(parent: Control, b: Rect2, value: String, px: int, c := PAPER, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	var l := _label(parent, b, value, px, c, true, align)
+	l.add_theme_font_override("font", display_font)
 	return l
 
 func _paragraph(parent: Control, b: Rect2, value: String, px: int, c := MUTED) -> Label:
@@ -184,28 +194,64 @@ func _paragraph(parent: Control, b: Rect2, value: String, px: int, c := MUTED) -
 	l.text = value
 	l.size = b.size
 	l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	l.add_theme_constant_override("line_spacing", 3)
 	return l
+
+func rule(parent: Control, b: Rect2, joint := true, tint := Color("#56605a")) -> Control:
+	var r = Style.Rule.new()
+	r.joint = joint
+	r.tint = tint
+	_place(r, parent, b)
+	return r
+
+func button(parent: Control, b: Rect2, text_value: String, action: Callable, look := "line", px := 19, selected := false, hint := "") -> Button:
+	var btn = Style.PumpButton.new()
+	btn.look = look
+	btn.px = px
+	btn.selected = selected
+	btn.face = display_font if look in ["plate", "tab"] or px >= 22 else bold
+	btn.hint = hint
+	btn.hint_face = regular
+	btn.text = text_value
+	btn.accessibility_name = text_value
+	btn.add_theme_font_override("font", btn.face)
+	btn.add_theme_font_size_override("font_size", px)
+	_place(btn, parent, b)
+	btn.pressed.connect(func():
+		click()
+		action.call())
+	return btn
+
+func keycap(parent: Control, b: Rect2, key: String, px := 14, tint := PAPER) -> Control:
+	var k = Style.Keycap.new()
+	k.key = key
+	k.face = numerals
+	k.px = px
+	k.tint = tint
+	_place(k, parent, b)
+	return k
+
+# A hand-cut ink panel with a hard shadow.
+func panel(parent: Control, b: Rect2, heading := "", px := 34) -> Control:
+	var p = Style.InkPanel.new()
+	p.seed_value = int(b.size.x + b.size.y) % 31
+	_place(p, parent, b)
+	if not heading.is_empty():
+		title(p, Rect2(34, 20, b.size.x - 68, px + 18), heading, px, PAPER)
+		rule(p, Rect2(34, 30 + px + 16, b.size.x - 68, 10))
+	return p
+
+func focus_loop(items: Array) -> void:
+	for i in items.size():
+		var ctrl: Control = items[i]
+		ctrl.focus_neighbor_top = ctrl.get_path_to(items[posmod(i-1, items.size())])
+		ctrl.focus_neighbor_bottom = ctrl.get_path_to(items[(i+1) % items.size()])
+		ctrl.focus_next = ctrl.focus_neighbor_bottom
+		ctrl.focus_previous = ctrl.focus_neighbor_top
 
 func _time(value: float) -> String:
 	var t := maxi(0,ceili(value))
 	return "%02d:%02d" % [floori(t / 60.0), t % 60]
-
-func _print_art(parent: Control, box: Rect2, key: String, tint := Color.WHITE) -> TextureRect:
-	if not impressions.has(key):
-		var cut := AtlasTexture.new()
-		cut.atlas = IMPRESSIONS
-		cut.region = CUTS[key]
-		cut.filter_clip = true
-		impressions[key] = cut
-	var print := TextureRect.new()
-	print.texture = impressions[key]
-	print.modulate = tint
-	print.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	print.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	print.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	print.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(print,parent,box)
-	return print
 
 func show_menu(settings: Dictionary = {}) -> void:
 	menu.show_menu(settings)
@@ -248,22 +294,10 @@ func show_result(won: bool,s: Dictionary) -> void:
 	sheets.show_result(won,s)
 
 func _pick_mode(chosen: String) -> void:
-	if chosen != mode and DisplayServer.get_name() != "headless":
-		page_voice.stream = preload("res://ui/selector.wav")
-		page_voice.play()
+	if chosen == mode:
+		return
 	mode = chosen
 	mode_changed.emit(chosen)
-	show_menu()
-
-func _toggle_portrait() -> void:
-	close_portrait = not close_portrait
-	portrait_detail = true
-	portrait_toggled.emit(close_portrait)
-	show_menu()
-
-func _toggle_portrait_framing() -> void:
-	portrait_detail = not portrait_detail
-	show_menu()
 
 func _return_from_sheet() -> void:
 	if return_page == "pause":
@@ -291,12 +325,12 @@ func show_damage(bearing: Vector2, power: float, absorbed: bool) -> void:
 	damage_fade = edge.create_tween()
 	damage_fade.tween_property(ink,"shader_parameter/impact",0.0,0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
-func show_notice(message: String, tint: Color = GOLD) -> void:
+func show_notice(message: String, tint: Color = PAPER) -> void:
 	if page == "hud" and is_instance_valid(toast_text):
 		toast_text.add_theme_color_override("font_color",tint)
 		toast_text.modulate.a = 1.0
 		toast_text.text = message
-		toast_time = 1.7
+		toast_time = 1.5
 
 func _process(delta: float) -> void:
 	if toast_time > 0 and is_instance_valid(toast_text):
@@ -304,20 +338,22 @@ func _process(delta: float) -> void:
 		toast_text.modulate.a = minf(1,toast_time*3)
 		if toast_time <= 0:
 			toast_text.text = ""
+	hud.tick(delta)
 
 func handle_escape() -> bool:
-	if page == "wardrobe":
-		wardrobe.close()
-		return true
-	if page == "notebook":
-		notebook.close()
-		return true
-	if page == "settings" or page == "help":
-		_return_from_sheet()
-		return true
-	if page == "confirm":
-		show_pause()
-		return true
+	match page:
+		"wardrobe":
+			wardrobe.close()
+			return true
+		"notebook":
+			notebook.close()
+			return true
+		"settings", "help", "records":
+			_return_from_sheet()
+			return true
+		"confirm":
+			show_pause()
+			return true
 	return false
 
 func _input(event: InputEvent) -> void:
@@ -334,7 +370,7 @@ func _input(event: InputEvent) -> void:
 func ordinal(number: int) -> String:
 	return ORDINALS[number-1] if number>0 and number<=ORDINALS.size() else str(number)
 
-func route_seal(holder: Control, box: Rect2, id: String, dark: bool) -> Control:
+func route_seal(holder: Control, box: Rect2, id: String, dark := true) -> Control:
 	var mark := RouteSeal.new()
 	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mark.set_route(id,dark)

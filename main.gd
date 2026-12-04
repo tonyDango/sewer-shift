@@ -9,6 +9,7 @@ const Impacts = preload("res://impact_fx.gd")
 const PALETTE := [Color("#75e4ca"), Color("#ffcb72"), Color("#f1a7cd")]
 const Catalog = preload("res://wardrobe_catalog.gd")
 const PumpSoundtrack = preload("res://pump_soundtrack.gd")
+const MenuSet = preload("res://menu_set.gd")
 const PREFS := "user://shift.cfg"
 # Read-only location used by releases through v2.5.
 const LEGACY_PREFS := "零号堵塞/shift.cfg"
@@ -37,7 +38,9 @@ var state: String = "menu":
 				score_voice.stop()
 			else:
 				score_voice.stream_paused = value!="play"
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if value == "play" else Input.MOUSE_MODE_VISIBLE
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if value == "play" and not free_cursor else Input.MOUSE_MODE_VISIBLE
+# Automated UI captures run beside a live desktop and must never grab the cursor.
+var free_cursor := OS.get_cmdline_user_args().has("--free-cursor")
 var prefs := {"accent": 0, "shake": true, "auto": false, "volume": 0.72, "music_volume": 0.78, "outfit": Catalog.DEFAULT_ID, "first_person": false, "sensitivity": 1.0}
 var records := {"time": 0.0, "kills": 0, "wins": 0, "rush_cleared": 0, "rush_best": 0.0, "rush_wins": 0, "rush7_best": 0.0, "rush7_wins": 0}
 var camera := Camera3D.new()
@@ -54,6 +57,9 @@ var inspection := false
 var portrait_mix := 0.0
 var portrait_detail_mix := 1.0
 var portrait_angle := -0.28
+var wardrobe_zoom := 0.0
+# The inlet's painted "07" sits behind the title sign; the sign carries the number on the menu.
+var inlet_marks: Array[Node] = []
 var mascots: Array[Node3D] = []
 var clock := 0.0
 var burst_camera := BurstCamera.new()
@@ -94,6 +100,9 @@ func _ready() -> void:
 	_bind_controls()
 	var world := World.new()
 	add_child(world)
+	for mark in world.find_children("*", "Label3D", false, false):
+		if (mark as Label3D).text in ["07", "INLET  /  进水井"]:
+			inlet_marks.append(mark)
 	var station_env := world.get_world_3d().environment
 	if station_env:
 		menu_air = station_env.duplicate()
@@ -247,12 +256,16 @@ func _prepare_display() -> void:
 	mannequin = Cast.make_hero(PALETTE[int(prefs.accent)], prefs.outfit)
 	mannequin.rotation.y = -0.28
 	display_set.add_child(mannequin)
+	# The first of the tide has already reached the boardwalk: one at the
+	# keeper's heel, two silhouetted against the light in the inlet.
 	for i in 3:
 		var mob: Node3D = Cast.make_enemy([0, 1, 3][i])
-		mob.position = [Vector3(1.27,0,-0.69),Vector3(-1.37,0,-1.23),Vector3(2.32,0,-3.4)][i]
-		mob.rotation.y = [-0.50,0.55,-0.70][i]
+		mob.position = [Vector3(-1.25,0,-2.3),Vector3(0.9,0,-8.6),Vector3(3.0,0,-10.6)][i]
+		mob.scale = Vector3.ONE * [0.72,1.0,1.0][i]
+		mob.rotation.y = [0.62,0.25,-0.55][i]
 		mascots.append(mob)
 		display_set.add_child(mob)
+	MenuSet.build(display_set)
 	var key := OmniLight3D.new()
 	key.position = Vector3(-1.5, 3.2, 2.6)
 	key.light_color = Color("#ffe4c3")
@@ -390,16 +403,16 @@ func _feedback(cue: String, power: float) -> void:
 	if state == "play" and cue in ["perfect_deflect", "boss_deflect"]:
 		clash_kick = 0.22
 		if cue == "perfect_deflect":
-			ui.show_notice("完美弹刀", Color("#ffd67b"))
+			ui.show_notice("完美弹刀")
 		else:
-			ui.show_notice("首领反弹", Color("#94dcef"))
+			ui.show_notice("被首领弹开", Color("#c9c2ad"))
 	if cue == "perfect_dodge" and state == "play":
 		slip_pulse = 0.23
-		ui.show_notice("完美闪避",Color("#a7e9ee"))
+		ui.show_notice("完美闪避")
 	if cue == "boss" and state == "play" and mode == "shooter":
-		ui.show_notice("主渠警报  ·  冠冕污王入侵")
+		ui.show_notice("冠冕污王")
 	if cue == "guard_break" and state == "play":
-		ui.show_notice("架势崩溃",Color("#f79480"))
+		ui.show_notice("架势崩溃",Color("#f0a648"))
 	elif cue == "block" and state == "play":
 		_tone("guard", 0.48)
 	if cue == "kill":
@@ -457,10 +470,13 @@ func _menu() -> void:
 	fight.process_mode = Node.PROCESS_MODE_DISABLED
 	fight.visible = false
 	display_set.visible = true
+	for mark in inlet_marks:
+		mark.visible = false
 	rumble = 0
 	camera.fov = 39.0
 	_menu_camera()
 	_select_mode(mode)
+	ui.records = records.duplicate()
 	ui.show_menu(prefs)
 
 func _select_mode(chosen: String) -> void:
@@ -498,25 +514,30 @@ func _menu_camera() -> void:
 	var trying_on: bool = ui.page == "wardrobe"
 	wardrobe_fill.visible = trying_on
 	if trying_on:
-		# Keep the whole outfit in the open area beside the swatch book.
-		camera.environment = null
+		# The whole figure stands in the open area right of the fabric rail;
+		# the close view frames chest to hem for embroidery and the back tank.
+		camera.environment = menu_air
 		var bounds := get_viewport().get_visible_rect()
-		var book_height: float = ui.DESIGN.y * ui.stage.scale.y
-		camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(18.4)) * bounds.size.y / book_height))
-		camera.position = MENU_ORIGIN + Vector3(0, 1.35, 4.95)
-		camera.look_at(MENU_ORIGIN + Vector3(0, 1.27, 0))
-		var center: Vector2 = ui.stage.get_global_transform() * Vector2(850, 337)
+		var design_height: float = ui.DESIGN.y * ui.stage.scale.y
+		wardrobe_zoom = lerpf(wardrobe_zoom, 1.0 if ui.wardrobe.zoom else 0.0, 1.0 - exp(-10.0 * get_process_delta_time()))
+		var distance := lerpf(4.7, 2.6, wardrobe_zoom)
+		var aim_y := lerpf(1.02, 1.36, wardrobe_zoom)
+		camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(20.5)) * bounds.size.y / design_height))
+		camera.position = MENU_ORIGIN + Vector3(0, aim_y + 0.08, distance)
+		camera.look_at(MENU_ORIGIN + Vector3(0, aim_y, 0))
+		var center: Vector2 = ui.stage.get_global_transform() * ui.wardrobe.FIGURE
 		var offset := (center - bounds.get_center()) / maxf(bounds.size.y, 1.0)
-		var height := 2.0 * 4.95 * tan(deg_to_rad(camera.fov * 0.5))
+		var height := 2.0 * distance * tan(deg_to_rad(camera.fov * 0.5))
 		camera.position += (-camera.basis.x * offset.x + camera.basis.y * offset.y) * height
 		mannequin.rotation.y = portrait_angle
 		return
 	camera.environment = menu_air
-	var wide := Vector3(0.12 + 0.03*sin(clock*0.16), 1.75, 4.04)
+	# Beside the night-shift console, looking past the keeper to the inlet.
+	var wide := Vector3(0.62 + 0.03*sin(clock*0.16), 1.58, 4.55)
 	var stand := Vector3(0,1.36,5.05).lerp(Vector3(0,2.23,1.11),portrait_detail_mix)
 	var inspect_at := Vector3(0,1.18,0).lerp(Vector3(0,2.255,0.014),portrait_detail_mix)
-	var subject := Vector3(-0.97, 1.39, 0).lerp(inspect_at,portrait_mix)
-	camera.fov = lerpf(36.8,lerpf(36.8,27.0,portrait_detail_mix),portrait_mix)
+	var subject := Vector3(-1.05, 1.50, 0).lerp(inspect_at,portrait_mix)
+	camera.fov = lerpf(40.0,lerpf(36.8,27.0,portrait_detail_mix),portrait_mix)
 	camera.position = MENU_ORIGIN + wide.lerp(stand,portrait_mix)
 	camera.look_at(MENU_ORIGIN + subject)
 	mannequin.rotation.y = portrait_angle
@@ -536,6 +557,8 @@ func _start() -> void:
 	camera.environment = null
 	_tone("click")
 	display_set.visible = false
+	for mark in inlet_marks:
+		mark.visible = true
 	fight.process_mode = Node.PROCESS_MODE_INHERIT
 	fight.visible = true
 	impacts.clear_effects()
@@ -551,7 +574,6 @@ func _start() -> void:
 	_game_camera(0.0, true)
 	ui.latest = fight.snapshot()
 	ui.show_hud()
-	ui.show_notice("按住右键开镜   ·   左键射水   ·   R 换水匣" if mode == "shooter" else "红光点按右键弹刀   ·   蓝光用 Shift 闪避")
 
 func _pause() -> void:
 	if state != "play":
@@ -590,7 +612,7 @@ func _upgrade(id: String) -> void:
 	if state == "play":
 		ui.show_hud()
 		ui.update_hud(fight.snapshot())
-		ui.show_notice("已装配  ·  " + label_text)
+		ui.show_notice("装上 " + label_text)
 	_tone("click")
 
 func _finished(won: bool) -> void:
@@ -610,6 +632,7 @@ func _finished(won: bool) -> void:
 			records.wins += 1
 	_save()
 	report["records"] = records.duplicate()
+	ui.records = records.duplicate()
 	ui.show_result(won, report)
 	_tone("level" if won else "hurt")
 
@@ -619,7 +642,7 @@ func _input(event: InputEvent) -> void:
 		fight.toggle_target_lock()
 		get_viewport().set_input_as_handled()
 		return
-	if state == "play" and not executing and fight.skill_id != "r" and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if state == "play" and not executing and fight.skill_id != "r" and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not free_cursor:
 		if fight.lock_target()==null:
 			combat_view.rotate_mouse(event.screen_relative, float(prefs.sensitivity))
 			fight.view_forward = combat_view.forward()
@@ -629,7 +652,7 @@ func _input(event: InputEvent) -> void:
 		var first := not bool(prefs.first_person)
 		ui.config.first_person = first
 		_settings({"first_person":first})
-		ui.show_notice("第一人称" if first else "第三人称越肩")
+		ui.show_notice("第一人称" if first else "第三人称")
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:

@@ -1,499 +1,838 @@
 extends RefCounted
 
-const Engraving = preload("res://ui/hud_engraving.gd")
+# Two separate HUDs share one set of parts.
+#   Water Gun Survival: ammo, reload and focus live on a ring around the
+#   crosshair; time, experience, health, mods and skills sit on the edges.
+#   Boss Rush: the middle of the screen belongs to the boss. Both posture bars,
+#   boss lives, lock-on and the execution mark are readable in peripheral
+#   vision; vivid red and blue are only ever used for move warnings.
+
+const Style = preload("res://ui/pump_style.gd")
 const RouteSeal = preload("res://ui/route_seal.gd")
-const Motion = preload("res://melee_motion.gd")
-const PAPER := Color("#f5e8c9")
-const MUTED := Color("#c9bea3")
-const GOLD := Color("#e9c386")
-const COPPER := Color("#b99662")
-const RED := Color("#ed7150")
-const BLUE := Color("#8ad9ff")
-const INK := Color("#171917")
-const CLASH_TEXT := {
-	"perfect_deflect":"我方 · 完美弹刀", "deflect":"我方 · 弹刀", "block":"我方 · 格挡",
-	"boss_deflect":"首领 · 完美弹刀", "boss_block":"首领 · 格挡"
-}
+const Builds = preload("res://water_builds.gd")
+const Posture = preload("res://duel_posture.gd")
+
 var u
 var film_ink: Control
-var number_font: SystemFont
+var fade_target := 1.0
+var tell_counts := {"red": 0, "blue": 0}
+var last_tell := ""
+var ready_time := 0.0
+var last_focus_full := false
 
 func _init(owner_ui) -> void:
 	u = owner_ui
-	number_font = SystemFont.new()
-	number_font.font_names = PackedStringArray(["Bahnschrift SemiCondensed","Bahnschrift","Cambria","Microsoft YaHei UI","sans-serif"])
-	number_font.font_weight = 650
+
+# ------------------------------------------------------------------ parts
 
 class Sight extends Control:
+	var melee := false
 	var on_target := false
-	var blue := false
 	var scoped := false
 	var focus := 0.0
-	var melee := false
+	var focus_flash := 0.0
 	var hit_pulse := 0.0
 	var kill_pulse := 0.0
-	var tell := -1.0
 	var danger := Vector2.ZERO
 	var guard_bearing := Vector2.ZERO
+	var tell := -1.0
+	var blue := false
+	var ammo := 0
+	var capacity := 1
+	var reload := -1.0
+	var endless := false
+	var font: Font
+	var locked := false
 
-	func stroke(a: Vector2,b: Vector2,c: Color,weight: float=1.4) -> void:
-		draw_line(a,b,Color(0.04,0.06,0.05,c.a*0.96),weight+2.2,true)
-		draw_line(a,b,c,weight,true)
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func stroke(a: Vector2, b: Vector2, c: Color, w := 1.6) -> void:
+		draw_line(a, b, Color(0.03, 0.05, 0.045, c.a * 0.85), w + 2.2, true)
+		draw_line(a, b, c, w, true)
+
+	func arc(c: Vector2, r: float, a0: float, a1: float, col: Color, w: float) -> void:
+		draw_arc(c, r, a0, a1, maxi(6, ceili(absf(a1 - a0) * 18.0)), col, w, true)
 
 	func _draw() -> void:
-		var center:=size*.5
-		var ivory:=Color("#fff2ce") if on_target else Color("#f2eddb")
-		var ink:=Color("#151a18")
-		if not melee or on_target:
-			var gap:=4.1 if scoped else 5.5
-			if melee:
-				gap=3.0
-			for d in [Vector2.LEFT,Vector2.RIGHT]:
-				stroke(center+d*gap,center+d*(gap+(3.8 if melee else 6.0)),ivory)
-			if not melee:
-				stroke(center+Vector2.DOWN*(gap+1.0),center+Vector2.DOWN*(gap+6.5),ivory)
-				if scoped:
-					for side in [-1,1]:
-						var x:=float(side)
-						stroke(center+Vector2(15*x,-3),center+Vector2(15*x,3),Color("#aedfd2"),1.1)
-					for quadrant in [0,1]:
-						var a := -PI * 0.72 + float(quadrant) * PI
-						draw_arc(center,21,a,a+1.38,22,ink,3.2,true)
-						if focus > 0.015:
-							draw_arc(center,21,a,a+1.38*focus,22,Color("#ffcc79") if focus>=0.99 else Color("#9edfd6"),2.1,true)
-			draw_circle(center,2.45,ink,true,-1,true)
-			draw_circle(center,1.25,ivory,true,-1,true)
-		elif tell<0:
-			draw_circle(center,1.75,Color("#1d201bd0"),true,-1,true)
-			draw_circle(center,0.8,Color("#e2ddc7d2"),true,-1,true)
-		if hit_pulse>0.0 or kill_pulse>0.0:
-			var killed:=kill_pulse>0.0
-			var p:=maxf(hit_pulse,kill_pulse)
-			var tint:=Color("#ffd084") if killed else Color("#bdffe6")
-			tint.a=smoothstep(0.0,0.4,p)
-			var start:=5.3+4.0*p
+		var c := size * 0.5
+		var cream := Color("#fff5da") if on_target else Color("#eee6cf")
+		if not melee:
+			var gap := 4.5 if scoped else 6.0
+			for d in [Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN, Vector2.UP]:
+				stroke(c + d * gap, c + d * (gap + 6.0), cream, 1.6)
+			draw_circle(c, 2.2, Color("#0b1110"), true, -1, true)
+			draw_circle(c, 1.1, cream, true, -1, true)
+			_ammo_ring(c)
+			if scoped:
+				_focus_ring(c)
+		elif not locked and tell < 0.0:
+			draw_circle(c, 1.9, Color("#0b1110c0"), true, -1, true)
+			draw_circle(c, 0.9, Color("#e8dec4d0"), true, -1, true)
+		if hit_pulse > 0.0 or kill_pulse > 0.0:
+			var killed := kill_pulse > 0.0
+			var p := maxf(hit_pulse, kill_pulse)
+			var tint := Color("#ffd58a") if killed else Color("#ffffff")
+			tint.a = smoothstep(0.0, 0.4, p)
+			var start := 7.0 + 4.0 * p
 			for i in 4:
-				var d:=Vector2.ONE.normalized().rotated(PI*.5*i)
-				stroke(center+d*start,center+d*(start+(10.0 if killed else 6.5)),tint,2.0)
-				if killed:
-					var tip:=center+d*(start+12.8)
-					draw_circle(tip,1.9,tint,true,-1,true)
-		if tell>=0:
-			var color:=Color("#89d9ff") if blue else Color("#ff805f")
-			var distance:=21.0+10.0*tell
-			for side in [-1,1]:
-				var x:=float(side)
-				var mark:=center+Vector2(x*distance,0)
-				if blue:
-					# Twin chevrons read as a sidestep even without colour.
-					for j in 2:
-						var tip:=mark+Vector2(x*j*6.0,0)
-						stroke(tip+Vector2(-x*4.1,-6.7),tip,color,2.1)
-						stroke(tip,tip+Vector2(-x*4.1,6.7),color,2.1)
+				var d := Vector2.ONE.normalized().rotated(PI * 0.5 * i)
+				stroke(c + d * start, c + d * (start + (9.0 if killed else 6.0)), tint, 2.0)
+		var pointer := guard_bearing if tell >= 0.0 and guard_bearing.y > -0.68 else danger
+		if pointer.length_squared() > 0.02:
+			var dir := pointer.normalized()
+			var tip := c + dir * 88.0
+			var back := tip - dir * 11.0
+			var col := Color("#e8c38a")
+			if tell >= 0.0:
+				col = Style.TELL_BLUE if blue else Style.TELL_RED
+			draw_colored_polygon(PackedVector2Array([tip + dir, back + dir.orthogonal() * 7.0, back - dir.orthogonal() * 7.0]), Color("#0b1110"))
+			draw_colored_polygon(PackedVector2Array([tip, back + dir.orthogonal() * 5.0, back - dir.orthogonal() * 5.0]), col)
+
+	# Right of the crosshair: one tick per shot, emptied from the top.
+	func _ammo_ring(c: Vector2) -> void:
+		var r := 38.0
+		var a0 := deg_to_rad(52.0)
+		var a1 := deg_to_rad(-52.0)
+		var low := not endless and reload < 0.0 and ammo <= maxi(2, capacity / 4)
+		var full_col := Color("#f0a648") if low else Color("#eee6cf")
+		if endless:
+			arc(c, r, a1, a0, Color("#081110c0"), 9.0)
+			arc(c, r, a1, a0, Style.BRASS, 3.5)
+		elif capacity <= 48:
+			var span := a0 - a1
+			var each := span / capacity
+			var gap := minf(each * 0.32, deg_to_rad(1.6))
+			for i in capacity:
+				var s := a0 - each * i - gap * 0.5
+				var e := s - each + gap
+				var filled := i < ammo and reload < 0.0
+				arc(c, r, e, s, Color("#081110c0"), 9.0)
+				arc(c, r, e, s, full_col if filled else Color("#ffffff30"), 5.0)
+		else:
+			arc(c, r, a1, a0, Color("#081110c0"), 9.0)
+			var frac := float(ammo) / capacity
+			arc(c, r, a0 - (a0 - a1) * frac, a0, full_col, 3.5)
+		if reload >= 0.0:
+			arc(c, r, a0 - (a0 - a1) * reload, a0, Color("#9fe0c8"), 5.0)
+		if font:
+			var label := "∞" if endless else ("换匣" if reload >= 0.0 else str(ammo))
+			var px := 13 if reload >= 0.0 else 18
+			var at := c + Vector2(r + 12.0, 7.0)
+			draw_string_outline(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 4, Color("#0b1110d0"))
+			draw_string(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, px, full_col if reload < 0.0 else Color("#9fe0c8"))
+
+	# Left of the crosshair while scoped: the focus charge. A full charge closes the ring.
+	func _focus_ring(c: Vector2) -> void:
+		var r := 38.0
+		var a0 := deg_to_rad(128.0)
+		var a1 := deg_to_rad(232.0)
+		arc(c, r, a0, a1, Color("#081110c0"), 9.0)
+		var full := focus >= 0.99
+		if focus > 0.01:
+			arc(c, r, a1 - (a1 - a0) * focus, a1, Style.BRASS if full else Style.WATER, 5.0)
+		if full:
+			var glow := Color(Style.BRASS, 0.55 + 0.45 * focus_flash)
+			draw_arc(c, r + 7.0 + 6.0 * focus_flash, 0, TAU, 64, glow, 1.6, true)
+
+class Bar extends Control:
+	var ratio := 1.0
+	var trail := 1.0
+	var tint := Color("#e8dec4")
+	var centered := false
+	var ticks := 0
+	var hot := false
+	var outline := Color(0, 0, 0, 0)
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func set_value(v: float, c: Color, lit := false) -> void:
+		v = clampf(v, 0.0, 1.0)
+		if is_equal_approx(v, ratio) and c == tint and lit == hot:
+			return
+		if v > ratio:
+			trail = v
+		ratio = v
+		tint = c
+		hot = lit
+		queue_redraw()
+
+	func settle(delta: float) -> void:
+		if trail > ratio + 0.001:
+			trail = maxf(ratio, trail - delta * 0.35)
+			queue_redraw()
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var back := Style.capsule(Rect2(-2, -2, w + 4, h + 4))
+		Style.ink(self, back, Color("#081110d0"), Color("#081110"), 1.5, Vector2(1, 2))
+		if centered:
+			var half := w * 0.5
+			if trail > ratio:
+				_fill(Rect2(half - half * trail, 0, half * trail * 2.0, h), Color(1, 1, 1, 0.25))
+			_fill(Rect2(half - half * ratio, 0, half * ratio * 2.0, h), tint)
+			draw_line(Vector2(half, -4), Vector2(half, h + 4), Color("#081110"), 2.5)
+		else:
+			if trail > ratio:
+				_fill(Rect2(0, 0, w * trail, h), Color(1, 1, 1, 0.25))
+			_fill(Rect2(0, 0, w * ratio, h), tint)
+		for i in range(1, ticks):
+			var x := w * float(i) / ticks
+			draw_line(Vector2(x, 0), Vector2(x, h), Color("#081110c0"), 1.5)
+		if hot:
+			var glow := Style.capsule(Rect2(-5, -5, w + 10, h + 10))
+			glow.append(glow[0])
+			draw_polyline(glow, Color(tint, 0.7), 1.5, true)
+		if outline.a > 0.0:
+			var ring := Style.capsule(Rect2(-5, -5, w + 10, h + 10))
+			ring.append(ring[0])
+			draw_polyline(ring, outline, 2.0, true)
+
+	func _fill(r: Rect2, c: Color) -> void:
+		if r.size.x < 1.0:
+			return
+		if r.size.x < r.size.y:
+			draw_rect(r, c)
+			return
+		draw_colored_polygon(Style.capsule(r), c)
+
+class SkillSlot extends Control:
+	var idx := 0
+	var melee := false
+	var ratio := 1.0
+	var seconds := 0.0
+	var ult := false
+	var full := false
+	var key := "Q"
+	var font: Font
+	var accent := Color("#75e4ca")
+	var pulse := 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func set_state(r: float, secs: float, is_full: bool) -> void:
+		r = clampf(r, 0.0, 1.0)
+		if is_equal_approx(r, ratio) and is_equal_approx(secs, seconds) and is_full == full:
+			return
+		ratio = r
+		seconds = secs
+		full = is_full
+		queue_redraw()
+
+	func _draw() -> void:
+		var s := 46.0
+		var c := Vector2(s, s) * 0.5
+		var ready := ratio >= 0.999
+		var token := Style.blob(Rect2(0, 0, s, s), 16.0, idx + 9, 1.0)
+		var face_col := Color("#163530e8") if ready else Color("#0d1c19d8")
+		if ult and full: face_col = Color("#5a3d12f0")
+		Style.ink(self, token, face_col, Color("#081110"), 3.0, Vector2(3, 4))
+		if not ready:
+			# Cooldown sweeps clockwise like a gauge needle.
+			var pie := PackedVector2Array([c])
+			var start := -PI * 0.5 + TAU * ratio
+			for k in 25:
+				pie.append(c + Vector2.RIGHT.rotated(start + (TAU * (1.0 - ratio)) * k / 24.0) * (s * 0.42))
+			draw_colored_polygon(pie, Color("#000000a8"))
+		var edge := Color("#f7eed6") if ready else Color("#f7eed655")
+		if ult:
+			edge = Style.BRASS if full else Color("#f3b84a70")
+			draw_arc(c, s * 0.5 + 4.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 32, Style.BRASS, 3.0, true)
+		var ring := token.duplicate()
+		ring.append(token[0])
+		draw_polyline(ring, edge, 1.5, true)
+		if pulse > 0.0:
+			draw_arc(c, s * 0.5 + 8.0, 0, TAU, 32, Color(Style.BRASS, pulse), 3.0, true)
+		var ink := Color("#f7eed6") if ready else Color("#8d958a")
+		if ult and full: ink = Color("#ffe1a0")
+		draw_set_transform(Vector2(s, s) * 0.5)
+		_glyph(ink)
+		draw_set_transform(Vector2.ZERO)
+		if font:
+			var tw := font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+			draw_string_outline(font, Vector2((s - tw) * 0.5, s + 16), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color("#0b1110d0"))
+			draw_string(font, Vector2((s - tw) * 0.5, s + 16), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#cfc6ad"))
+			if not ready and seconds > 0.05 and not ult:
+				var t := "%.1f" % seconds if seconds < 10.0 else str(ceili(seconds))
+				var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+				draw_string_outline(font, Vector2((s - w) * 0.5, s * 0.5 + 6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color("#000000"))
+				draw_string(font, Vector2((s - w) * 0.5, s * 0.5 + 6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#f1e8d0"))
+
+	func _l(p: Array, c: Color, w := 2.4) -> void:
+		draw_polyline(PackedVector2Array(p), c, w, true)
+
+	func _glyph(c: Color) -> void:
+		match idx:
+			-1:
+				# Dodge: a figure leaning out of a dashed line.
+				for i in 3:
+					_l([Vector2(-12 + i * 5, 8), Vector2(-9 + i * 5, 8)], c, 2.0)
+				_l([Vector2(-4, 10), Vector2(4, -2), Vector2(10, -2)], c, 2.6)
+				draw_circle(Vector2(7, -8), 3.0, c)
+			0:
+				if melee:
+					_l([Vector2(-11, 11), Vector2(9, -9)], c, 3.0)
+					draw_colored_polygon(PackedVector2Array([Vector2(12, -12), Vector2(3, -9), Vector2(9, -3)]), c)
 				else:
-					# Red steel staples close toward the point of contact.
-					stroke(mark+Vector2(x*3,-9),mark+Vector2(-x*2,1),color,2.9)
-					stroke(mark+Vector2(-x*2,1),mark+Vector2(x*4,7),color,1.9)
-		var pointer:=guard_bearing if tell>=0 and guard_bearing.y>-.68 else danger
-		if pointer.length_squared()>.02:
-			var dir:=pointer.normalized()
-			var tip:=center+dir*61.0
-			var back:=tip-dir*9
-			var col:=Color("#efbc74")
-			if tell>=0: col=Color("#89d9ff") if blue else Color("#ff805f")
-			draw_colored_polygon(PackedVector2Array([tip,back+dir.orthogonal()*5.4,back-dir.orthogonal()*5.4]),ink)
-			draw_colored_polygon(PackedVector2Array([tip-dir*.9,back+dir.orthogonal()*3.4,back-dir.orthogonal()*3.4]),col)
+					draw_colored_polygon(PackedVector2Array([Vector2(-11, 7), Vector2(2, -6), Vector2(12, -9), Vector2(9, 1), Vector2(-4, 11)]), c)
+					_l([Vector2(-13, -2), Vector2(-6, -3)], c, 1.8)
+					_l([Vector2(-10, -8), Vector2(-4, -9)], c, 1.8)
+			1:
+				if melee:
+					_l([Vector2(-10, -10), Vector2(6, 8)], c, 2.8)
+					_l([Vector2(10, -10), Vector2(-6, 8)], c, 2.8)
+				else:
+					draw_circle(Vector2.ZERO, 7.0, c)
+					draw_circle(Vector2.ZERO, 4.0, Color("#0a100e"))
+					for k in 4:
+						var d := Vector2.RIGHT.rotated(TAU * k / 4.0 + PI / 4.0)
+						_l([d * 9.0, d * 13.0], c, 2.0)
+			2:
+				if melee:
+					for sgn in [-1.0, 1.0]:
+						_l([Vector2(-9 * sgn, -11), Vector2(-2 * sgn, 2), Vector2(7 * sgn, 10)], c, 2.6)
+				else:
+					_l([Vector2(-13, 6), Vector2(13, -6)], c, 4.0)
+					_l([Vector2(-11, 11), Vector2(11, 0)], c, 1.6)
+					_l([Vector2(-11, 0), Vector2(11, -11)], c, 1.6)
 
-func _art(parent: Control,piece: String,box: Rect2):
-	var item=Engraving.new()
-	item.part=piece
-	item.accent=u._tone()
-	u._place(item,parent,box)
-	return item
+# Vivid red or blue, reserved for warnings: a mark above the line of sight and
+# brackets that close on the middle of the screen as the blow arrives.
+class TellMark extends Control:
+	var cue := ""
+	var remaining := 1.0
+	var born := 0.0
+	var hint := ""
+	var font: Font
 
-func _text(parent: Control,box: Rect2,value: String,px: int,tint: Color=PAPER,style: String="",align: HorizontalAlignment=HORIZONTAL_ALIGNMENT_LEFT) -> Label:
-	var text: Label = u._label(parent,box,value,px,tint,true,align)
-	if style=="number":
-		text.add_theme_font_override("font",number_font)
-	elif style=="title":
-		text.add_theme_font_override("font",u.display_font)
-	text.add_theme_constant_override("outline_size",4 if px>=24 else 3)
-	text.add_theme_color_override("font_outline_color",Color("#151613de"))
-	text.add_theme_constant_override("shadow_offset_x",1)
-	text.add_theme_constant_override("shadow_offset_y",2)
-	text.add_theme_color_override("font_shadow_color",Color("#0c100f9c"))
-	return text
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		if cue.is_empty():
+			return
+		var col := Style.TELL_BLUE if cue == "blue" else Style.TELL_RED
+		var k := 1.0 - clampf(remaining, 0.0, 1.0)
+		var pop := 1.0 + 0.45 * (1.0 - smoothstep(0.0, 0.12, born))
+		var e := Vector2(640, 214)
+		draw_circle(e, 30.0 * pop, Color(col, 0.16))
+		draw_set_transform(e, 0.0, Vector2.ONE * pop)
+		if cue == "blue":
+			draw_circle(Vector2.ZERO, 17.0, Color("#06101a"))
+			draw_circle(Vector2.ZERO, 15.0, col)
+			for j in 2:
+				var x := -5.0 + j * 7.0
+				draw_polyline(PackedVector2Array([Vector2(x - 3, -7), Vector2(x + 3, 0), Vector2(x - 3, 7)]), Color.WHITE, 2.6, true)
+		else:
+			draw_colored_polygon(PackedVector2Array([Vector2(0, -21), Vector2(21, 0), Vector2(0, 21), Vector2(-21, 0)]), Color("#1a0602"))
+			draw_colored_polygon(PackedVector2Array([Vector2(0, -18), Vector2(18, 0), Vector2(0, 18), Vector2(-18, 0)]), col)
+			draw_rect(Rect2(-10, -2, 20, 4), Color.WHITE)
+		draw_set_transform(Vector2.ZERO)
+		var hw := lerpf(210.0, 96.0, k)
+		var hh := lerpf(150.0, 70.0, k)
+		var arm := 24.0
+		var center := Vector2(640, 350)
+		for sx in [-1.0, 1.0]:
+			for sy in [-1.0, 1.0]:
+				var p := center + Vector2(sx * hw, sy * hh)
+				var pts := PackedVector2Array([p + Vector2(-sx * arm, 0), p, p + Vector2(0, -sy * arm)])
+				draw_polyline(pts, Color("#000000a0"), 6.0, true)
+				draw_polyline(pts, col, 3.0, true)
+		if not hint.is_empty() and font:
+			var tw := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+			draw_string_outline(font, Vector2(640 - tw * 0.5, 260), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, Color("#000000c0"))
+			draw_string(font, Vector2(640 - tw * 0.5, 260), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+
+class TargetPin extends Control:
+	var opened := false
+	var in_reach := false
+	var window := 1.0
+	var spin := 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var p := size * 0.5
+		var dark := Color("#0b1110")
+		var bone := Color("#f6eed6")
+		if opened:
+			# Execution mark: a cracked cream seal. The outer ring drains with the window.
+			var gold := Color("#ffe2a0")
+			var r := 15.0 if in_reach else 12.0
+			draw_circle(p, r + 3.0, Color(dark, 0.8), true, -1, true)
+			draw_arc(p, r, -PI * 0.5, -PI * 0.5 + TAU * window, 40, gold, 2.4, true)
+			draw_circle(p, r - 5.0, bone if in_reach else Color("#cfc2a0"), true, -1, true)
+			draw_polyline(PackedVector2Array([p + Vector2(-3, -r + 5), p + Vector2(2, -2), p + Vector2(-2, 1), p + Vector2(3, r - 5)]), dark, 2.2, true)
+			return
+		for i in 4:
+			var d := Vector2.RIGHT.rotated(PI * 0.5 * i + PI * 0.25)
+			var w := d.orthogonal()
+			var line := PackedVector2Array([p + d * 7.0 + w * 4.0, p + d * 11.0, p + d * 7.0 - w * 4.0])
+			draw_polyline(line, dark, 4.0, true)
+			draw_polyline(line, bone, 1.8, true)
+		draw_circle(p, 2.4, dark, true, -1, true)
+		draw_circle(p, 1.4, bone, true, -1, true)
+
+class LifePips extends Control:
+	var total := 0
+	var left := 0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		for i in total:
+			var c := Vector2(size.x - 7.0 - i * 16.0, size.y * 0.5)
+			var d := PackedVector2Array([c + Vector2(0, -6), c + Vector2(6, 0), c + Vector2(0, 6), c + Vector2(-6, 0)])
+			draw_colored_polygon(d, Color("#0b1110"))
+			var inner := PackedVector2Array([c + Vector2(0, -4.5), c + Vector2(4.5, 0), c + Vector2(0, 4.5), c + Vector2(-4.5, 0)])
+			if i < left:
+				draw_colored_polygon(inner, Color("#e8dec4"))
+			else:
+				var ring := inner.duplicate()
+				ring.append(inner[0])
+				draw_polyline(ring, Color("#e8dec455"), 1.0, true)
+
+class ComboPips extends Control:
+	var steps := 0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		for i in 4:
+			var x := i * 11.0
+			var on := i < steps
+			draw_colored_polygon(PackedVector2Array([Vector2(x + 3, 0), Vector2(x + 8, 0), Vector2(x + 5, 10), Vector2(x, 10)]), Color("#eee6cf") if on else Color("#ffffff22"))
+
+class ModStrip extends Control:
+	var entries: Array = []
+	var font: Font
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func set_entries(next: Array) -> void:
+		if next == entries:
+			return
+		entries = next
+		for n in get_children():
+			n.queue_free()
+		var x := 0.0
+		for e in entries:
+			var seal = RouteSeal.new()
+			seal.set_route(str(e[0]), true)
+			seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			add_child(seal)
+			seal.position = Vector2(x, 0)
+			seal.size = Vector2(22, 22)
+			x += 24.0 + (12.0 if int(e[1]) > 1 else 2.0)
+		queue_redraw()
+
+	func _draw() -> void:
+		if font == null: return
+		var x := 0.0
+		for e in entries:
+			if int(e[1]) > 1:
+				draw_string_outline(font, Vector2(x + 23, 20), str(e[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color("#0b1110"))
+				draw_string(font, Vector2(x + 23, 20), str(e[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, RouteSeal.ink(str(e[0]), true))
+			x += 24.0 + (12.0 if int(e[1]) > 1 else 2.0)
+
+# ------------------------------------------------------------------ layout
+
+func _text(parent: Control, box: Rect2, value: String, px: int, tint := Style.CREAM, style := "", align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	var t: Label = u._label(parent, box, value, px, tint, style != "regular", align, style == "number")
+	if style == "title":
+		t.add_theme_font_override("font", u.display_font)
+	Style.ink_outline(t, 4 if px >= 20 else 3)
+	return t
+
+func _group(at: Rect2, dock: Vector2) -> Control:
+	var g := Control.new()
+	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	g.set_meta("design_origin", at.position)
+	g.set_meta("dock", dock)
+	u._place(g, u.stage, at)
+	return g
+
+func _bar(parent: Control, box: Rect2, tint: Color, centered := false, ticks := 0) -> Bar:
+	var b := Bar.new()
+	b.tint = tint
+	b.centered = centered
+	b.ticks = ticks
+	u._place(b, parent, box)
+	return b
 
 func fit_edges(extra: Vector2) -> void:
 	if u.page != "hud" or not u.widgets.has("damage_edge"):
 		return
 	var edge: Control = u.widgets.damage_edge
 	edge.position = -extra
-	edge.size = u.DESIGN + extra*2.0
+	edge.size = u.DESIGN + extra * 2.0
+	if u.widgets.has("xp_bar"):
+		var bar: Control = u.widgets.xp_bar
+		bar.position = Vector2(-extra.x, -extra.y)
+		bar.size = Vector2(u.DESIGN.x + extra.x * 2.0, 4)
 	for group in u.stage.get_children():
 		if group.has_meta("dock"):
-			group.position = Vector2(group.get_meta("design_origin")) + extra*Vector2(group.get_meta("dock"))
-
-func _panel_group(at: Rect2, dock: Vector2) -> Control:
-	var group:=Control.new()
-	group.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	group.set_meta("design_origin",at.position)
-	group.set_meta("dock",dock)
-	u._place(group,u.stage,at)
-	return group
+			group.position = Vector2(group.get_meta("design_origin")) + extra * Vector2(group.get_meta("dock"))
 
 func show_hud() -> void:
 	u._clear("hud")
 	var w: Dictionary = u.widgets
-	var rush: bool = u.mode=="boss_rush"
-	var edge:=ColorRect.new()
-	edge.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	var mat:=ShaderMaterial.new()
-	mat.shader=preload("res://damage_edge.gdshader")
-	edge.material=mat
-	u._place(edge,u.stage,Rect2(0,0,1280,720))
-	w.damage_edge=edge
-	var sight:=Sight.new()
-	sight.melee=rush
-	sight.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	u._place(sight,u.stage,Rect2(545,265,190,190))
-	w.sight=sight
+	var rush: bool = u.mode == "boss_rush"
+	fade_target = 1.0
+	if float(u.latest.get("time", 0.0)) < 0.5:
+		tell_counts = {"red": 0, "blue": 0}
+	var edge := ColorRect.new()
+	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://damage_edge.gdshader")
+	edge.material = mat
+	u._place(edge, u.stage, Rect2(0, 0, 1280, 720))
+	w.damage_edge = edge
+	var sight := Sight.new()
+	sight.melee = rush
+	sight.font = u.numerals
+	u._place(sight, u.stage, Rect2(500, 220, 280, 280))
+	w.sight = sight
+	w.target_name = _text(u.stage, Rect2(490, 402, 300, 22), "", 13, Style.BONE, "", HORIZONTAL_ALIGNMENT_CENTER)
+	# Health, bottom left.
+	var vital := _group(Rect2(36, 644, 360, 50), Vector2(-1, 1))
+	w.hp = _text(vital, Rect2(0, 14, 58, 32), "", 26, Style.CREAM, "number", HORIZONTAL_ALIGNMENT_RIGHT)
+	w.health = _bar(vital, Rect2(68, 26, 230, 8), Style.VITAL)
+	w.shield_tag = _text(vital, Rect2(306, 16, 40, 28), "盾", 15, Color("#9fe6ee"))
+	w.shield_tag.hide()
+	# Skills, bottom right.
+	var tools := _group(Rect2(1280 - 36 - 4 * 58 + 12, 628, 4 * 58, 70), Vector2(1, 1))
+	w.slots = []
+	var keys := ["Shift", "Q", "E", "R" if rush else "X"]
+	for i in 4:
+		var slot := SkillSlot.new()
+		slot.idx = i - 1
+		slot.melee = rush
+		slot.key = keys[i]
+		slot.ult = i == 3
+		slot.font = u.numerals
+		slot.accent = u._tone()
+		var size := 46.0
+		u._place(slot, tools, Rect2(i * 58 - (0 if i > 0 else -6), 0 if i > 0 else 8, size, size))
+		if i == 0:
+			slot.scale = Vector2.ONE * 0.78
+		w.slots.append(slot)
+	w.ready_label = _text(tools, Rect2(150, -30, 90, 24), "", 15, Style.BRASS, "", HORIZONTAL_ALIGNMENT_CENTER)
 	if rush:
-		var pin:=TargetPin.new()
-		pin.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		u._place(pin,u.stage,Rect2(0,0,30,30))
-		pin.hide()
-		w.lock_pin=pin
-		w.deathblow_prompt=_text(u.stage,Rect2(420,407,440,48),"",24,GOLD,"title",HORIZONTAL_ALIGNMENT_CENTER)
-		w.deathblow_prompt.hide()
-		w.deathblow_timer=_text(u.stage,Rect2(420,453,440,26),"",16,PAPER,"",HORIZONTAL_ALIGNMENT_CENTER)
-		w.deathblow_timer.hide()
-	w.target_name=_text(u.stage,Rect2(485,381,310,25),"",15,PAPER,"",HORIZONTAL_ALIGNMENT_CENTER)
-	w.guard_plate=_art(u.stage,"warning",Rect2(470,417,340,40))
-	w.guard_plate.hide()
-	w.guard_alert=_text(u.stage,Rect2(491,417,302,37),"",21,PAPER,"",HORIZONTAL_ALIGNMENT_CENTER)
-	w.guard_alert.hide()
-	w.guard_move=w.guard_alert
-	var vital:=_panel_group(Rect2(20,17,290,96),Vector2(-1,-1))
-	_art(vital,"seal",Rect2(0,4,63,65))
-	w.vital_title=_text(vital,Rect2(66,0,96,27),"生命",17,PAPER,"title")
-	w.hp=_text(vital,Rect2(192,-4,75,33),"120",27,PAPER,"number",HORIZONTAL_ALIGNMENT_RIGHT)
-	w.health_fill=_art(vital,"health_pipe",Rect2(60,27,212,16))
-	if rush:
-		w.lock_note=_text(vital,Rect2(65,78,287,23),"中键　锁定目标",15,MUTED)
-		w.posture_label=_text(vital,Rect2(67,43,154,24),"自身架势",15,GOLD)
-		w.posture_readout=_text(vital,Rect2(192,43,75,24),"0%",16,GOLD,"number",HORIZONTAL_ALIGNMENT_RIGHT)
-		w.posture_fill=_art(vital,"posture",Rect2(62,69,207,7))
+		_rush_layout(w)
 	else:
-		w.route_marks={}
-		for id in RouteSeal.NAMES:
-			var mark: Control=u.route_seal(vital,Rect2(64,72,23,23),id,true)
-			mark.hide()
-			w.route_marks[id]=mark
-		w.build_state=_text(vital,Rect2(65,71,385,27),"",15,COPPER)
-		w.level=_text(vital,Rect2(68,46,82,23),"工阶 01",15,MUTED)
-		w.exp_fill=_art(vital,"xp_pipe",Rect2(142,54,74,6))
-		w.xp=_text(vital,Rect2(218,46,71,22),"",14,MUTED,"number",HORIZONTAL_ALIGNMENT_RIGHT)
-	var status:=_panel_group(Rect2(945,13,311,91),Vector2(1,-1))
-	if rush:
-		w.clock=_text(status,Rect2(116,-1,194,37),"第一战",25,PAPER,"title",HORIZONTAL_ALIGNMENT_RIGHT)
-		w.wave=_text(status,Rect2(1,36,309,24),"",16,GOLD,"",HORIZONTAL_ALIGNMENT_RIGHT)
-	else:
-		w.watch=_art(status,"watch",Rect2(155,2,48,51))
-		w.clock=_text(status,Rect2(196,-4,114,51),"12:00",38,PAPER,"number",HORIZONTAL_ALIGNMENT_RIGHT)
-		w.wave=_text(status,Rect2(0,44,310,24),"",17,PAPER,"title",HORIZONTAL_ALIGNMENT_RIGHT)
-	w.kills=_text(status,Rect2(4,70,306,19),"",14,MUTED,"",HORIZONTAL_ALIGNMENT_RIGHT)
-	var boss:=_panel_group(Rect2(424,14,432,76),Vector2(0,-1))
-	w.boss=boss
-	w.boss_title=_text(boss,Rect2(12,0,408,43),"",27,PAPER,"title",HORIZONTAL_ALIGNMENT_CENTER)
-	_art(boss,"boss_crest",Rect2(0,38,432,30))
-	w.boss_fill=_art(boss,"boss_pipe",Rect2(26,47,380,9))
-	if rush:
-		w.life_seals=_art(boss,"life_seals",Rect2(27,18,85,18))
-		w.boss_posture_label=_text(boss,Rect2(26,58,84,24),"首领架势",15,GOLD)
-		w.boss_posture_fill=_art(boss,"posture",Rect2(113,67,236,7))
-		w.boss_posture_readout=_text(boss,Rect2(350,58,55,24),"0%",15,GOLD,"number",HORIZONTAL_ALIGNMENT_RIGHT)
-		w.beats=preload("res://ui/duel_score.gd").new()
-		w.beats.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		u._place(w.beats,boss,Rect2(19,82,394,33))
-		w.opening=_text(boss,Rect2(-50,85,532,30),"",17,GOLD,"",HORIZONTAL_ALIGNMENT_CENTER)
-	boss.hide()
-	var weapon:=_panel_group(Rect2(20,594,397,112),Vector2(-1,1))
-	if rush:
-		w.combo_notches=_art(weapon,"combo",Rect2(0,30,91,38))
-		w.combo_text=_text(weapon,Rect2(95,12,213,42),"双搋",26,PAPER,"title")
-		w.guard_status=_text(weapon,Rect2(95,55,230,25),"右键  防御",16,GOLD)
-		w.evade_status=_text(weapon,Rect2(0,81,340,23),"Shift  闪避　·　空格  跳跃",15,MUTED)
-	else:
-		_art(weapon,"receiver",Rect2(0,0,297,91))
-		w.ammo_dial=_art(weapon,"gauge",Rect2(0,1,125,105))
-		w.ammo=_text(weapon,Rect2(126,8,84,56),"24",45,PAPER,"number")
-		w.capacity=_text(weapon,Rect2(204,27,99,27),"/ 24",19,MUTED,"number")
-		w.ammo_fill=_art(weapon,"tank_window",Rect2(127,65,157,9))
-		w.gun_state=_text(weapon,Rect2(131,77,162,24),"R  换水匣",16,PAPER)
-		w.evade_status=_text(weapon,Rect2(306,77,101,24),"",15,MUTED)
-	var glyphs: Array=[]
-	var states: Array[Label]=[]
-	w.skill_names=[]
-	var names:=["破流钻击","翻潮剪","逆流断潮"] if rush else ["水压突进","凝流弹","超压光束"]
-	var bindings:=["Q","E","R" if rush else "X"]
-	for i in 3:
-		var slot:=_panel_group(Rect2(849+i*137,633,138,66),Vector2(1,1))
-		var icon=_art(slot,"skill",Rect2(0,3,47,47))
-		icon.idx=i
-		icon.melee=rush
-		glyphs.append(icon)
-		w.skill_names.append(_text(slot,Rect2(48,0,88,27),str(names[i]),17,PAPER,"title"))
-		_text(slot,Rect2(50,28,20,24),bindings[i],18,GOLD,"number")
-		states.append(_text(slot,Rect2(73,27,62,24),"",16,MUTED))
-	w.skill_bars=glyphs
-	w.charges=states
-	var flag:=_panel_group(Rect2(862,586,391,39),Vector2(1,1))
-	flag.hide()
-	w.ready_flag=flag
-	var stripe: ColorRect=u._rect(flag,Rect2(75,1,316,36),Color("#13231ef2"))
-	u._rect(stripe,Rect2(0,0,316,2),GOLD)
-	u._rect(stripe,Rect2(0,3,4,30),GOLD)
-	w.ready_label=_text(flag,Rect2(85,0,298,38),"",20,GOLD,"title",HORIZONTAL_ALIGNMENT_CENTER)
-	u.toast_text=_text(u.stage,Rect2(274,519,732,42),"",22,GOLD,"title",HORIZONTAL_ALIGNMENT_CENTER)
+		_shooter_layout(w)
+	u.toast_text = _text(u.stage, Rect2(340, 470, 600, 32), "", 20, Style.CREAM, "title", HORIZONTAL_ALIGNMENT_CENTER)
 	if not u.latest.is_empty():
 		update_hud(u.latest)
 
-func update_hud(s: Dictionary) -> void:
-	u.latest=s.duplicate()
-	var w: Dictionary=u.widgets
-	if u.page!="hud" or not w.has("hp"):
-		return
-	var hp:=float(s.get("hp",100))
-	var maximum:=maxf(1,float(s.get("max_hp",100)))
-	var deficit := 0.35 - hp/maximum
-	var critical := smoothstep(0.0,0.035,deficit) * (0.45 + 0.55 * clampf(deficit/0.21,0.0,1.0))
-	w.damage_edge.material.set_shader_parameter("critical",critical)
-	w.damage_edge.visible = critical>0.0 or (u.damage_fade != null and u.damage_fade.is_running())
-	w.hp.text=str(ceili(hp))
-	w.vital_title.text="生命 · 盾" if s.get("shield",false) else "生命"
-	w.vital_title.modulate=BLUE if s.get("shield",false) else Color.WHITE
-	w.hp.tooltip_text="生命 %d / %d" % [ceili(hp),ceili(maximum)]
-	w.health_fill.update_state(hp/maximum,Color("#ff9171") if hp/maximum<.3 else Color("#cb563a"),hp/maximum<.3)
-	var rush:bool=u.mode=="boss_rush"
-	var active_laser:=float(s.get("laser_time",0.0))
-	var laser_duration:=maxf(.01,float(s.get("laser_duration",6.0)))
-	var cd:=float(s.get("dodge_cd",0.0))
-	var roll:="闪避中" if s.get("dodging",false) else ("闪避  %.1f秒" % cd if cd>.03 else "Shift  闪避　·　空格  跳跃")
-	w.evade_status.text=roll if rush or cd>.03 else ""
-	if rush:
-		var round_no:=maxi(int(s.get("boss_index",1)),1)
-		w.clock.text="第%s战" % u.ordinal(round_no)
-		var move:=str(s.get("boss_move",""))
-		var rest:=float(s.get("boss_rest",0.0))
-		w.wave.text=("下场决斗　%.1f秒" % rest) if rest>0 else (move if not move.is_empty() else ("狂暴" if s.get("boss_enraged",false) else "首领连战"))
-		w.kills.text="击破  %d / %d" % [int(s.get("boss_cleared",0)),int(s.get("boss_total",u.DuelBook.ROSTER.size()))]
-		var stance:=str(s.get("boss_state","approach"))
-		w.beats.show_beats(s.get("boss_pattern",[]) if stance in ["stance","combo"] else [],int(s.get("boss_beat",-1)))
-		w.opening.text=""
-		if stance=="opening":
-			w.opening.text=("全招拆尽　·　反击 ×1.50" if s.get("boss_clean",false) else "收势　·　反击 ×1.25")
-		elif stance=="phase":
-			w.opening.text=str(s.get("boss_phase_name",""))
-		if stance=="stance" or stance=="combo":
-			w.wave.text=move
-		elif stance=="approach" or stance=="phase":
-			if rest<=0.0: w.wave.text=str(s.get("boss_phase_name",""))
-		_update_posture(s,w)
-		var steps:=clampi(int(s.get("combo",0)),0,4)
-		var act:=str(s.get("field_action",""))
-		var action:="双搋" if steps==0 else str(Motion.LIGHT_NAMES[steps-1])
-		match act:
-			"jump": action="腾空"
-			"air_slam": action="双搋下砸"
-		if s.get("executing",false): action="处决"
-		w.combo_text.text=action
-		var filled:=steps if act.is_empty() and not s.get("executing",false) else 0
-		if w.combo_notches.steps!=filled:
-			w.combo_notches.steps=filled
-			w.combo_notches.queue_redraw()
-	else:
-		var remain:=maxf(0,float(s.get("duration",720.0))-float(s.get("time",0)))
-		w.clock.text=u._time(remain)
-		w.watch.update_state(fmod(remain,60.0)/60.0,COPPER)
-		w.wave.text=str(s.get("wave","初段 · 支渠渗漏"))
-		w.kills.text="已清除  %d" % int(s.get("kills",0))
-		w.level.text="工阶 %02d" % int(s.get("level",1))
-		var xp:=float(s.get("xp",0.0))
-		var target:=maxf(1,float(s.get("xp_next",8.0)))
-		w.exp_fill.update_state(xp/target,GOLD if xp/target >= 0.82 else u._tone(),xp/target >= 0.82)
-		w.xp.text="%d/%d" % [floori(xp),ceili(target)]
-		var rig: Dictionary=s.get("build",{})
-		w.skill_names[0].text=str(s.get("water_skill_q","水压突进"))
-		w.skill_names[1].text=str(s.get("water_skill_e","凝流弹"))
-		w.skill_names[2].text=str(s.get("water_skill_x","超压光束"))
-		var primary:=str(s.get("water_primary",""))
-		var status_text:=str(s.get("water_status",""))
-		var offset:=64
-		var ink: Color=COPPER
-		for id: String in w.route_marks:
-			var mark: Control=w.route_marks[id]
-			mark.visible=rig.has(id+"_core")
-			if mark.visible:
-				mark.position.x=offset
-				offset+=26
-			if RouteSeal.NAMES[id]==primary: ink=RouteSeal.ink(id,true)
-		w.build_state.position.x=offset+2
-		w.build_state.add_theme_color_override("font_color",ink)
-		w.build_state.text=primary+("　·　" if not primary.is_empty() and not status_text.is_empty() else "")+status_text
-		var ammo:=int(s.get("ammo",24))
-		var capacity:=maxi(1,int(s.get("capacity",24)))
-		var reload:=float(s.get("reload_progress",-1.0))
-		var ads:=bool(s.get("aiming",false))
-		var focus:=clampf(float(s.get("water_focus",0)),0,1)
-		if w.sight.scoped!=ads or not is_equal_approx(w.sight.focus,focus):
-			w.sight.scoped=ads
-			w.sight.focus=focus
-			w.sight.queue_redraw()
-		w.ammo.text="∞" if active_laser>0 else "%02d" % ammo
-		w.capacity.text="无限水量" if active_laser>0 else "/ %d" % capacity
-		w.gun_state.text=str(w.skill_names[2].text) if active_laser>0 else ("换匣  %d%%" % roundi(reload*100) if reload>=0 else (("聚焦就绪" if focus>=0.99 else "稳住准星") if ads else "R  换水匣"))
-		var amount:=active_laser/laser_duration if active_laser>0 else (reload if reload>=0 else float(ammo)/capacity)
-		w.ammo_fill.update_state(amount,GOLD if reload>=0 or active_laser>0 else u._tone())
-		w.ammo_dial.update_state(amount,u._tone(),active_laser>0.0)
-	for i in 2:
-		var remaining:=maxf(0,float(s.get("q_cd" if i==0 else "e_cd",0.0)))
-		w.skill_bars[i].update_state(1.0-remaining/10.0,u._tone())
-		w.charges[i].text="%.1f秒" % remaining if remaining>.02 else "可用"
-	var pressure:=float(s.get("ult",0.0))
-	var ult_meter:=active_laser/laser_duration if active_laser>0.0 else pressure/100.0
-	w.skill_bars[2].update_state(ult_meter,GOLD,active_laser>0.0 or pressure>=99.99)
-	w.charges[2].text="%.1f秒" % active_laser if active_laser>0.0 else ("满压" if pressure>=99.99 else "%d%%" % floori(pressure))
-	w.charges[2].modulate=GOLD if pressure>=99.99 or active_laser>0.0 else Color.WHITE
-	var boss_max:=float(s.get("boss_max",0.0))
-	var boss_hp:=float(s.get("boss_hp",0.0))
-	w.boss.visible=boss_max>0.0 and (boss_hp>0.0 or s.get("deathblow_open",false) or s.get("executing",false))
-	if w.boss.visible:
-		w.boss_title.text=str(s.get("boss_name","高危污染源")) if rush else "冠冕污王"
-		w.boss_fill.update_state(boss_hp/maxf(1,boss_max),RED)
+func _shooter_layout(w: Dictionary) -> void:
+	var xp := _bar(u.stage, Rect2(0, 0, 1280, 4), Style.XP)
+	xp.set_meta("xp", true)
+	w.xp_bar = xp
+	var level := _group(Rect2(36, 14, 300, 30), Vector2(-1, -1))
+	w.level = _text(level, Rect2(0, 0, 70, 30), "", 20, Style.CREAM, "number")
+	w.xp_left = _text(level, Rect2(60, 2, 200, 28), "", 14, Style.DIM)
+	var clock := _group(Rect2(490, 12, 300, 64), Vector2(0, -1))
+	w.clock = _text(clock, Rect2(0, 0, 300, 36), "12:00", 30, Style.CREAM, "number", HORIZONTAL_ALIGNMENT_CENTER)
+	w.wave = _text(clock, Rect2(0, 36, 300, 22), "", 14, Style.DIM, "", HORIZONTAL_ALIGNMENT_CENTER)
+	var boss := _group(Rect2(430, 84, 420, 40), Vector2(0, -1))
+	w.boss = boss
+	w.boss_title = _text(boss, Rect2(0, 0, 420, 22), "冠冕污王", 16, Style.CREAM, "title", HORIZONTAL_ALIGNMENT_CENTER)
+	w.boss_fill = _bar(boss, Rect2(0, 26, 420, 6), Style.BOSS_LIFE, false, 4)
+	boss.hide()
+	var mods := _group(Rect2(36, 608, 600, 26), Vector2(-1, 1))
+	var strip := ModStrip.new()
+	strip.font = u.numerals
+	u._place(strip, mods, Rect2(0, 0, 300, 24))
+	w.mods = strip
+	w.build_state = _text(mods, Rect2(0, 0, 500, 24), "", 13, Style.DIM)
 
-func _update_posture(s: Dictionary,w: Dictionary) -> void:
-	var own:=clampf(float(s.get("posture",0.0))/maxf(1.0,float(s.get("max_posture",1.0))),0.0,1.0)
-	var enemy:=clampf(float(s.get("boss_posture",0.0))/maxf(1.0,float(s.get("boss_max_posture",1.0))),0.0,1.0)
-	var stagger:=float(s.get("player_stagger",0.0))
-	var broken:=stagger>0.0 or str(s.get("guard_state",""))=="broken"
-	var opened:=bool(s.get("deathblow_open",false))
-	var in_reach:=bool(s.get("deathblow_ready",false))
-	var executing:=bool(s.get("executing",false))
-	w.posture_fill.update_state(own,RED if broken or own>=.8 else GOLD,own>=.8)
-	w.posture_label.text="崩势 · 硬直" if broken else "自身架势"
-	w.posture_readout.text=("%.1f s" % stagger) if broken else ("%d%%" % roundi(own*100.0))
-	w.boss_posture_fill.update_state(enemy,RED if opened else GOLD,opened or enemy>=.8)
-	w.boss_posture_label.text="首领崩势" if opened else "首领架势"
-	w.boss_posture_readout.text="%d%%" % roundi(enemy*100.0)
-	var seals: Engraving=w.life_seals
-	var total:=int(s.get("boss_max_lives",0))
-	var left:=clampi(int(s.get("boss_lives",0)),0,total)
-	if seals.idx!=total or seals.steps!=left:
-		seals.idx=total
-		seals.steps=left
-		seals.tooltip_text="剩余血条　%d / %d" % [left,total]
-		seals.queue_redraw()
-	var guard:=str(s.get("guard_state",""))
-	var result:=str(s.get("clash_result",""))
-	var message:=str({"open":"弹刀窗口","hold":"持续防御","riposte":"弹刀成功"}.get(guard,"右键  防御"))
-	if broken: message="架势崩溃"
-	elif CLASH_TEXT.has(result): message=CLASH_TEXT[result]
-	w.guard_status.text=message
-	var color:=RED if broken or result=="boss_deflect" else (BLUE if result=="perfect_deflect" else GOLD)
-	w.guard_status.add_theme_color_override("font_color",color)
-	w.deathblow_prompt.visible=opened and not executing
-	w.deathblow_timer.visible=w.deathblow_prompt.visible
-	if opened or executing:
-		w.beats.hide()
-		w.opening.text="处决中" if executing else ""
-		w.guard_alert.hide()
-		w.guard_plate.hide()
-	if w.deathblow_prompt.visible:
-		w.deathblow_prompt.text="左键　处决" if in_reach else "首领崩势　·　靠近处决"
-		w.deathblow_timer.text="%.1f 秒" % float(s.get("deathblow_time",0.0))
-	var pin: TargetPin=w.lock_pin
-	if pin.opened!=opened or pin.in_reach!=in_reach:
-		pin.opened=opened
-		pin.in_reach=in_reach
+func _rush_layout(w: Dictionary) -> void:
+	var pin := TargetPin.new()
+	u._place(pin, u.stage, Rect2(0, 0, 40, 40))
+	pin.hide()
+	w.lock_pin = pin
+	w.deathblow_prompt = _text(u.stage, Rect2(0, 0, 200, 28), "", 18, Color("#ffe2a0"), "title", HORIZONTAL_ALIGNMENT_CENTER)
+	Style.ink_outline(w.deathblow_prompt, 7, Color("#070b0ae6"))
+	w.deathblow_prompt.hide()
+	var tell := TellMark.new()
+	tell.font = u.bold
+	u._place(tell, u.stage, Rect2(0, 0, 1280, 720))
+	w.tell = tell
+	var boss := _group(Rect2(330, 16, 620, 120), Vector2(0, -1))
+	w.boss = boss
+	w.round = _text(boss, Rect2(0, 0, 110, 28), "", 14, Style.DIM, "number")
+	w.boss_title = _text(boss, Rect2(60, 0, 500, 30), "", 22, Style.CREAM, "title", HORIZONTAL_ALIGNMENT_CENTER)
+	var pips := LifePips.new()
+	u._place(pips, boss, Rect2(470, 6, 150, 18))
+	w.life_pips = pips
+	w.boss_fill = _bar(boss, Rect2(0, 36, 620, 6), Style.BOSS_LIFE)
+	w.boss_posture = _bar(boss, Rect2(160, 50, 300, 5), Style.POSTURE, true)
+	w.beats = preload("res://ui/duel_score.gd").new()
+	w.beats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	u._place(w.beats, boss, Rect2(140, 62, 340, 30))
+	w.opening = _text(boss, Rect2(60, 92, 500, 24), "", 15, Style.BRASS, "", HORIZONTAL_ALIGNMENT_CENTER)
+	var stance := _group(Rect2(490, 676, 300, 30), Vector2(0, 1))
+	w.posture = _bar(stance, Rect2(0, 0, 300, 5), Style.POSTURE, true)
+	w.posture_note = _text(stance, Rect2(0, 8, 300, 20), "", 13, Style.POSTURE, "", HORIZONTAL_ALIGNMENT_CENTER)
+	var combo := ComboPips.new()
+	var vital: Control = w.health.get_parent()
+	u._place(combo, vital, Rect2(68, 4, 50, 12))
+	w.combo = combo
+	w.lock_note = _text(vital, Rect2(130, 0, 200, 20), "", 12, Style.DIM)
+
+func update_hud(s: Dictionary) -> void:
+	u.latest = s.duplicate()
+	var w: Dictionary = u.widgets
+	if u.page != "hud" or not w.has("hp"):
+		return
+	var hp := float(s.get("hp", 100))
+	var maximum := maxf(1, float(s.get("max_hp", 100)))
+	var share := hp / maximum
+	var deficit := 0.35 - share
+	var critical := smoothstep(0.0, 0.035, deficit) * (0.45 + 0.55 * clampf(deficit / 0.21, 0.0, 1.0))
+	w.damage_edge.material.set_shader_parameter("critical", critical)
+	w.damage_edge.visible = critical > 0.0 or (u.damage_fade != null and u.damage_fade.is_running())
+	w.hp.text = str(ceili(hp))
+	w.hp.add_theme_color_override("font_color", Color("#d9a59a") if share < 0.3 else Style.CREAM)
+	var shield := bool(s.get("shield", false))
+	w.health.outline = Color("#9fe6ee") if shield else Color(0, 0, 0, 0)
+	w.shield_tag.visible = shield
+	w.health.set_value(share, Color("#c99387") if share < 0.3 else Style.VITAL)
+	var rush: bool = u.mode == "boss_rush"
+	var active_laser := float(s.get("laser_time", 0.0))
+	var laser_duration := maxf(0.01, float(s.get("laser_duration", 6.0)))
+	var cd := float(s.get("dodge_cd", 0.0))
+	w.slots[0].set_state(1.0 - clampf(cd / 1.2, 0.0, 1.0) if cd > 0.03 else 1.0, cd, false)
+	for i in 2:
+		var remaining := maxf(0, float(s.get("q_cd" if i == 0 else "e_cd", 0.0)))
+		w.slots[i + 1].set_state(1.0 - remaining / 10.0 if remaining > 0.02 else 1.0, remaining, false)
+	var pressure := float(s.get("ult", 0.0))
+	var meter := active_laser / laser_duration if active_laser > 0.0 else pressure / 100.0
+	w.slots[3].set_state(meter, 0.0, pressure >= 99.99 or active_laser > 0.0)
+	if rush:
+		_update_rush(s, w)
+	else:
+		_update_shooter(s, w, active_laser)
+
+func _update_shooter(s: Dictionary, w: Dictionary, active_laser: float) -> void:
+	var remain := maxf(0, float(s.get("duration", 720.0)) - float(s.get("time", 0)))
+	w.clock.text = u._time(remain)
+	var wave := str(s.get("wave", ""))
+	var chapter := wave.get_slice("·", 1).strip_edges() if wave.contains("·") else wave
+	var stage_no := wave.get_slice(" ", 1).get_slice("·", 0).strip_edges() if wave.begins_with("汛段") else ""
+	w.wave.text = ("%s  %s　清除 %d" % [stage_no, chapter, int(s.get("kills", 0))]).strip_edges()
+	w.level.text = "%d 级" % int(s.get("level", 1))
+	var xp := float(s.get("xp", 0.0))
+	var target := maxf(1, float(s.get("xp_next", 8.0)))
+	w.xp_left.text = "差 %d" % maxi(0, ceili(target - xp))
+	w.xp_left.position.x = 12.0 + u.numerals.get_string_size(w.level.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+	w.xp_bar.set_value(xp / target, Style.XP, xp / target >= 0.82)
+	var rig: Dictionary = s.get("build", {})
+	var entries: Array = []
+	var primary := Builds.nozzle(rig)
+	var order: Array = Builds.ROUTES.duplicate()
+	if not primary.is_empty():
+		order.erase(primary)
+		order.push_front(primary)
+	for id in order:
+		var n := Builds.points(id, rig)
+		if n > 0:
+			entries.append([id, n])
+	var service := 0
+	for id in Builds.SERVICE:
+		service += int(rig.get(id, 0)) if Builds.SERVICE[id][2] > 0 else 0
+	if service > 0:
+		entries.append(["service", service])
+	w.mods.set_entries(entries)
+	var strip_w := 0.0
+	for e in entries:
+		strip_w += 24.0 + (12.0 if int(e[1]) > 1 else 2.0)
+	w.build_state.position.x = strip_w + 8.0
+	w.build_state.text = str(s.get("water_status", ""))
+	var sight: Sight = w.sight
+	var ads := bool(s.get("aiming", false))
+	var focus := clampf(float(s.get("water_focus", 0)), 0, 1)
+	var full := ads and focus >= 0.99
+	if full and not last_focus_full:
+		sight.focus_flash = 1.0
+	last_focus_full = full
+	sight.scoped = ads
+	sight.focus = focus
+	sight.ammo = int(s.get("ammo", 24))
+	sight.capacity = maxi(1, int(s.get("capacity", 24)))
+	sight.reload = float(s.get("reload_progress", -1.0))
+	sight.endless = active_laser > 0.0
+	sight.queue_redraw()
+	var boss_max := float(s.get("boss_max", 0.0))
+	var boss_hp := float(s.get("boss_hp", 0.0))
+	w.boss.visible = boss_max > 0.0 and boss_hp > 0.0
+	if w.boss.visible:
+		w.boss_fill.set_value(boss_hp / maxf(1, boss_max), Style.BOSS_LIFE)
+
+func _update_rush(s: Dictionary, w: Dictionary) -> void:
+	var boss_max := float(s.get("boss_max", 0.0))
+	var boss_hp := float(s.get("boss_hp", 0.0))
+	var opened := bool(s.get("deathblow_open", false))
+	var executing := bool(s.get("executing", false))
+	var rest := float(s.get("boss_rest", 0.0))
+	w.boss.visible = boss_max > 0.0 and (boss_hp > 0.0 or opened or executing)
+	w.round.text = "%d / %d" % [maxi(int(s.get("boss_index", 1)), 1), int(s.get("boss_total", u.DuelBook.ROSTER.size()))]
+	w.boss_title.text = str(s.get("boss_name", ""))
+	w.boss_fill.set_value(boss_hp / maxf(1, boss_max), Style.BOSS_LIFE)
+	var pips: LifePips = w.life_pips
+	var total := int(s.get("boss_max_lives", 0))
+	var left := clampi(int(s.get("boss_lives", 0)), 0, total)
+	if pips.total != total or pips.left != left:
+		pips.total = total
+		pips.left = left
+		pips.queue_redraw()
+	var enemy := clampf(float(s.get("boss_posture", 0.0)) / maxf(1.0, float(s.get("boss_max_posture", 1.0))), 0.0, 1.0)
+	w.boss_posture.set_value(1.0 if opened else enemy, Color("#ffe2a0") if opened else (Style.POSTURE_HOT if enemy >= 0.8 else Style.POSTURE), opened)
+	var own := clampf(float(s.get("posture", 0.0)) / maxf(1.0, float(s.get("max_posture", 1.0))), 0.0, 1.0)
+	var stagger := float(s.get("player_stagger", 0.0))
+	var broken := stagger > 0.0 or str(s.get("guard_state", "")) == "broken"
+	w.posture.set_value(1.0 if broken else own, Style.POSTURE_HOT if broken or own >= 0.8 else Style.POSTURE, own >= 0.8 or broken)
+	w.posture_note.text = "崩势" if broken else ""
+	var stance := str(s.get("boss_state", "approach"))
+	w.beats.show_beats(s.get("boss_pattern", []) if stance in ["stance", "combo"] and not opened else [], int(s.get("boss_beat", -1)))
+	var opening := ""
+	if rest > 0.0:
+		opening = "下一场　%.0f" % ceilf(rest)
+	elif stance == "opening" and not opened:
+		opening = "收势　反击" + (" ×1.50" if s.get("boss_clean", false) else " ×1.25")
+	elif stance == "phase":
+		opening = str(s.get("boss_phase_name", ""))
+	w.opening.text = opening
+	var steps := clampi(int(s.get("combo", 0)), 0, 4)
+	if w.combo.steps != steps:
+		w.combo.steps = steps
+		w.combo.queue_redraw()
+	w.lock_note.text = "已锁定" if s.get("target_locked", false) else ""
+	var pin: TargetPin = w.lock_pin
+	var in_reach := bool(s.get("deathblow_ready", false))
+	var window := clampf(float(s.get("deathblow_time", 0.0)) / Posture.OPEN_SECONDS, 0.0, 1.0)
+	if pin.opened != opened or pin.in_reach != in_reach or not is_equal_approx(pin.window, window):
+		pin.opened = opened
+		pin.in_reach = in_reach
+		pin.window = window
 		pin.queue_redraw()
+	w.deathblow_prompt.visible = opened and not executing
+	w.deathblow_prompt.text = "左键　处决" if in_reach else "靠近处决"
+	if not pin.visible and w.deathblow_prompt.visible:
+		w.deathblow_prompt.position = Vector2(540, 600)
+
+func tick(delta: float) -> void:
+	if u.page != "hud":
+		return
+	var w: Dictionary = u.widgets
+	u.stage.modulate.a = move_toward(u.stage.modulate.a, fade_target, delta * 5.0)
+	for key in ["health", "boss_fill", "posture", "boss_posture"]:
+		if w.has(key):
+			w[key].settle(delta)
+	if w.has("sight") and w.sight.focus_flash > 0.0:
+		w.sight.focus_flash = maxf(0.0, w.sight.focus_flash - delta * 3.0)
+		w.sight.queue_redraw()
+	if w.has("tell") and not w.tell.cue.is_empty():
+		w.tell.born += delta
+		w.tell.queue_redraw()
+	if ready_time > 0.0 and w.has("slots"):
+		ready_time = maxf(0.0, ready_time - delta)
+		var ult: SkillSlot = w.slots[3]
+		ult.pulse = 0.5 + 0.5 * sin(ready_time * 9.0) if ready_time > 0.0 else 0.0
+		ult.queue_redraw()
+		w.ready_label.modulate.a = minf(1.0, ready_time * 2.0)
+		if ready_time <= 0.0:
+			w.ready_label.text = ""
 
 func signal_ready() -> void:
-	if u.page != "hud" or not u.widgets.has("ready_flag"):
+	if u.page != "hud" or not u.widgets.has("ready_label"):
 		return
-	var flag: Control = u.widgets.ready_flag
-	var key := "R" if u.mode=="boss_rush" else "X"
-	u.widgets.ready_label.text = "%s 满压   ·   %s" % [u.widgets.skill_names[2].text,key]
-	flag.modulate.a = 0.2
-	flag.show()
-	var ink := flag.create_tween()
-	ink.tween_property(flag,"modulate:a",1.0,0.14)
-	ink.tween_interval(2.05)
-	ink.tween_property(flag,"modulate:a",0.0,0.40)
-	ink.tween_callback(flag.hide)
+	u.widgets.ready_label.text = "满压"
+	ready_time = 2.2
 
-func set_water_impact(hit: float,killed: float) -> void:
-	if u.page!="hud" or not u.widgets.has("sight"): return
-	var sight: Sight=u.widgets.sight
-	var h:=clampf(hit/.16,0,1)
-	var k:=clampf(killed/.24,0,1)
-	if sight.hit_pulse!=h or sight.kill_pulse!=k:
-		sight.hit_pulse=h
-		sight.kill_pulse=k
+func set_water_impact(hit: float, killed: float) -> void:
+	if u.page != "hud" or not u.widgets.has("sight"): return
+	var sight: Sight = u.widgets.sight
+	var h := clampf(hit / 0.16, 0, 1)
+	var k := clampf(killed / 0.24, 0, 1)
+	if sight.hit_pulse != h or sight.kill_pulse != k:
+		sight.hit_pulse = h
+		sight.kill_pulse = k
 		sight.queue_redraw()
 
-func set_aim_state(hot: bool,danger: Vector2,target_name: String="") -> void:
-	if u.page!="hud" or not u.widgets.has("sight"): return
-	var sight: Sight=u.widgets.sight
-	# The boss' title already occupies the upper health bar.
-	u.widgets.target_name.text="" if u.mode=="boss_rush" else target_name
-	if sight.on_target!=hot or not sight.danger.is_equal_approx(danger):
-		sight.on_target=hot
-		sight.danger=danger
+func set_aim_state(hot: bool, danger: Vector2, target_name: String = "") -> void:
+	if u.page != "hud" or not u.widgets.has("sight"): return
+	var sight: Sight = u.widgets.sight
+	u.widgets.target_name.text = "" if u.mode == "boss_rush" else target_name
+	if sight.on_target != hot or not sight.danger.is_equal_approx(danger):
+		sight.on_target = hot
+		sight.danger = danger
 		sight.queue_redraw()
 
-func set_guard_state(threat: Dictionary,bearing:=Vector2.ZERO) -> void:
-	if u.page!="hud" or not u.widgets.has("guard_status"): return
-	var sight: Sight=u.widgets.sight
-	var key:=str(threat.get("cue",""))
-	var blue:=key=="blue"
-	var value:=-1.0
-	var label:Label=u.widgets.guard_alert
-	label.visible=not key.is_empty() and not u.latest.get("deathblow_open",false) and not u.latest.get("executing",false)
-	u.widgets.guard_plate.visible=label.visible
-	if label.visible:
-		value=clampf(float(threat.get("remaining",.10))/maxf(.001,float(threat.get("window",.30))),0,1)
-		label.text=("Shift 闪避" if blue else "右键弹刀")+"  ·  "+str(threat.get("name",""))
-		u.widgets.guard_plate.update_state(1.0,BLUE if blue else RED,blue)
-	if sight.tell!=value or sight.blue!=blue or not sight.guard_bearing.is_equal_approx(bearing):
-		sight.blue=blue
-		sight.guard_bearing=bearing
-		sight.tell=value
+func set_guard_state(threat: Dictionary, bearing := Vector2.ZERO) -> void:
+	if u.page != "hud" or not u.widgets.has("tell"): return
+	var sight: Sight = u.widgets.sight
+	var key := str(threat.get("cue", ""))
+	if u.latest.get("deathblow_open", false) or u.latest.get("executing", false):
+		key = ""
+	var tell: TellMark = u.widgets.tell
+	var value := -1.0
+	if not key.is_empty():
+		value = clampf(float(threat.get("remaining", 0.10)) / maxf(0.001, float(threat.get("window", 0.30))), 0, 1)
+		var id := "%s/%s" % [str(threat.get("name", "")), key]
+		if tell.cue != key or id != last_tell:
+			tell.born = 0.0
+			tell_counts[key] = int(tell_counts.get(key, 0)) + 1
+			last_tell = id
+		# The key prompt rides along only for the first few warnings of a run.
+		tell.hint = ("右键" if key == "red" else "Shift") if int(tell_counts.get(key, 0)) <= 2 else ""
+	else:
+		last_tell = ""
+	if tell.cue != key or not is_equal_approx(tell.remaining, value):
+		tell.cue = key if key in ["red", "blue"] else ""
+		tell.remaining = value
+		tell.queue_redraw()
+	var blue := key == "blue"
+	if sight.tell != value or sight.blue != blue or not sight.guard_bearing.is_equal_approx(bearing):
+		sight.blue = blue
+		sight.guard_bearing = bearing
+		sight.tell = value if key in ["red", "blue"] else -1.0
 		sight.queue_redraw()
 
 func build_burst_frame() -> void:
-	u.cinema=Control.new()
-	u.cinema.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	u.cinema.size=Vector2(1280,720)
+	u.cinema = Control.new()
+	u.cinema.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	u.cinema.size = Vector2(1280, 720)
 	u.add_child(u.cinema)
-	u.cinema_plate=u._rect(u.cinema,Rect2(0,0,1280,720),Color.WHITE)
-	u.cinema_grade.shader=preload("res://burst_grade.gdshader")
-	u.cinema_plate.material=u.cinema_grade
-	u.cinema_top=u._rect(u.cinema,Rect2(0,0,1280,36),INK)
-	u.cinema_bottom=u._rect(u.cinema,Rect2(0,665,1280,55),INK)
-	film_ink=Control.new()
-	film_ink.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	u._place(film_ink,u.cinema,Rect2(51,635,310,70))
-	_art(film_ink,"burstroke",Rect2(-3,16,272,42))
-	var title:=_text(film_ink,Rect2(12,0,292,69),"逆 流 断 潮",36,PAPER,"title")
-	title.rotation=-.035
-	u.cinema.visible=false
+	u.cinema_plate = u._rect(u.cinema, Rect2(0, 0, 1280, 720), Color.WHITE)
+	u.cinema_grade.shader = preload("res://burst_grade.gdshader")
+	u.cinema_plate.material = u.cinema_grade
+	u.cinema_top = u._rect(u.cinema, Rect2(0, 0, 1280, 36), Color("#070b0a"))
+	u.cinema_bottom = u._rect(u.cinema, Rect2(0, 665, 1280, 55), Color("#070b0a"))
+	film_ink = Control.new()
+	film_ink.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	u._place(film_ink, u.cinema, Rect2(51, 635, 360, 70))
+	var title: Label = u._label(film_ink, Rect2(12, 0, 340, 69), "逆流断潮", 34, Style.CREAM, true)
+	title.add_theme_font_override("font", u.display_font)
+	title.add_theme_constant_override("outline_size", 6)
+	title.add_theme_color_override("font_outline_color", Color("#070b0a"))
+	u.cinema.visible = false
 
 func set_burst_progress(p: float, deathblow: bool = false) -> void:
-	if u.page!="hud": return
-	var active:=p>=0.0
-	u.stage.visible=not active
-	u.cinema.visible=active
+	if u.page != "hud": return
+	var active := p >= 0.0
+	# The HUD steps aside for close-ups instead of blinking off.
+	fade_target = 0.0 if active else 1.0
+	u.cinema.visible = active
 	if not active: return
 	u.cinema_plate.visible = not deathblow
 	film_ink.visible = not deathblow
@@ -502,45 +841,23 @@ func set_burst_progress(p: float, deathblow: bool = false) -> void:
 		u.cinema_top.position.y = u.cinema_plate.position.y - 36.0 + 28.0 * bars
 		u.cinema_bottom.position.y = u.cinema_plate.position.y + u.cinema_plate.size.y - 28.0 * bars
 		return
-	u.cinema_grade.set_shader_parameter("phase",p)
-	var weight:=(1.0-smoothstep(.89,1.0,p))*(.58+.42*smoothstep(0,.055,p))
-	u.cinema_top.position.y=u.cinema_plate.position.y-36.0*(1.0-weight)
-	u.cinema_bottom.position.y=u.cinema_plate.position.y+u.cinema_plate.size.y-55.0*weight
-	film_ink.position=Vector2(42+18.0*smoothstep(0,.105,p),642.0)
-	film_ink.modulate.a=smoothstep(.015,.10,p)*(1.0-smoothstep(.62,.90,p))
+	u.cinema_grade.set_shader_parameter("phase", p)
+	var weight := (1.0 - smoothstep(0.89, 1.0, p)) * (0.58 + 0.42 * smoothstep(0, 0.055, p))
+	u.cinema_top.position.y = u.cinema_plate.position.y - 36.0 * (1.0 - weight)
+	u.cinema_bottom.position.y = u.cinema_plate.position.y + u.cinema_plate.size.y - 55.0 * weight
+	film_ink.position = Vector2(42 + 18.0 * smoothstep(0, 0.105, p), 642.0)
+	film_ink.modulate.a = smoothstep(0.015, 0.10, p) * (1.0 - smoothstep(0.62, 0.90, p))
 
-class TargetPin extends Control:
-	var opened:=false
-	var in_reach:=false
-
-	func _draw() -> void:
-		var p:=size*0.5
-		var dark:=Color("#182320")
-		var bone:=Color("#fff3ce")
-		if opened:
-			# A broken red seal identifies the boss even when target lock is off.
-			draw_circle(p,13,dark,true,-1,true)
-			draw_circle(p,9.4,Color("#dd4f30") if in_reach else Color("#a25c44"),true,-1,true)
-			for part in 2:
-				var angle:float=part*PI+.22
-				draw_arc(p,12,angle,angle+2.68,18,bone if in_reach else Color("#d4ab8f"),1.8,true)
-			draw_polyline(PackedVector2Array([p+Vector2(5,-8),p+Vector2(-1,-1),p+Vector2(2,0),p+Vector2(-5,8)]),bone,2.2,true)
-			return
-		for i in 4:
-			var d:=Vector2.RIGHT.rotated(PI*0.5*i)
-			var wing:=d.orthogonal()
-			var line:=PackedVector2Array([p+d*5.8+wing*3.5,p+d*9.3,p+d*5.8-wing*3.5])
-			draw_polyline(line,dark,3.8,true)
-			draw_polyline(line,bone,1.7,true)
-		draw_circle(p,2.6,dark,true,-1,true)
-		draw_circle(p,1.5,Color("#8ff4dd"),true,-1,true)
-
-func set_target_lock(locked: bool, screen_uv: Vector2, has_boss_projection:=false) -> void:
-	if u.page!="hud" or not u.widgets.has("lock_pin"): return
-	var pin: Control=u.widgets.lock_pin
-	pin.visible=(locked or (has_boss_projection and u.latest.get("deathblow_open",false))) and Rect2(0,0,1,1).has_point(screen_uv)
+func set_target_lock(locked: bool, screen_uv: Vector2, has_boss_projection := false) -> void:
+	if u.page != "hud" or not u.widgets.has("lock_pin"): return
+	var pin: Control = u.widgets.lock_pin
+	var opened: bool = u.latest.get("deathblow_open", false)
+	pin.visible = (locked or (has_boss_projection and opened)) and Rect2(0, 0, 1, 1).has_point(screen_uv)
+	u.widgets.sight.locked = locked
 	if pin.visible:
-		var area: Rect2=u.get_viewport().get_visible_rect()
-		var center:=area.position+area.size*screen_uv
-		pin.position=(center-u.stage.position)/u.stage.scale-pin.size*0.5
-	u.widgets.lock_note.text="已锁定　·　中键解除" if locked else "中键　锁定目标"
+		var area: Rect2 = u.get_viewport().get_visible_rect()
+		var center := area.position + area.size * screen_uv
+		var at: Vector2 = (center - u.stage.position) / u.stage.scale
+		pin.position = at - pin.size * 0.5
+		var prompt: Label = u.widgets.deathblow_prompt
+		prompt.position = at + Vector2(-100, 22)
