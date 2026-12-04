@@ -139,8 +139,25 @@ class InkPanel extends Control:
 
 const PumpStyle = preload("res://ui/pump_style.gd")
 
-# Every clickable element: a marker swash on focus or hover, a cream sticker
-# for the selected state, a 2px press.
+# Engraved rail pictograms use a common local coordinate system.
+static func symbol(c: Control, id: String, at: Vector2, colour: Color) -> void:
+	var paths: Array = []
+	match id:
+		"Wardrobe": paths = [[-12,-7,-6,-11,-3,-8,3,-8,6,-11,12,-7,9,-2,6,-3,6,10,-6,10,-6,-3,-9,-2,-12,-7]]
+		"Settings":
+			for x in [-8, 0, 8]:
+				var y: int = 3 if x == 0 else -4
+				c.draw_line(at + Vector2(x,-11), at + Vector2(x,11),colour,2,true)
+				c.draw_rect(Rect2(at + Vector2(x-3,y-2), Vector2(6,5)),colour)
+		"Records": paths = [[-9,-10,8,-10,8,10,-9,10,-9,-10],[-5,5,-1,1,2,3,5,-3]]
+		"FieldManual": paths = [[-11,-8,-5,-8,0,-5,5,-8,11,-8,11,8,5,8,0,11,-5,8,-11,8,-11,-8],[0,-5,0,10]]
+		"Quit": paths = [[2,-10,-8,-10,-8,10,2,10],[-3,0,12,0],[7,-5,12,0,7,5]]
+	for coords in paths:
+		var points := PackedVector2Array()
+		for i in range(0, coords.size(), 2):
+			points.append(at + Vector2(coords[i], coords[i+1]))
+		c.draw_polyline(points, colour, 2.4, true)
+
 class PumpButton extends Button:
 	var look := "line"
 	var selected := false
@@ -152,6 +169,19 @@ class PumpButton extends Button:
 	var tint := Color("#f7eed6")
 	var align := HORIZONTAL_ALIGNMENT_LEFT
 	var seed_value := 0
+	var travel := 0.0
+	var motion: Tween
+
+	func _shift() -> void:
+		if not is_inside_tree(): return
+		if motion: motion.kill()
+		motion = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		motion.tween_method(_travel, travel, 1.0 if hot() else 0.0, 0.13)
+		queue_redraw()
+
+	func _travel(value: float) -> void:
+		travel = value
+		queue_redraw()
 
 	func _ready() -> void:
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -162,8 +192,8 @@ class PumpButton extends Button:
 		for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_disabled_color","font_hover_pressed_color"]:
 			add_theme_color_override(state, Color.TRANSPARENT)
 		for changed in [mouse_entered, mouse_exited, focus_entered, focus_exited, button_down, button_up]:
-			changed.connect(queue_redraw)
-		mouse_entered.connect(func(): if not disabled: grab_focus())
+			changed.connect(_shift)
+
 
 	func hot() -> bool:
 		return not disabled and (is_hovered() or has_focus())
@@ -183,7 +213,7 @@ class PumpButton extends Button:
 		var x := 14.0
 		match look:
 			"plate":
-				var lift := -2.0 if on else 0.0
+				var lift := -2.5 * travel
 				var r := Rect2(0, lift + sink, w, h)
 				var fill := Color("#ffe9b0") if on else Color("#f3d58f")
 				if disabled: fill = Color("#5d6a62")
@@ -191,17 +221,41 @@ class PumpButton extends Button:
 				ink = Color("#16201d") if not disabled else Color("#a7ada0")
 				x = 20.0
 				sink += lift
-			"line", "tab", "quiet":
-				if on:
-					PumpStyle.swash(self, Rect2(4, h * 0.5 - 13 + sink, minf(w - 8, tw + 30), 26), Color("#f3b84ae0"), seed_value)
-					ink = Color("#16201d")
-				elif selected and look == "tab":
-					PumpStyle.ink(self, PumpStyle.blob(Rect2(4, h * 0.5 - 14, minf(w - 8, tw + 30), 28), 12.0, seed_value, 1.0), Color("#f7eed6"), Color("#081110"), 2.0, Vector2(2, 3))
-					ink = Color("#16201d")
-				if look == "quiet":
-					x = 12.0
-				if selected and look == "line" and not on:
-					PumpStyle.squiggle(self, Vector2(14, h - 8), tw, Color("#f3b84a"), 2.0, 1.5)
+			"rail":
+				var offset := 5.0 * travel
+				var rect := Rect2(4-offset, 2+sink, w-7, h-4)
+				var fill := Color("#e6d7ae").lerp(Color("#ffe099"),travel)
+				PumpStyle.ink(self,PumpStyle.blob(rect,6,seed_value,0.6),fill,PumpStyle.INK,2.4,Vector2(3+offset,3))
+				var center := Vector2(26-offset,h*0.5+sink)
+				draw_circle(center,16,Color("#28574c"))
+				PumpStyle.symbol(self,str(name),center,Color("#fff1c8"))
+				x = 52-offset
+				ink = Color("#173c36")
+				draw_line(Vector2(w-21-offset,16),Vector2(w-21-offset,h-16),Color("#ad9e77"),1)
+				draw_circle(Vector2(w-14-offset,h*0.5+sink),3.5,Color("#b45631") if on else Color("#768476"))
+			"tab":
+				var r := Rect2(1,3+sink,w-2,h-6)
+				var fill := Color("#efce85") if selected else Color("#12372f")
+				PumpStyle.ink(self,PumpStyle.blob(r,5,seed_value,0.5),fill,Color("#0e2824"),2,Vector2(2,3))
+				var lamp := Vector2(w-12,h*0.5+sink)
+				if selected:
+					draw_polyline(PackedVector2Array([lamp+Vector2(-4,0),lamp+Vector2(-1,3),lamp+Vector2(4,-4)]),Color("#604222"),2.2,true)
+				else:
+					draw_circle(lamp,2.4,Color("#688779"))
+				draw_line(Vector2(9,6+sink),Vector2(w-9,6+sink),Color("#fff0bd") if selected else Color("#365c50"),1,true)
+				if travel > 0.01:
+					draw_line(Vector2(7,h-5+sink),Vector2(7+(w-15)*travel,h-5+sink),Color("#fcab50"),2.6,true)
+				ink = Color("#213b30") if selected else Color("#f2e5bf")
+				x = 11
+			"line", "quiet":
+				x = 15.0 + 5.0*travel
+				if travel > 0.01 or selected:
+					var reach := maxf(travel,0.45 if selected else 0.0)
+					var edge := Color("#ffc572")
+					edge.a = reach
+					draw_polyline(PackedVector2Array([Vector2(3,h*0.5-5),Vector2(9,h*0.5),Vector2(3,h*0.5+5)]),edge,2.4,true)
+					draw_line(Vector2(x,h-5),Vector2(x+minf(w-x-6,tw)*reach,h-5),edge,2,true)
+					ink = Color("#ffdf9c")
 		var base := (h + face.get_ascent(px) - face.get_descent(px)) * 0.5 + sink
 		if not hint.is_empty() and hint_face != null:
 			var hint_w := hint_face.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x

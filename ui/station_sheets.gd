@@ -42,7 +42,7 @@ func show_pause() -> void:
 		summary = "剩 %s　清除 %d　%d 级" % [u._time(remain), int(u.latest.get("kills", 0)), int(u.latest.get("level", 1))]
 	u._label(p, Rect2(34, 100, 352, 26), summary, 15, Style.DIM)
 	var items: Array = []
-	var resume: Button = u.button(p, Rect2(34, 148, 352, 46), "继续", func(): u.resume_requested.emit(), "line", 21, false, "Esc")
+	var resume: Button = u.button(p, Rect2(34, 148, 352, 46), "继续", func(): u.resume_requested.emit(), "line", 21)
 	resume.name = "Resume"
 	items.append(resume)
 	items.append(u.button(p, Rect2(34, 200, 352, 46), "首领招式簿" if rush else "改装图谱", u.notebook.open.bind("pause", u.mode), "line", 19))
@@ -94,6 +94,7 @@ class ModCard extends Button:
 	var route := ""
 	var face: Font
 	var tilt := 0.0
+	var slide: Tween
 	var seed_value := 1
 
 	func _ready() -> void:
@@ -103,16 +104,18 @@ class ModCard extends Button:
 			add_theme_stylebox_override(state, StyleBoxEmpty.new())
 		for changed in [mouse_entered, mouse_exited, focus_entered, focus_exited, button_down, button_up]:
 			changed.connect(queue_redraw)
-		mouse_entered.connect(grab_focus)
-		focus_entered.connect(_settle.bind(true))
-		focus_exited.connect(_settle.bind(false))
+		for changed in [mouse_entered,mouse_exited,focus_entered,focus_exited]:
+			changed.connect(_settle)
 		resized.connect(func(): pivot_offset = size * 0.5)
 		rotation = tilt
 
-	func _settle(on: bool) -> void:
-		var t := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		t.tween_property(self, "rotation", 0.0 if on else tilt, 0.18)
-		t.parallel().tween_property(self, "scale", Vector2.ONE * (1.035 if on else 1.0), 0.18)
+	func _settle() -> void:
+		var on := is_hovered() or has_focus()
+		if not is_inside_tree(): return
+		if slide: slide.kill()
+		slide = create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		slide.tween_property(self, "rotation", 0.0 if on else tilt, 0.18)
+		slide.parallel().tween_property(self, "scale", Vector2.ONE * (1.035 if on else 1.0), 0.18)
 
 	func _draw() -> void:
 		var on := is_hovered() or has_focus()
@@ -121,10 +124,12 @@ class ModCard extends Button:
 		var sink := 2.0 if is_pressed() else 0.0
 		var hue := RouteSeal.ink(route, true)
 		var body := Color("#122824").lerp(hue, 0.16)
+		Style.ink(self, Style.blob(Rect2(0, sink, w, h), 24.0, seed_value, 2.0), body, Style.INK, 4.0, Vector2(8, 12) if on else Vector2(4, 6))
 		if on:
-			var halo := Style.blob(Rect2(-9, -9 + sink, w + 18, h + 18), 30.0, seed_value + 7, 2.0)
-			Style.ink(self, halo, Style.BRASS, Style.INK, 3.0, Vector2.ZERO)
-		Style.ink(self, Style.blob(Rect2(0, sink, w, h), 24.0, seed_value, 2.0), body, Style.INK, 4.0, Vector2(7, 9) if not is_pressed() else Vector2(3, 4))
+			for side in [-1,1]:
+				var edge := 8.0 if side == -1 else w-8
+				var corner := Vector2(edge,h-10+sink)
+				draw_polyline(PackedVector2Array([corner+Vector2(-side*38,0),corner,corner+Vector2(0,-20)]),hue,4,true)
 		var band := Style.blob(Rect2(10, 10 + sink, w - 20, 92), 18.0, seed_value + 3, 1.6)
 		Style.ink(self, band, hue, Style.INK, 3.0, Vector2.ZERO)
 

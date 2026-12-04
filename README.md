@@ -4,11 +4,11 @@
 
 七号泵站还有十二分钟才开闸，一群会喷污水、会抡刀的 💩 已经爬上栈道。一把滋水枪，两根马桶搋子，两种截然不同的下井方式。
 
-**[下载 Windows 64 位版 · v3.0](https://github.com/tonyDango/sewer-shift/releases/download/v3.0/SewerShift-v3.0-windows-x86_64.zip)**　·　[历代版本](RELEASES.md)
+**[下载 Windows 64 位版 · v3.1](https://github.com/tonyDango/sewer-shift/releases/download/v3.1/SewerShift-v3.1-windows-x86_64.zip)**　·　[历代版本](RELEASES.md)
 
 解压 ZIP，双击 `SewerShift.exe` 即可开玩。打开游戏就站在七号泵站的夜班控制台旁，在分流指示牌上直接选模式。
 
-![v3.0 界面：主菜单、水枪交火、改装三选一、首领红光起手](docs/previews/station-ui-v3.0.webp)
+![v3.1 实机界面：右侧导航和设置面板](docs/previews/station-ui-v3.1.webp)
 
 ## 水枪生存
 

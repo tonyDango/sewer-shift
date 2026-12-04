@@ -70,7 +70,7 @@ func _draw_book() -> void:
 				entry_list.append(card)
 	var note := "红 · 右键弹刀　蓝 · Shift 闪避　白 · 普通招" if boss else str(routes[selection].summary)
 	u._paragraph(p, Rect2(34, 470, 300, 80), note, 15, Style.DIM)
-	var back: Button = u.button(p, Rect2(34, 566, 160, 42), "返回", close, "line", 18, false, "Esc")
+	var back: Button = u.button(p, Rect2(34, 566, 160, 42), "返回", close, "line", 18)
 	items.append(back)
 	var x0 := 380.0
 	var ink := Style.CREAM

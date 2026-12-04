@@ -74,7 +74,8 @@ class FabricTag extends Button:
 		if face:
 			draw_string(face, Vector2(h + 2, h * 0.5 + 6 + lift), str(entry.name), HORIZONTAL_ALIGNMENT_LEFT, w - h - 8, 16, ink)
 		if hot and not chosen:
-			Style.squiggle(self, Vector2(h + 2, h - 8 + lift), minf(w - h - 12, 64.0), Style.BRASS, 2.0, 1.5)
+			draw_dashed_line(Vector2(h+2,h-6+lift),Vector2(w-12,h-6+lift),Style.CREAM,1.8,4,true)
+			draw_colored_polygon(PackedVector2Array([Vector2(w-15,2),Vector2(w-2,3),Vector2(w-3,16)]),Style.BRASS)
 		if worn:
 			# Round sticker: the outfit currently worn.
 			var p := Vector2(w - 4, 4 + lift)
@@ -139,7 +140,7 @@ func _build() -> void:
 	status = u._label(u.stage, Rect2(46, 584, 320, 22), "", 14, Style.BRASS, true)
 	equip_button = u.button(u.stage, Rect2(46, 620, 150, 50), "穿上", _equip, "plate", 20)
 	equip_button.name = "EquipOutfit"
-	var back: Button = u.button(u.stage, Rect2(214, 624, 140, 42), "返回", close, "line", 18, false, "Esc")
+	var back: Button = u.button(u.stage, Rect2(214, 624, 140, 42), "返回", close, "line", 18)
 	back.name = "LeaveWardrobe"
 	buttons.append_array([equip_button, back])
 	var spin := Control.new()

@@ -38,9 +38,9 @@ var cinema_top: ColorRect
 var cinema_bottom: ColorRect
 var stage: Control
 var backdrop: ColorRect
-var regular: SystemFont
-var bold: SystemFont
-var numerals: SystemFont
+var regular: Font = preload("res://ui/type/SluiceInk.ttf")
+var bold := FontVariation.new()
+var numerals: Font = preload("res://ui/type/SluiceSigncut.ttf")
 var widgets := {}
 var toast_text: Label
 var toast_time := 0.0
@@ -50,7 +50,7 @@ var hud_fade := 1.0
 const RouteSeal = preload("res://ui/route_seal.gd")
 const DuelBook = preload("res://boss_duels.gd")
 const ORDINALS := ["一","二","三","四","五","六","七","八","九","十"]
-var display_font: Font = preload("res://ui/type/StationLedgerSerif.ttf")
+var display_font: Font = preload("res://ui/type/SluiceSigncut.ttf")
 var extra_canvas := Vector2.ZERO
 var printed_scene := ColorRect.new()
 var page_voice := AudioStreamPlayer.new()
@@ -64,16 +64,8 @@ var wardrobe = preload("res://ui/wardrobe.gd").new(self)
 func _ready() -> void:
 	layer = 12
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	regular = _font(false)
-	bold = _font(true)
-	var title_face := FontVariation.new()
-	title_face.base_font = display_font
-	title_face.fallbacks = [bold]
-	display_font = title_face
-	numerals = SystemFont.new()
-	numerals.font_names = PackedStringArray(["Bahnschrift", "DIN Alternate", "Segoe UI", "Microsoft YaHei UI", "sans-serif"])
-	numerals.font_weight = 600
-	numerals.fallbacks = [bold]
+	bold.base_font = regular
+	bold.variation_embolden = 0.28
 	printed_scene.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var grade := ShaderMaterial.new()
 	grade.shader = preload("res://ui/menu_print.gdshader")
@@ -89,19 +81,14 @@ func _ready() -> void:
 	add_child(backdrop)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stage = Control.new()
+	stage.theme = Theme.new()
+	stage.theme.default_font = regular
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.size = DESIGN
 	add_child(stage)
 	hud.build_burst_frame()
 	get_viewport().size_changed.connect(_fit)
 	_fit()
-
-func _font(heavy: bool) -> SystemFont:
-	var f := SystemFont.new()
-	f.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", "WenQuanYi Zen Hei", "Droid Sans Fallback", "sans-serif"])
-	f.font_weight = 700 if heavy else 400
-	f.fallbacks = [display_font] if display_font is FontFile else []
-	return f
 
 func _fit() -> void:
 	var area := get_viewport().get_visible_rect().size

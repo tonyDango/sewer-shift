@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Style = preload("res://ui/pump_style.gd")
+const Switchboard = preload("res://ui/switchboard.gd")
 const ENAMEL := Color("#1d4f46")
 const ENAMEL_LIGHT := Color("#2a6458")
 const CREAM := Color("#efe5c9")
@@ -161,6 +162,12 @@ class Branch extends Button:
 		if on:
 			# Focus: a dark enamel slot behind the destination, the same notch as every button.
 			Style.ink(self, Style.blob(Rect2(14, 4, size.x - 14, h - 8), 14.0, 5 if mode_id == "shooter" else 9, 1.4), Color("#141a17"), Style.BRASS, 3.0, Vector2(3, 4))
+		if on:
+			var accent := Color("#86d8c0") if mode_id == "shooter" else Color("#f6a76a")
+			draw_line(Vector2(118,h-12),Vector2(200,h-12),accent,2.5,true)
+			for k in 3:
+				var a := Vector2(208+k*7,h-10)
+				draw_line(a,a+Vector2(4,-5),accent,2.0,true)
 		var fg := Color("#efe5c9") if on else ink
 		var icon_box := Rect2(30, (h - 46) * 0.5 + sink, 74, 46)
 		if mode_id == "shooter":
@@ -233,13 +240,14 @@ func show_menu(settings: Dictionary = {}) -> void:
 	var links := [["更衣", "Wardrobe", u.wardrobe.open], ["设置", "Settings", func(): show_settings("menu")],
 		["纪录", "Records", func(): show_records("menu")], ["操作速查", "FieldManual", func(): show_help("menu")],
 		["退出", "Quit", func(): u.get_tree().quit()]]
-	var x := 52.0
-	for link in links:
-		var w: float = 26.0 + 19.0 * str(link[0]).length()
-		var b: Button = u.button(stage, Rect2(x, 642, w, 34), link[0], link[2], "quiet", 17)
-		b.name = link[1]
-		row.append(b)
-		x += w + 24.0
+	var rail := Switchboard.new()
+	rail.name = "RightSwitchboard"
+	u._place(rail,stage,Rect2(1000,184,234,350))
+	for i in links.size():
+		var link: Array = links[i]
+		var button: Button = u.button(rail,Rect2(16,30+i*59,202,48),link[0],link[2],"rail",23)
+		button.name = link[1]
+		row.append(button)
 	_menu_focus(row)
 	(shooter if u.mode == "shooter" else rush).grab_focus()
 
@@ -262,24 +270,20 @@ func _branch(board: Control, box: Rect2, id: String, heading: String, note: Stri
 	return b
 
 func _menu_focus(items: Array) -> void:
-	var a: Control = items[0]
-	var b: Control = items[1]
-	a.focus_neighbor_bottom = a.get_path_to(b)
-	a.focus_neighbor_top = a.get_path_to(items[2])
-	b.focus_neighbor_top = b.get_path_to(a)
-	b.focus_neighbor_bottom = b.get_path_to(items[2])
-	a.focus_next = a.focus_neighbor_bottom
-	b.focus_next = b.focus_neighbor_bottom
-	b.focus_previous = b.get_path_to(a)
-	for i in range(2, items.size()):
+	for i in items.size():
 		var c: Control = items[i]
-		c.focus_neighbor_top = c.get_path_to(b)
-		c.focus_neighbor_bottom = c.get_path_to(a)
-		c.focus_neighbor_left = c.get_path_to(items[i - 1] if i > 2 else items[items.size() - 1])
-		c.focus_neighbor_right = c.get_path_to(items[i + 1] if i + 1 < items.size() else items[2])
-		c.focus_next = c.focus_neighbor_right
-		c.focus_previous = c.focus_neighbor_left
-	a.focus_previous = a.get_path_to(items[items.size() - 1])
+		c.focus_next = c.get_path_to(items[(i+1)%items.size()])
+		c.focus_previous = c.get_path_to(items[posmod(i-1,items.size())])
+		if i < 2:
+			c.focus_entered.connect(func():
+				for side in items.slice(2): side.focus_neighbor_left = side.get_path_to(c))
+			c.focus_neighbor_top = c.get_path_to(items[1-i])
+			c.focus_neighbor_bottom = c.focus_neighbor_top
+			c.focus_neighbor_right = c.get_path_to(items[2])
+		else:
+			c.focus_neighbor_top = c.get_path_to(items[2+posmod(i-3,items.size()-2)])
+			c.focus_neighbor_bottom = c.get_path_to(items[2+(i-1)%(items.size()-2)])
+			c.focus_neighbor_left = c.get_path_to(items[0] if u.mode == "shooter" else items[1])
 
 func _restore(name: String) -> void:
 	var control: Control = u.stage.find_child(name, true, false)
@@ -313,7 +317,7 @@ func show_help(origin: String, _manual_mode: String = "") -> void:
 	notes.name = "ShooterNotes"
 	var duels: Button = u.button(p, Rect2(270, 566, 210, 42), "首领招式簿", u.notebook.open.bind("help", "boss_rush"), "line", 18)
 	duels.name = "DuelNotes"
-	var back: Button = u.button(p, Rect2(706, 566, 160, 42), "返回", u._return_from_sheet, "line", 18, false, "Esc")
+	var back: Button = u.button(p, Rect2(706, 566, 160, 42), "返回", u._return_from_sheet, "line", 18)
 	back.name = "ReturnFromManual"
 	u.focus_loop([notes, duels, back])
 	back.grab_focus()
@@ -343,7 +347,7 @@ func show_records(origin: String) -> void:
 	_stat(p, 340, 156, "最多击破", "%d / %d" % [int(rec.get("rush_cleared", 0)), u.DuelBook.ROSTER.size()])
 	_stat(p, 340, 222, "七战最快", u._time(best_rush) if best_rush > 0.0 else "—")
 	_stat(p, 340, 288, "七战全破", "%d 次" % int(rec.get("rush7_wins", 0)))
-	var back: Button = u.button(p, Rect2(34, 488, 160, 42), "返回", u._return_from_sheet, "line", 18, false, "Esc")
+	var back: Button = u.button(p, Rect2(34, 488, 160, 42), "返回", u._return_from_sheet, "line", 18)
 	back.name = "ReturnFromRecords"
 	back.grab_focus()
 
@@ -359,14 +363,14 @@ func _change_pref(key: String, value, source: String) -> void:
 	show_settings(u.return_page, source)
 
 func _slider(p: Control, y: float, title_value: String, key: String, lo: float, hi: float, step_value: float) -> HSlider:
-	u._label(p, Rect2(34, y, 200, 34), title_value, 17, Style.BONE)
-	var val: Label = u._label(p, Rect2(486, y, 80, 34), "", 17, Style.CREAM, true, HORIZONTAL_ALIGNMENT_RIGHT, true)
+	u.title(p, Rect2(557, y, 225, 34), title_value, 23, Color("#263d32"))
+	var val: Label = u._label(p, Rect2(812, y, 82, 34), "", 23, Color("#714227"), true, HORIZONTAL_ALIGNMENT_RIGHT, true)
 	var shown := func(v: float) -> String:
-		return ("%.2f×" % v) if key == "sensitivity" else ("%d" % roundi(v * 100.0))
+		return ("%.2f×" % v) if key == "sensitivity" else ("%d%%" % roundi(v * 100.0))
 	val.text = shown.call(float(u.config[key]))
 	var scale = Style.Scale.new()
 	scale.steps = 20
-	u._place(scale, p, Rect2(224, y + 26, 250, 6))
+	u._place(scale, p, Rect2(561, y + 65, 330, 6))
 	var s := HSlider.new()
 	s.name = {"sensitivity":"Sensitivity","volume":"Volume","music_volume":"MusicVolume"}[key]
 	s.accessibility_name = title_value
@@ -377,11 +381,11 @@ func _slider(p: Control, y: float, title_value: String, key: String, lo: float, 
 	s.value = float(u.config[key])
 	s.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var groove := StyleBoxFlat.new()
-	groove.bg_color = Color("#3a4540")
-	groove.content_margin_top = 1
-	groove.content_margin_bottom = 1
+	groove.bg_color = Color("#9c9475")
+	groove.content_margin_top = 3
+	groove.content_margin_bottom = 3
 	var filled := groove.duplicate() as StyleBoxFlat
-	filled.bg_color = Style.BRASS
+	filled.bg_color = Color("#327363")
 	s.add_theme_stylebox_override("slider", groove)
 	s.add_theme_stylebox_override("grabber_area", filled)
 	s.add_theme_stylebox_override("grabber_area_highlight", filled)
@@ -395,7 +399,7 @@ func _slider(p: Control, y: float, title_value: String, key: String, lo: float, 
 	var knob := _knob(false)
 	s.add_theme_icon_override("grabber", knob)
 	s.add_theme_icon_override("grabber_highlight", _knob(true))
-	u._place(s, p, Rect2(224, y + 6, 250, 22))
+	u._place(s, p, Rect2(556, y + 40, 339, 24))
 	s.value_changed.connect(func(v: float):
 		u.config[key] = v
 		val.text = shown.call(v)
@@ -403,26 +407,31 @@ func _slider(p: Control, y: float, title_value: String, key: String, lo: float, 
 	return s
 
 func _knob(hot: bool) -> Texture2D:
-	var img := Image.create(12, 18, false, Image.FORMAT_RGBA8)
-	img.fill(Color("#f1e8d0") if hot else Color("#d8cdb0"))
-	for y in 18:
-		img.set_pixel(0, y, Color("#0b1211"))
-		img.set_pixel(11, y, Color("#0b1211"))
-	for x in 12:
-		img.set_pixel(x, 0, Color("#0b1211"))
-		img.set_pixel(x, 17, Color("#0b1211"))
+	var img := Image.create(24, 24, false, Image.FORMAT_RGBA8)
+	for y in 24:
+		for x in 24:
+			var d := Vector2(x-11.5,y-11.5)
+			if d.length() <= 11.5:
+				var col := Color("#24433a")
+				if d.length() < 8.7:
+					col = Color("#ffb75c") if hot else Color("#efd493")
+					if absf(d.x+d.y*0.45) < 1.4: col = Color("#624a30")
+				img.set_pixel(x,y,col)
 	return ImageTexture.create_from_image(img)
 
 func show_settings(origin: String, focus_target: String = "") -> void:
 	u.return_page = origin
 	u._clear("settings", 0.45 if origin == "pause" else 0.0)
-	var p: Control = u.panel(u.stage, Rect2(46, 44, 600, 632), "设置")
+	var p := Switchboard.new()
+	p.settings = true
+	u._place(p,u.stage,Rect2(164,78,952,560))
+	u.title(p,Rect2(32,14,450,52),"设置",39,Style.CREAM)
+	u.title(p,Rect2(32,102,190,34),"装备配色",23,Style.CREAM)
 	var controls: Array = []
-	u._label(p, Rect2(34, 108, 200, 34), "装备配色", 17, Style.BONE)
 	var names := ["薄荷青", "警示黄", "莓果粉"]
 	for i in 3:
 		var control_name := "Swatch%d" % i
-		var sw: Button = u.button(p, Rect2(224 + i * 116, 104, 108, 40), names[i], _change_pref.bind("accent", i, control_name), "tab", 16, int(u.config.accent) == i)
+		var sw: Button = u.button(p, Rect2(32 + i * 155, 150, 144, 40), names[i], _change_pref.bind("accent", i, control_name), "tab", 16, int(u.config.accent) == i)
 		sw.name = control_name
 		sw.caption = "　" + names[i]
 		var chip := ColorRect.new()
@@ -433,20 +442,19 @@ func show_settings(origin: String, focus_target: String = "") -> void:
 	var toggles := [["近战视角", "first_person", "第一人称", "第三人称"], ["镜头震动", "shake", "开", "关"], ["近战自动普攻", "auto", "开", "关"]]
 	for i in toggles.size():
 		var entry: Array = toggles[i]
-		var y := 166.0 + 56.0 * i
-		u._label(p, Rect2(34, y, 200, 40), entry[0], 17, Style.BONE)
+		var y := 230.0 + 79.0 * i
+		u.title(p, Rect2(32, y, 167, 40), entry[0], 22, Style.CREAM)
 		var on := bool(u.config[entry[1]])
 		for k in 2:
 			var value := k == 0
 			var name_id := "Option%s%d" % [entry[1], k]
-			var opt: Button = u.button(p, Rect2(224 + k * 140, y, 132, 40), entry[2 + k], _change_pref.bind(entry[1], value, name_id), "tab", 16, on == value)
+			var opt: Button = u.button(p, Rect2(208 + k * 148, y, 139, 40), entry[2 + k], _change_pref.bind(entry[1], value, name_id), "tab", 16, on == value)
 			opt.name = name_id
 			controls.append(opt)
-	u.rule(p, Rect2(34, 340, 532, 10), false)
-	controls.append(_slider(p, 362, "鼠标灵敏度", "sensitivity", 0.45, 2.0, 0.05))
-	controls.append(_slider(p, 418, "主音量", "volume", 0.0, 1.0, 0.01))
-	controls.append(_slider(p, 474, "配乐音量", "music_volume", 0.0, 1.0, 0.01))
-	var back: Button = u.button(p, Rect2(34, 566, 160, 42), "完成", u._return_from_sheet, "line", 18, false, "Esc")
+	controls.append(_slider(p, 151, "鼠标灵敏度", "sensitivity", 0.45, 2.0, 0.05))
+	controls.append(_slider(p, 269, "主音量", "volume", 0.0, 1.0, 0.01))
+	controls.append(_slider(p, 380, "配乐音量", "music_volume", 0.0, 1.0, 0.01))
+	var back: Button = u.button(p, Rect2(764, 495, 150, 44), "完成", u._return_from_sheet, "plate", 22)
 	back.name = "ReturnFromSettings"
 	controls.append(back)
 	u.focus_loop(controls)

@@ -262,6 +262,7 @@ func _label(t: String, pos: Vector3, px: float, color: Color, rot: Vector3 = Vec
 	var label := Label3D.new()
 	label.text = t
 	label.pixel_size = px
+	label.font = preload("res://ui/type/SluiceSigncut.ttf")
 	label.font_size = 52
 	label.modulate = color
 	label.outline_size = 0

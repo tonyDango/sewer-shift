@@ -10,12 +10,13 @@ Windows 游戏程序嵌入 Godot Engine。引擎采用 MIT 许可。Copyright ©
 
 | 使用位置 | 作者和修改 | 许可 |
 | --- | --- | --- |
+| Sluice Ink、Sluice Signcut（v3.1 起） | 七号泵站项目专用改制字库，基于 ZCOOL XiaoWei 和 Station Ledger Serif 重切字面，另绘导航标题笔画与等宽数字。生成源码位于 `art/type/build_station_type.py`。Copyright © 2018 The ZCOOL XiaoWei Project Authors、2017–2023 Adobe 及项目贡献者。 | [SIL Open Font License 1.1](ui/type/OFL.txt) |
 | Station Ledger Serif 界面字体 | Noto Serif SC 的静态字重子集，已改名。Copyright © 2017–2023 Adobe。 | [SIL Open Font License 1.1](ui/type/OFL.txt) |
 | ZCOOL XiaoWei | 旧版界面用字。Copyright © 2018 The ZCOOL XiaoWei Project Authors。 | [SIL Open Font License 1.1](ui/type/OFL.txt) |
 | 标题中文字形（v3.0 起） | 取自 Station Ledger Serif（Noto Serif SC 子集）的轮廓，经 `art/wordmark/build_wordmark.py` 加入手绘抖动和镂空桥后输出为 `ui/wordmark.svg`。Copyright © 2017–2023 Adobe。 | [SIL Open Font License 1.1](ui/type/OFL.txt) |
 | 标题中文字形（v1.4–v2.9） | Ma Shan Zheng，Copyright © 2018 The Ma Shan Zheng Project Authors。 | [SIL Open Font License 1.1](licenses/ma-shan-zheng-OFL.txt) |
 
-标题右侧的呕吐脸、搪瓷站牌、分流指示牌、六系喷头标志和界面图形均由项目代码绘制。游戏在系统中查询到的其他界面字体由操作系统提供。
+标题右侧的呕吐脸、搪瓷站牌、分流指示牌、六系喷头标志和界面图形均由项目代码绘制。界面正文、标题与数字随游戏内置。
 
 ## 泵站材质
 
