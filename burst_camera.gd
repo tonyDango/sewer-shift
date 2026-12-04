@@ -74,8 +74,9 @@ func frame(camera: Camera3D, fight, t: float, first: bool) -> void:
 	elif t < 0.315:
 		# Deliberately hold the eyes still while the shoulder and silhouette move.
 		var ease := smoothstep(0.15,0.30,t)
-		focus = face - face_side*(0.095-0.038*ease) + Vector3.UP*0.014
-		eye = face + head_forward*(1.07-0.11*ease) + face_side*(0.38-0.16*ease)+Vector3.UP*(0.055-0.081*ease)
+		var portrait_scale := head.scale.x
+		focus = face + (-face_side*(0.088-0.035*ease) + Vector3.UP*0.013)*portrait_scale
+		eye = face + (head_forward*(1.00-0.102*ease) + face_side*(0.354-0.149*ease)+Vector3.UP*(0.051-0.075*ease))*portrait_scale
 		lens = 32.8-1.2*ease
 		roll = lerpf(2.5,-1.2,ease)
 	elif t < 0.623:

@@ -16,6 +16,7 @@
 | [v2.4](https://github.com/tonyDango/sewer-shift/releases/tag/v2.4) | 七场决斗、中键锁定与追踪大招、角色头部重塑和改装路线色章。 | 留存原包 |
 | [v2.5](https://github.com/tonyDango/sewer-shift/releases/tag/v2.5) | 三种主喷头、六系改装、聚焦射击与技能进化，重排十二分钟敌潮。恢复 v2.3 正脸，依照新三视图调整侧面、背面和服装。两个模式均新增低血边框、满压提示和污怪爆裂反馈。 | 从本版源码导出 |
 | [v2.6](https://github.com/tonyDango/sewer-shift/releases/tag/v2.6) | 新版项目首页与泵站宣传头图。Windows 设置和纪录迁入「又是类涂」目录，首次启动自动接续旧档。 | 从本版源码导出 |
+| [v2.7](https://github.com/tonyDango/sewer-shift/releases/tag/v2.7) | 根据三视图在 Blender 重建颅顶、后枕、耳廓和短发，按三视图拓宽两颊和下颌角、收窄颈部并重裁前领。面颊、耳后和颈部共用肤色图谱，T 恤针织与裤装斜纹分别制作，手肘、腕部和衣褶跟随原动作。模型的可编辑源文件随源码提供。 | 从本版源码导出 |
 
 ## 两个含有不同构建的版本
 

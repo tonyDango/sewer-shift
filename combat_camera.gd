@@ -2,6 +2,7 @@ extends RefCounted
 
 # The arena's continuous outer curb starts at radius 21. Pipes and bridge rails
 # rise beyond it. Limit the spring arm before it reaches the machinery.
+const EYE_HEIGHT := 2.30
 const CAMERA_LIMIT := 22.65
 const RIGHT_SHOULDER := 0.83
 const BOOM := 2.98
@@ -71,7 +72,7 @@ func update(camera: Camera3D, fight, dt: float, first: bool, shake: float, clock
 		if horizontal>0.06:
 			var catch_up := 1.0 if snap else 1.0-exp(-12.0*dt)
 			yaw = lerp_angle(yaw,atan2(-delta.x,-delta.z),catch_up)
-			var desired_pitch := atan2(delta.y-2.33-fight.jump_height(),horizontal) if first else deg_to_rad(-9.5)
+			var desired_pitch := atan2(delta.y-EYE_HEIGHT-fight.jump_height(),horizontal) if first else deg_to_rad(-9.5)
 			pitch = lerpf(pitch,clampf(desired_pitch,deg_to_rad(-65.0),deg_to_rad(52.0)),catch_up)
 	var flat := forward()
 	var right := flat.cross(Vector3.UP)
@@ -81,7 +82,7 @@ func update(camera: Camera3D, fight, dt: float, first: bool, shake: float, clock
 	follow = target if snap else follow.lerp(target, 1.0 - exp(-19.0*dt))
 	var eye: Vector3
 	if first:
-		eye = player + Vector3.UP*(2.33 + height) + flat*0.09
+		eye = player + Vector3.UP*(EYE_HEIGHT + height) + flat*0.09
 	else:
 		var shoulder := lerpf(RIGHT_SHOULDER,0.60,scope_blend)+beam_frame*lerpf(0.69,0.20,scope_blend)
 		var pivot := follow + right*shoulder + Vector3.UP*(0.24*scope_blend+0.12*beam_frame)

@@ -1,18 +1,19 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled;
-uniform sampler2D source_ear : source_color, filter_linear_mipmap, repeat_disable;
+#include "res://character/keeper_dermis.gdshaderinc"
 uniform float side = 1.0;
-uniform vec3 anchor;
-varying vec2 ear_uv;
-varying float exposure;
+varying vec3 local;
+varying vec3 local_normal;
 void vertex() {
-	vec3 p = VERTEX - anchor - vec3(side * 0.007, 0.0, 0.0);
-	vec3 front = normalize(vec3(-side * 0.305, 0.0, 0.952));
-	float v = p.y / 0.045;
-	float u = (dot(p, front) + v * 0.007) / 0.025;
-	ear_uv = vec2((19.1 - 12.8 * u + 1.1*v)/40.0, (35.0 - 29.5*v)/70.0);
-	exposure = smoothstep(-0.15, 0.40, dot(NORMAL, normalize(vec3(side*0.952,0.015,0.305))));
+	local = VERTEX;
+	local_normal = NORMAL;
 }
 void fragment() {
-	ALBEDO = mix(COLOR.rgb, texture(source_ear, ear_uv).rgb, exposure * 0.86);
+	float v = (35. - 70. * UV.y) / 29.5;
+	float u = (19.1 + 1.1 * v - 40. * UV.x) / 12.8;
+	float attachment = smoothstep(.22, .72, u) * (1. - smoothstep(.36, .83, abs(v)));
+	vec3 light = normalize(vec3(side * .54, .67, .50));
+	vec3 pinna = keeper_ear(UV) * (.97 + .055 * dot(normalize(local_normal), light));
+	float edge = COLOR.a * (1. - .85 * attachment);
+	ALBEDO = mix(keeper_dermis(local), pinna, edge);
 }

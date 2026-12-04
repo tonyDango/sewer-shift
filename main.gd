@@ -454,8 +454,8 @@ func _turn_portrait(amount: float) -> void:
 
 func _menu_camera() -> void:
 	var wide := Vector3(0.12 + 0.03*sin(clock*0.16), 1.75, 4.04)
-	var stand := Vector3(0,1.36,5.05).lerp(Vector3(0,2.25,1.32),portrait_detail_mix)
-	var inspect_at := Vector3(0,1.18,0).lerp(Vector3(0,2.277,0.015),portrait_detail_mix)
+	var stand := Vector3(0,1.36,5.05).lerp(Vector3(0,2.23,1.11),portrait_detail_mix)
+	var inspect_at := Vector3(0,1.18,0).lerp(Vector3(0,2.255,0.014),portrait_detail_mix)
 	var subject := Vector3(-0.97, 1.39, 0).lerp(inspect_at,portrait_mix)
 	camera.fov = lerpf(36.8,lerpf(36.8,27.0,portrait_detail_mix),portrait_mix)
 	camera.position = MENU_ORIGIN + wide.lerp(stand,portrait_mix)
@@ -614,7 +614,7 @@ func _frame_guard(first: bool, dt: float) -> void:
 	var aim = fight.guard.target
 	if aim == null or not is_instance_valid(aim.body):
 		return
-	var eye: Vector3 = fight.hero.position+Vector3.UP*2.33
+	var eye: Vector3 = fight.hero.position+Vector3.UP*CombatCamera.EYE_HEIGHT
 	var spot: Vector3 = fight.guard.contact_point if fight.guard.success else aim.body.position+Vector3.UP*(1.45*float(aim.body.get_meta("size",1.0)))
 	var delta := spot-eye
 	if Vector2(delta.x,delta.z).length_squared()<0.025:

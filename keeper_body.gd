@@ -2,20 +2,27 @@ extends RefCounted
 
 # Cloth, skin and hardware are separate tailored meshes. Y is up; the face points toward +Z.
 const COTTON_MAP = preload("res://character/cotton_fabric.png")
+const CHEST_INK = preload("res://character/keeper_chest_ink.png")
+const SKIN_DETAIL = preload("res://character/keeper_skin_detail.png")
 const TEE_PANEL = preload("res://character/tee_panel.png")
 const SKIN_GRAIN = preload("res://character/skin_grain.png")
 const TWILL_MAP = preload("res://character/twill_fabric.png")
 const Trails = preload("res://keeper_trails.gd")
 const Choreography = preload("res://keeper_motion.gd")
 const Head = preload("res://portrait_head.gd")
+const HEAD_PIVOT := Vector3(0,2.137,.006)
+const HEAD_SCALE := .90216
+const NECK_TAPER := .84
+const Uniform = preload("res://character/keeper_uniform.glb")
 const SKIN = Color("#be8f74")
 const SHIRT = Color("#dedfdf")
 const HEM = Color("#cfd0cd")
-const TROUSER = Color("#a39b88")
+const TROUSER = Color("#9b907f")
 const STITCH = Color("#918974")
 const SOLE = Color("#363a3c")
 static var mats: Dictionary = {}
 static var trainer_colors: Dictionary = {}
+static var uniform_meshes: Dictionary = {}
 
 static var skin_shader: ShaderMaterial
 
@@ -24,6 +31,7 @@ static func _skin() -> ShaderMaterial:
 		skin_shader = ShaderMaterial.new()
 		skin_shader.shader = preload("res://character/body_skin.gdshader")
 		skin_shader.set_shader_parameter("grain",SKIN_GRAIN)
+		skin_shader.set_shader_parameter("skin_detail",SKIN_DETAIL)
 		skin_shader.set_shader_parameter("dermis",Color("#ab806b"))
 	return skin_shader
 
@@ -90,7 +98,7 @@ static func _seam_mesh(p: Node3D,key: String,pts: Array,radii: Array,c: Color,si
 	return _mesh(p,key,v,ns,idx,c,uv)
 
 # A section vector contains its height, half-width, half-depth and forward displacement.
-static func _point(sec: Vector4,a: float,kind: String,s: float) -> Vector3:
+static func _point(sec: Vector4,a: float,kind: String,_side: float) -> Vector3:
 	var y := sec.x
 	var cx := cos(a)
 	var sz := sin(a)
@@ -100,93 +108,46 @@ static func _point(sec: Vector4,a: float,kind: String,s: float) -> Vector3:
 	var dz := sec.z
 	var offset := sec.w
 	match kind:
-		"shirt":
-			var low := 1.0-smoothstep(1.17,1.95,y)
-			var side := pow(absf(cx),1.8)
-			var hip_clearance := 1.0-smoothstep(1.27,1.54,y)
-			dx += 0.014*smoothstep(1.18,1.55,y) + 0.004*hip_clearance
-			dz += 0.012+hip_clearance*(0.015+0.019*maxf(-sz,0.0))
-			var folds := sin(9.0*a+1.48*y)+0.50*sin(15*a-4.1*y+0.5)
-			dx += (0.0018+low*0.0035)*folds
-			dx *= 0.94
-			dz += (0.0020+low*0.0045)*folds
-			y += (sin(a*3.0+0.9)*0.0045+0.003*cx)*low
-			y += 0.048*(1.0-smoothstep(1.13,1.45,sec.x))
-			var front := maxf(sz,0.0)*maxf(sz,0.0)
-			var across := x*dx
-			var diagonal := y-1.294-0.223*across-0.134*across*across
-			dz += front*(0.014*exp(-pow(diagonal/0.043,2))-0.010*exp(-pow((diagonal-0.049)/0.034,2)))*(0.64+0.36*cx)
-			var drape := y-1.495+0.374*across
-			dz += front*0.011*exp(-pow(drape/0.046,2))*smoothstep(-0.20,0.22,across)
-			var shoulder_fold := a-1.65-0.60*(y-1.9)
-			dz -= 0.005*exp(-pow(shoulder_fold/0.109,2))*smoothstep(1.72,1.95,y)
-			if sec.x>1.92:
-				var neck := smoothstep(1.93,2.10,sec.x)
-				y -= maxf(sz,0.0)*0.069*neck
-			var back := maxf(0.0,-sz)
-			var flank := absf(across)
-			var shoulder_blades := 0.017*exp(-pow((flank-0.165)/0.090,2))*exp(-pow((y-1.84)/0.16,2))
-			var spine := -0.012*exp(-pow((across-0.012)/0.060,2))*exp(-pow((y-1.77)/0.20,2))
-			var tension := y-(1.72-0.63*flank+0.09*across)
-			var stress := 0.018*exp(-pow(tension/0.047,2))-0.010*exp(-pow((tension-0.044)/0.04,2))
-			var cascade := across-(0.058+0.045*sin(y*5.4))
-			var hanging := (0.021*exp(-pow(cascade/0.043,2))-0.012*exp(-pow((cascade-0.059)/0.045,2)))*(1.0-smoothstep(1.42,1.80,y))
-			dz += back*back*(shoulder_blades+spine+stress*smoothstep(0.05,0.28,flank)+hanging)
-			dz -= back*0.014*(1.0-smoothstep(1.24,1.56,sec.x))
-			dz += back*side*0.021*exp(-pow((sec.x-1.235)/0.108,2))
-			# Fabric gathers under the arms and over the front hem.
-			dz -= 0.010*side*exp(-pow((sec.x-1.81)/0.078,2))
 		"neck":
-			var top := smoothstep(2.07,2.225,y)
-			y -= maxf(sz,0.0)*0.067*(1.0-smoothstep(2.071,2.116,sec.x))
-			y += (1.0-sz)*0.021*top
-			var ridge := exp(-pow((absf(cx)-(0.30+top*0.46))/0.15,2))
-			dz += 0.0043*maxf(sz,0.0)*ridge
-			# Sink the upper posterior rings under the occipital skin; the
-			# throat and collar still use their original contact profiles.
-			var tuck := smoothstep(2.10,2.194,sec.x)*smoothstep(-.06,.75,-sz)
-			offset += .014*tuck
-			dx -= .007*tuck
-			dz -= .004*tuck
-		"collar":
-			y -= maxf(sz,0.0)*0.069*smoothstep(1.93,2.10,sec.x)
-		"sleeve":
-			var hem := 1.0-smoothstep(-0.33,-0.05,y)
-			var tension := y+0.145+0.08*sz-0.042*cx*s
-			dx += 0.0065*exp(-pow(tension/0.048,2))-0.0035*exp(-pow((tension-0.036)/0.025,2))
-			dx += hem*0.008*sin(6*a+1.2*s)
-			dz += hem*0.008*sin(7*a+0.4)
-			y += hem*0.016*s*cx + 0.003*sz
-		"thigh","shin":
-			var relaxed := smoothstep(0.15,0.52,-y)
-			dx += 0.021*relaxed
-			dz += 0.012*relaxed
-			var under_tee := smoothstep(-0.175,-0.055,y)
-			dx -= 0.012*under_tee
-			dz -= 0.024*under_tee*maxf(-sz,0.0)
-			var knee_fold := y+0.56+0.038*s*cx-0.021*sz
-			var ankle_fold := y+1.035+0.041*s*cx+0.024*sz
-			var creasing := 0.009*exp(-pow(knee_fold/0.032,2)) - 0.006*exp(-pow((knee_fold-0.038)/0.033,2))
-			creasing += 0.013*exp(-pow(ankle_fold/0.026,2)) - 0.009*exp(-pow((ankle_fold-0.030)/0.024,2))
-			creasing += 0.007*exp(-pow((ankle_fold+0.068)/0.028,2))
-			dx += creasing*(0.65+0.35*absf(cx))
-			dz += creasing*(0.65+0.35*absf(sz))
-			dz += 0.003*cos(5*a+y*4.3)*relaxed
+			# The lower throat follows the front collar dip. The nuchal plate
+			# stays upright behind the ears and sits inside the cranial base.
+			y -= maxf(sz,0.0)*.065*(1.0-smoothstep(2.067,2.119,sec.x))
+			var tendon := exp(-pow((absf(cx)-lerpf(.30,.80,smoothstep(2.065,2.196,y)))/.16,2))
+			dz += .0028*maxf(sz,0.0)*tendon
+			var fitted := lerpf(1.0,NECK_TAPER,smoothstep(2.080,2.135,sec.x))
+			# The throat stays narrow below the jaw and opens nearer the tee.
+			# Keep the low rim beneath the fabric and the mastoid fit above it.
+			var throat := smoothstep(2.044,2.061,sec.x)*(1.0-smoothstep(2.121,2.169,sec.x))
+			var lower := 1.0-smoothstep(2.079,2.122,sec.x)
+			var front := smoothstep(-.82,-.10,sz)
+			dx *= fitted*(1.0-throat*(.068+.048*lower)*front)
+			offset -= .0050*throat*maxf(sz,0.0)
+			dz *= fitted
+			offset = HEAD_PIVOT.z+(offset-HEAD_PIVOT.z)*fitted
+			y = HEAD_PIVOT.y+(y-HEAD_PIVOT.y)*fitted
+			# Sagittal profile measured at the hyoid, larynx and sternal notch.
+			# The throat recedes below the jaw, then meets the clavicle and tee.
+			var throat_front := .016+.034*smoothstep(2.058,2.130,y)
+			var clavicle := .100*(1.0-smoothstep(1.956,2.072,y))
+			var join := (1.0-smoothstep(2.116,2.133,y))*maxf(0.0,sz)
+			offset += (throat_front+clavicle-offset-dz)*join
+			var submental := exp(-pow((y-2.125)/.0075,2.0))
+			offset += .0138*submental*pow(maxf(0.0,sz),7.0)
+			var under_tee := (1.0-smoothstep(2.009,2.042,y))*maxf(0.0,sz)
+			offset -= .070*under_tee
+			dx *= 1.0-.19*under_tee
 		"shoe":
 			x *= 1.0+0.11*sz
 			y += 0.014*smoothstep(0.73,1.0,sz)
-	var inward := s*(0.017-0.063*smoothstep(-0.13,0.049,sec.x)) if kind=="sleeve" else 0.0
-	if kind in ["thigh","shin"]:
-		inward = -s*0.038*smoothstep(-0.39,-0.15,sec.x)
-	return Vector3(x*maxf(dx,0.0001)+inward,y,z*maxf(dz,0.0001)+offset)
+	return Vector3(x*maxf(dx,0.0001),y,z*maxf(dz,0.0001)+offset)
 
 static func _loft(p: Node3D,key: String,sections: Array,c: Color,kind := "",side := 1.0,count := 40) -> MeshInstance3D:
-	if kind in ["shirt","sleeve","shin","neck"]:
+	if kind == "neck":
 		var sampled := []
 		for row in sections.size()-1:
 			var bottom: Vector4 = sections[row]
 			var top: Vector4 = sections[row+1]
-			var count_y := maxi(1,ceili(absf(top.x-bottom.x)/0.015))
+			var count_y := maxi(1,ceili(absf(top.x-bottom.x)/0.0045))
 			for j in count_y:
 				sampled.append(bottom.lerp(top,float(j)/count_y))
 		sampled.append(sections[-1])
@@ -208,26 +169,23 @@ static func _loft(p: Node3D,key: String,sections: Array,c: Color,kind := "",side
 				idx.append_array(PackedInt32Array([h,k,h+count,k,k+count,h+count]))
 	return _mesh(p,key,v,ns,idx,c)
 
-static func _ring_line(p: Node3D,key: String,sec: Vector4,kind: String,side: float,t: float,c: Color) -> void:
-	var pts := []
-	var rr := []
-	for j in 43:
-		pts.append(_point(sec,TAU*j/42.0,kind,side))
-		rr.append(t)
-	_seam_mesh(p,key,pts,rr,c,6)
-
 static func _skin_limb(p: Node3D,key: String,sections: Array) -> MeshInstance3D:
-	return _loft(p,key,sections,SKIN,"",1.0,40)
+	var palm := _loft(p,key,sections,SKIN,"",1.0,40)
+	var skin := _skin().duplicate() as ShaderMaterial
+	skin.set_shader_parameter("palm",true)
+	palm.material_override = skin
+	return palm
 
 static func _skinned_cloth(tint: Color, lower: float, upper: float, twill := false, cut := 0) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://character/garment.gdshader")
 	mat.set_shader_parameter("panel_map",TEE_PANEL)
+	mat.set_shader_parameter("chest_ink",CHEST_INK)
 	mat.set_shader_parameter("cut",cut)
 	mat.set_shader_parameter("cotton_panel",not twill)
 	mat.set_shader_parameter("dye",tint)
 	mat.set_shader_parameter("photo_fabric",TWILL_MAP if twill else COTTON_MAP)
-	mat.set_shader_parameter("density",Vector2(3.0,2.2) if twill else Vector2(1.52,2.30))
+	mat.set_shader_parameter("density",Vector2(6.8,6.8) if twill else Vector2(8.6,8.0))
 	mat.set_shader_parameter("blend_zone",Vector2(lower,upper))
 	mat.set_shader_parameter("joint_correction",Transform3D.IDENTITY)
 	return mat
@@ -237,45 +195,25 @@ static func _trainer_color(color: Color) -> ShaderMaterial:
 		trainer_colors[color] = _skinned_cloth(color,-2.0,-1.9,true,3)
 	return trainer_colors[color]
 
-static func _shirt(p: Node3D) -> Array:
-	var sections := [
-		Vector4(1.107,0.315,0.186,0.001),Vector4(1.111,0.340,0.196,0.003),Vector4(1.126,0.342,0.195,0.003),
-		Vector4(1.171,0.337,0.197,0.008),Vector4(1.22,0.329,0.196,0.010),Vector4(1.28,0.328,0.193,0.012),
-		Vector4(1.35,0.324,0.191,0.013),Vector4(1.42,0.315,0.187,0.014),Vector4(1.48,0.306,0.182,0.015),
-		Vector4(1.55,0.305,0.176,0.016),Vector4(1.62,0.306,0.176,0.018),Vector4(1.69,0.313,0.178,0.019),
-		Vector4(1.76,0.319,0.181,0.016),Vector4(1.82,0.322,0.181,0.012),Vector4(1.88,0.324,0.176,0.008),
-		Vector4(1.943,0.322,0.167,0.001),Vector4(1.989,0.303,0.146,-0.003),Vector4(2.008,0.266,0.133,-0.006),
-		Vector4(2.028,0.214,0.123,-0.007),Vector4(2.055,0.163,0.113,-0.007),Vector4(2.081,0.119,0.104,-0.006)]
-	_loft(p,"CottonTee",sections,SHIRT,"shirt",1.0,70)
-	_ring_line(p,"HemStitch",Vector4(1.132,0.342,0.198,0.004),"shirt",1.0,0.0018,HEM)
-	_ring_line(p,"TurnedCottonEdge",Vector4(1.116,0.342,0.197,0.003),"shirt",1.0,0.0026,HEM)
-	for s in [-1.0,1.0]:
-		var side_pts := []
-		var radii := []
-		for row in sections:
-			if row.x>1.86:
-				break
-			var dot := _point(row,0.04 if s>0.0 else PI-0.04,"shirt",1.0)
-			side_pts.append(dot)
-			radii.append(0.00195)
-		_seam_mesh(p,"SideSeam",side_pts,radii,HEM,6)
-		var shoulder := []
-		var thread := []
-		for j in range(sections.size()-1,14,-1):
-			var a := -0.32 if s>0.0 else PI+0.32
-			shoulder.append(_point(sections[j],a,"shirt",s)+Vector3.UP*0.001)
-			thread.append(0.0016)
-		_seam_mesh(p,"BackShoulderTopstitch",shoulder,thread,HEM,6)
-	_loft(p,"RibbedNeck",[Vector4(2.060,0.157,0.123,-0.006),Vector4(2.065,0.157,0.124,-0.006),Vector4(2.073,0.146,0.120,-0.006),Vector4(2.084,0.125,0.108,-0.006),Vector4(2.091,0.108,0.096,-0.006),Vector4(2.088,0.104,0.094,-0.006)],Color("#969f9b"),"collar",1.0,60)
-	_ring_line(p,"CrewNeckStitch",Vector4(2.068,0.153,0.125,-0.006),"collar",1.0,0.0022,Color("#a5b0a7"))
+# Garment geometry is authored in Blender around the same joint pivots as the
+# action rig. Share its meshes, but keep the deformation uniforms per character.
+static func _uniform_part(parent: Node3D, pattern: String, name: String, surface: Material) -> MeshInstance3D:
+	if uniform_meshes.is_empty():
+		var source := Uniform.instantiate()
+		for part: MeshInstance3D in source.find_children("*", "MeshInstance3D", true, false):
+			uniform_meshes[String(part.name)] = part.mesh
+		source.free()
+	var garment := MeshInstance3D.new()
+	garment.name = name
+	garment.mesh = uniform_meshes["Uniform" + pattern]
+	garment.material_override = surface
+	parent.add_child(garment)
+	return garment
+
+static func _shirt(parent: Node3D) -> Array:
 	var cotton := _skinned_cloth(SHIRT,1.20,1.79,false,1)
-	var trim := _skinned_cloth(HEM,1.20,1.79)
-	for child in p.get_children():
-		if child.name == &"CottonTee":
-			child.material_override = cotton
-		elif child is MeshInstance3D:
-			child.material_override = trim
-	return [cotton,trim]
+	_uniform_part(parent,"Tee","CottonTee",cotton)
+	return [cotton]
 
 # Panels follow the same cross-sections as the garment underneath. Each row
 # gives height, left and right azimuth, and the thickness of the folded fabric.
@@ -328,68 +266,18 @@ static func _tailored_panel(parent: Node3D, key: String, sections: Array, rows: 
 		if s>0.0: indices.append_array(PackedInt32Array([r,q,first_inner+i,r,first_inner+i,first_inner+j]))
 		else: indices.append_array(PackedInt32Array([r,first_inner+i,q,r,first_inner+j,first_inner+i]))
 	var panel := _mesh(parent,key,verts,norms,indices,dye)
-	if kind=="shin":
-		panel.material_override = _skinned_cloth(dye,-2.0,-1.9,true)
 	if piping>0:
 		seam.append(seam[0])
 		widths.append(piping)
-		var line := _seam_mesh(parent,key+"Topstitch",seam,widths,dye.darkened(0.12),6)
-		if kind=="shin": line.material_override = _skinned_cloth(dye.darkened(0.10),-2.0,-1.9,true)
+		_seam_mesh(parent,key+"Topstitch",seam,widths,dye.darkened(0.12),6)
 	return panel
 
 static func _leg(rig: Node3D,s: float,tag: String) -> Array:
 	var hip := _joint(rig,"Hip"+tag,Vector3(s*0.151,1.244,-0.007))
-	var upper := [
-		Vector4(-0.605,0.080,0.094,0.014),Vector4(-0.587,0.099,0.113,0.014),Vector4(-0.554,0.108,0.119,0.016),
-		Vector4(-0.523,0.103,0.126,0.020),Vector4(-0.484,0.103,0.125,0.017),Vector4(-0.422,0.107,0.124,0.009),
-		Vector4(-0.329,0.118,0.133,0.004),Vector4(-0.234,0.127,0.142,-0.003),Vector4(-0.157,0.137,0.146,-0.008),
-		Vector4(-0.088,0.151,0.151,-0.012),Vector4(-0.015,0.155,0.156,-0.013),Vector4(0.068,0.142,0.146,-0.012),
-		Vector4(0.106,0.121,0.129,-0.011)]
-	var stripe := []
-	var radii := []
-	for sec in upper:
-		if sec.x < -0.50:
-			continue
-		var pt := _point(sec,0.049 if s>0 else PI-0.049,"thigh",s)
-		stripe.append(pt)
-		radii.append(0.0022)
-	_seam_mesh(hip,"Outseam",stripe,radii,STITCH,6)
-	var knee := _joint(hip,"Knee"+tag,Vector3(0,-0.562,0.011))
-	var lower := [Vector4(-0.558,0.079,0.091,-0.008),Vector4(-0.551,0.091,0.104,-0.008),
-		Vector4(-0.537,0.096,0.103,-0.004),Vector4(-0.519,0.094,0.098,-0.004),Vector4(-0.494,0.082,0.095,-0.012),
-		Vector4(-0.458,0.085,0.102,-0.012),Vector4(-0.412,0.082,0.103,-0.008),Vector4(-0.299,0.087,0.105,-0.011),
-		Vector4(-0.198,0.096,0.118,-0.015),Vector4(-0.114,0.096,0.121,-0.008),Vector4(-0.048,0.092,0.115,0.0),
-		Vector4(0.004,0.099,0.115,0.004),Vector4(0.038,0.090,0.108,0.003)]
-	var complete := []
-	for sec: Vector4 in lower:
-		if sec.x <= -0.048:
-			complete.append(Vector4(sec.x-0.562,sec.y,sec.z,sec.w+0.011))
-	complete.append(Vector4(-0.584,0.102,0.120,0.017))
-	complete.append(Vector4(-0.561,0.100,0.120,0.020))
-	complete.append(Vector4(-0.545,0.103,0.124,0.020))
-	for sec: Vector4 in upper:
-		if sec.x >= -0.523:
-			complete.append(sec)
-	var trouser := _loft(hip,"ArticulatedTrouserLeg",complete,TROUSER,"shin",s,48)
 	var trouser_skin := _skinned_cloth(TROUSER,-0.635,-0.469,true)
-	trouser.material_override = trouser_skin
-	# Broad posterior patch with clipped corners, plus a deeper side gusset
-	# and a hanging flap. The rear pocket remains visible below the tee.
-	_tailored_panel(hip,"BackPatch",complete,[Vector4(-.289,-2.12,-1.16,.0028),Vector4(-.264,-2.29,-.99,.0039),
-		Vector4(-.19,-2.31,-.98,.0039),Vector4(-.115,-2.30,-.98,.0032),Vector4(-.076,-2.25,-.99,.0041)],s,"shin",TROUSER.lightened(.014),.0017)
-	_tailored_panel(hip,"CargoBellows",complete,[Vector4(-.484,-.62,.94,.004),Vector4(-.461,-.80,1.12,.006),
-		Vector4(-.402,-.80,1.14,.012),Vector4(-.308,-.78,1.15,.015),Vector4(-.252,-.76,1.11,.008)],s,"shin",TROUSER.lightened(.025),.0017)
-	_tailored_panel(hip,"FoldoverFlap",complete,[Vector4(-.301,-.60,.94,.019),Vector4(-.288,-.82,1.12,.022),
-		Vector4(-.251,-.83,1.14,.015),Vector4(-.224,-.78,1.14,.008)],s,"shin",TROUSER.lightened(.05),.0017)
-	# The cuff moves with the shin. Use the actual hem profile after deformation.
-	var cuff_points := []
-	var cuff_width := []
-	for i in 49:
-		var q := _point(_section_at(complete,-1.102),TAU*i/48.0,"shin",s)
-		cuff_points.append(q-knee.position)
-		cuff_width.append(.0015)
-	var cuff := _seam_mesh(knee,"TrouserTurnup",cuff_points,cuff_width,STITCH,6)
-	cuff.material_override = _skinned_cloth(TROUSER.darkened(.065),-2.0,-1.9,true)
+	_uniform_part(hip,"Cargo"+tag,"ArticulatedTrouserLeg",trouser_skin)
+	var knee := _joint(hip,"Knee"+tag,Vector3(0,-0.562,0.011))
+	_uniform_part(knee,"Cuff"+tag,"TrouserTurnup",_skinned_cloth(TROUSER,-2.0,-1.9,true))
 	var ankle := _joint(knee,"Ankle"+tag,Vector3(0,-0.571,-0.002))
 	var sole := [Vector4(-0.105,0.086,0.174,0.067),Vector4(-0.099,0.097,0.197,0.072),Vector4(-0.092,0.103,0.203,0.073)]
 	_loft(ankle,"RubberOutsole",sole,SOLE,"shoe",s)
@@ -529,27 +417,18 @@ static func _nail(parent: Node3D,key: String,center: Vector3,along: Vector3,norm
 
 static func _arm(upper: Node3D,s:float,tag: String,accent: Color) -> Array:
 	var shoulder := _joint(upper,"Shoulder"+tag,Vector3(s*0.269,1.971,-0.002))
-	_skin_limb(shoulder,"UpperArm",[Vector4(-0.411,0.052,0.057,0.0),Vector4(-0.391,0.063,0.063,-0.004),Vector4(-0.347,0.070,0.072,0.0),Vector4(-0.250,0.075,0.080,0.002),Vector4(-0.217,0.067,0.068,0.003),Vector4(-0.197,0.022,0.024,0.003),Vector4(-0.195,0.001,0.001,0.003)])
-	var sleeve := [Vector4(-0.350,0.108,0.127,0.0),Vector4(-0.354,0.132,0.145,0.0),Vector4(-0.339,0.134,0.146,0),
-		Vector4(-0.284,0.130,0.145,0),Vector4(-0.205,0.123,0.139,0.002),Vector4(-0.153,0.119,0.134,0.001),Vector4(-0.084,0.118,0.133,0.0),
-		Vector4(-0.021,0.112,0.128,0.0),Vector4(0.014,0.100,0.114,-0.002),Vector4(0.034,0.084,0.086,-0.002),Vector4(0.040,0.059,0.060,-0.005),Vector4(0.045,0.021,0.021,-0.007)]
-	var sleeve_mesh := _loft(shoulder,"DropShoulderSleeve",sleeve,SHIRT,"sleeve",s,44)
-	sleeve_mesh.material_override = _skinned_cloth(SHIRT,-0.12,0.026,false,2)
-	sleeve_mesh.material_override.set_shader_parameter("sleeve_side",s)
-	_ring_line(shoulder,"TurnedSleeveHem",Vector4(-0.329,0.134,0.146,0),"sleeve",s,0.0017,HEM)
-	_ring_line(shoulder,"DropShoulderSeam",Vector4(-0.084,0.118,0.133,0),"sleeve",s,0.0016,HEM)
-	for seam in [shoulder.get_node("TurnedSleeveHem"),shoulder.get_node("DropShoulderSeam")]:
-		seam.material_override = sleeve_mesh.material_override
+	var sleeve_skin := _skinned_cloth(SHIRT,-0.12,0.026,false,2)
+	sleeve_skin.set_shader_parameter("sleeve_side",s)
+	_uniform_part(shoulder,"SleeveL" if s < 0.0 else "SleeveR","DropShoulderSleeve",sleeve_skin)
 	var elbow := _joint(shoulder,"Elbow"+tag,Vector3(0,-0.390,0.0))
-	var forearm := _skin_limb(elbow,"Forearm",[Vector4(-0.363,0.001,0.001,0.001),Vector4(-0.357,0.025,0.025,0.002),Vector4(-0.346,0.038,0.039,0.002),Vector4(-0.335,0.044,0.041,0.003),Vector4(-0.288,0.047,0.045,0.003),Vector4(-0.219,0.054,0.051,0.001),Vector4(-0.152,0.069,0.063,0.004),Vector4(-0.096,0.074,0.067,0.006),Vector4(-0.042,0.067,0.062,0.001),Vector4(0.004,0.062,0.063,-0.003),Vector4(0.031,0.049,0.051,-0.003)])
 	var wrist := _joint(elbow,"Wrist"+tag,Vector3(0,-0.34,0))
 	var fore_skin := _skin().duplicate() as ShaderMaterial
 	fore_skin.set_shader_parameter("articulate",true)
-	forearm.material_override = fore_skin
+	var forearm := _uniform_part(elbow,"ArmL" if s < 0.0 else "ArmR","Forearm",fore_skin)
 	forearm.set_script(preload("res://character/forearm_skin.gd"))
 	forearm.set("wrist",wrist)
 	_hand(wrist,s)
-	return [shoulder,elbow,wrist,_tool(wrist,s,accent),sleeve_mesh.material_override]
+	return [shoulder,elbow,wrist,_tool(wrist,s,accent),sleeve_skin]
 
 static func make_hero(accent: Color = Color("#36d9bd")) -> Node3D:
 	var model := Node3D.new()
@@ -558,13 +437,30 @@ static func make_hero(accent: Color = Color("#36d9bd")) -> Node3D:
 	var chest_pivot := _joint(rig,"TorsoPivot",Vector3(0,1.33,0))
 	var trunk := _joint(chest_pivot,"UpperBody",Vector3(0,-1.33,0))
 	var cloth_pose := _shirt(trunk)
-	var neckline := [Vector4(2.065,0.133,0.108,-0.012),Vector4(2.077,0.116,0.095,-0.008),Vector4(2.086,0.104,0.087,-0.009),Vector4(2.100,0.092,0.076,-0.015),Vector4(2.109,0.083,0.070,-0.019),Vector4(2.119,0.078,0.066,-0.023),Vector4(2.140,0.074,0.059,-0.029),Vector4(2.158,0.069,0.055,-0.032),Vector4(2.181,0.063,0.052,-0.034),Vector4(2.209,0.055,0.046,-0.038),Vector4(2.236,0.032,0.029,-0.043)]
+	var neckline := [
+		Vector4(2.044, 0.128, 0.11800, -0.02800),
+		Vector4(2.065, 0.130, 0.12250, -0.02650),
+		Vector4(2.079, 0.120, 0.11900, -0.03400),
+		Vector4(2.096, 0.112, 0.11500, -0.04200),
+		Vector4(2.116, 0.106, 0.10850, -0.05150),
+		Vector4(2.136, 0.104, 0.10450, -0.05850),
+		Vector4(2.152, 0.105, 0.10125, -0.06225),
+		Vector4(2.170, 0.107, 0.09850, -0.06450),
+		Vector4(2.184, 0.108, 0.09850, -0.06650),
+		Vector4(2.197, 0.105, 0.09500, -0.06800),
+		Vector4(2.215, 0.093, 0.08450, -0.07050),
+		Vector4(2.239, 0.073, 0.06550, -0.06950)]
 	var neck := _loft(trunk,"AnatomicalNeck",neckline,SKIN,"neck",1.0,60)
 	var neck_skin := _skin().duplicate() as ShaderMaterial
 	neck_skin.set_shader_parameter("nape",true)
+	neck_skin.set_shader_parameter("portrait_socket", Vector4(HEAD_PIVOT.x,HEAD_PIVOT.y,HEAD_PIVOT.z,HEAD_SCALE))
+	neck_skin.set_shader_parameter("clipper",preload("res://character/clipper_albedo.png"))
+	neck_skin.set_shader_parameter("keeper_pigment",preload("res://character/keeper_dermis.png"))
 	neck.material_override = neck_skin
-	var socket := _joint(trunk,"HeadSocket",Vector3(0,2.137,0.006))
-	socket.scale = Vector3.ONE*1.074
+	var socket := _joint(trunk,"HeadSocket",HEAD_PIVOT)
+	socket.scale = Vector3.ONE*HEAD_SCALE
+	socket.set_script(preload("res://character/neck_socket.gd"))
+	socket.set("neck_skin",neck_skin)
 	socket.add_child(Head.make_head())
 	var seat := [Vector4(1.098,0.015,0.031,0.001),Vector4(1.108,0.071,0.052,0.001),
 		Vector4(1.124,0.151,0.076,-0.001),Vector4(1.145,0.205,0.093,-0.002),Vector4(1.170,0.252,0.112,-0.006),

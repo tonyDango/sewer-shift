@@ -4,7 +4,7 @@
 
 七号泵站还有十二分钟才开闸，一群会喷污水、会抡刀的 💩 已经爬上栈道。一把滋水枪，两根马桶搋子，两种截然不同的下井方式。
 
-**[下载 Windows 64 位版 · v2.6](https://github.com/tonyDango/sewer-shift/releases/download/v2.6/SewerShift-v2.6-windows-x86_64.zip)**　·　[历代版本](RELEASES.md)
+**[下载 Windows 64 位版 · v2.7](https://github.com/tonyDango/sewer-shift/releases/download/v2.7/SewerShift-v2.7-windows-x86_64.zip)**　·　[历代版本](RELEASES.md)
 
 解压 ZIP，双击 `SewerShift.exe` 即可开玩。
 
@@ -55,7 +55,9 @@ New-Item -ItemType Directory -Force Windows | Out-Null
 godot --headless --path . --export-release Windows Windows/SewerShift.exe
 ```
 
-Windows 设置和纪录位于 `%APPDATA%\Godot\app_userdata\又是类涂\shift.cfg`。升级到 v2.6 后首次启动会自动接续已有纪录。
+角色模型可用 Blender 4.3 打开。下载完整源码后打开 `art/keeper.blend`，它会载入同目录的头部、发型和服装工程。游戏使用已导出的 GLB。[Blender 源文件](art/)
+
+Windows 设置和纪录位于 `%APPDATA%\Godot\app_userdata\又是类涂\shift.cfg`。从 v2.5 或更早版本升级时，首次启动会自动接续已有纪录。
 
 </details>
 
