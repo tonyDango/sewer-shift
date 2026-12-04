@@ -41,9 +41,22 @@ func scene_changed(state: String, mode: String) -> void:
 	theme = ("iron" if mode == "boss_rush" else "current") if in_fight else "station"
 	page_gain = 0.44 if state in ["pause", "upgrade"] else (0.72 if state == "result" else 1.0)
 	var incoming: AudioStreamPlayer = voices[theme]
-	if not incoming.playing:
+	if not incoming.playing and _has_output():
 		incoming.volume_db = -80.0
 		incoming.play()
+
+func _has_output() -> bool:
+	if AudioServer.get_driver_name() != "Dummy" or not Engine.get_write_movie_path().is_empty():
+		return true
+	# Offline captures still need the score. A silent server has no audio sink.
+	for bus in AudioServer.bus_count:
+		for slot in AudioServer.get_bus_effect_count(bus):
+			if not AudioServer.is_bus_effect_enabled(bus, slot):
+				continue
+			var effect := AudioServer.get_bus_effect(bus, slot)
+			if effect is AudioEffectCapture or effect is AudioEffectRecord:
+				return true
+	return false
 
 func set_level(value: float) -> void:
 	level = clampf(value, 0.0, 1.0)
