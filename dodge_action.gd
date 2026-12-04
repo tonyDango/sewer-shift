@@ -39,10 +39,8 @@ func perfect_open() -> bool:
 func begin(fight) -> bool:
 	if not fight.running or busy() or cooldown > 0.0 or fight.grace_time>0.0 or (fight.mode=="boss_rush" and not fight.guard.can_roll()) or not fight.skill_id.is_empty():
 		return false
-	fight.cancel_charge()
+
 	if fight.field_busy():
-		return false
-	if not fight.guard.pay(fight,"dodge"):
 		return false
 	if fight.mode == "boss_rush":
 		fight.guard.lower()
@@ -63,7 +61,6 @@ func begin(fight) -> bool:
 	fight.attack_connected = false
 	fight.attack_heavy = false
 	fight.light_buffer = 0.0
-	fight.heavy_buffer = 0.0
 	fight.link_next = 0
 	fight.linked_start = false
 	fight.chain_timer = 0.0

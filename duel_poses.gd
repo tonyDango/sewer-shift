@@ -234,9 +234,145 @@ static func apply(model: Node3D, attack: Dictionary, elapsed: float, beat_index:
 			piston.scale.y = lerpf(lerpf(spring,0.60,exhausted),1.0,recover)
 			piston.rotation.x = lerpf(angle,-lead*0.17,exhausted)*(1-recover)
 
+static func blade_guard(model: Node3D, amount: float, poised: bool) -> void:
+	var arms: Array = model.get_meta("appendages")
+	for i in 2:
+		_brace_arm(arms[i],i,int(model.get_meta("kind")),amount,poised)
+
+static func _brace_arm(limb: Node3D, slot: int, kind: int, amount: float, poised: bool) -> void:
+	var side := -1.0 if slot==0 else 1.0
+	# The counter presents the edge at eye level; an ordinary catch closes
+	# the grips across the chest. Blend from the actual current swing.
+	var shoulder := Vector3(-84,-32,14) if poised else Vector3(-62,-29,26)
+	var elbow := -72.0 if poised else -84.0
+	var blade := Vector3(-18,44,66) if poised else Vector3(-9,21,46)
+	if slot==1 and kind==4:
+		shoulder = Vector3(-49,-18,55)
+		blade = Vector3(0,-12,33)
+	var forearm: Node3D = limb.get_meta("elbow")
+	var grip: Node3D = limb.get_meta("grip")
+	var before := [limb.quaternion,forearm.quaternion,grip.quaternion]
+	arm(limb,_mirror(shoulder,side),elbow,_mirror(blade,side))
+	limb.quaternion = (before[0] as Quaternion).slerp(limb.quaternion,amount)
+	forearm.quaternion = (before[1] as Quaternion).slerp(forearm.quaternion,amount)
+	grip.quaternion = (before[2] as Quaternion).slerp(grip.quaternion,amount)
+
+static func parrying_hand(model: Node3D, attack_index: int, amount: float, perfect: bool) -> void:
+	var kind := int(model.get_meta("kind"))
+	var offhand := 1-_hand(kind,attack_index)
+	var arms: Array = model.get_meta("appendages")
+	_brace_arm(arms[offhand],offhand,kind,amount,perfect)
+
+static func guard_reaction(model: Node3D, t: float, perfect: bool) -> void:
+	var release := smoothstep(0.46,1.0,t)
+	var impact := 1.0-smoothstep(0.12,0.74,t)
+	var braced := [Vector3(-9,14,-7),Vector3(-0.05,-0.065,-0.06),0.91]
+	var turn := [Vector3(2,-31,7),Vector3(0.045,-0.035,0.07),0.98]
+	_finish(model,_mix(turn if perfect else braced,READY,release))
+	var arms: Array = model.get_meta("appendages")
+	for i in 2:
+		var side := -1.0 if i==0 else 1.0
+		arm(arms[i],_mirror(ARM_IDLE[0],side),ARM_IDLE[1],_mirror(ARM_IDLE[2],side))
+	blade_guard(model,1.0-release,perfect)
+	if perfect:
+		var hand := arms[0].get_meta("grip") as Node3D
+		hand.rotate_y(0.55*sin(t*PI))
+	var legs: Array = model.get_meta("boots")
+	(legs[0] as Node3D).rotation.x = -0.39*impact
+	(legs[1] as Node3D).rotation.x = 0.22*impact
+
+static func broken(model: Node3D, t: float) -> void:
+	var sink := smoothstep(0.0,0.19,t)
+	var recoil := (1.0-smoothstep(0.0,0.16,t))*0.22
+	var fold := [Vector3(27,-9,14),Vector3(-0.08,-0.22,0.10),0.70]
+	_finish(model,_mix([Vector3(-18,8,-5),Vector3(0,0,-0.06),1.0],fold,sink))
+	var parts: Array = model.get_meta("appendages")
+	if model.has_meta("boots"):
+		for i in 2:
+			var side := -1.0 if i==0 else 1.0
+			var pose := _arm_mix(ARMS["cross"],ARM_PLANT,sink)
+			arm(parts[i],_mirror(pose[0],side),pose[1],_mirror(pose[2],side))
+			(model.get_meta("boots")[i] as Node3D).rotation.x = side*(0.53*sink+recoil)
+	elif int(model.get_meta("kind"))==6:
+		(parts[0] as Node3D).rotation = Vector3(0.62*sink,0.0,0.0)
+	else:
+		for piston: Node3D in parts:
+			piston.scale.y = lerpf(1.0,0.58,sink)
+			piston.rotation.x = -0.18*sink
+
+static func execution_site(model: Node3D) -> Vector3:
+	var body: Node3D = model.get_meta("puppet")
+	match int(model.get_meta("kind")):
+		6: # The drill spindle sits in front of the shell.
+			var spindle: Node3D = model.get_meta("appendages")[0]
+			return spindle.to_global(Vector3(-0.05,0.055,0.20))
+		7: return body.to_global(Vector3(-0.05,0.48,0.53))
+		_: return body.to_global(Vector3(-0.05,0.84,0.51))
+
+static func executed(model: Node3D, t: float, rising := 0.0) -> void:
+	# Root-space staging keeps the combatants registered through every camera cut.
+	var kind := int(model.get_meta("kind"))
+	var catch := smoothstep(0.0,0.24,t)
+	var hit := smoothstep(0.49,0.55,t)
+	var fall := smoothstep(0.59,0.91,t)
+	var kneel := [Vector3(27,-9,14),Vector3(-0.08,-0.22,0.10),0.70]
+	var pinned := [Vector3(6,-21,11),Vector3(-0.07,-0.20,0.06),0.77]
+	var thrown := [Vector3(-34,14,-17),Vector3(0.06,-0.045,-0.22),0.90]
+	var spent := [Vector3(40,16,24),Vector3(0.10,-0.26,-0.09),0.64]
+	if kind==6:
+		pinned = [Vector3(7,11,-8),Vector3(0.03,-0.10,0.06),0.85]
+		thrown = [Vector3(-21,-38,19),Vector3(-0.11,0.04,-0.16),1.02]
+		spent = [Vector3(13,-37,44),Vector3(-0.15,-0.10,-0.06),0.68]
+	elif kind==7:
+		pinned = [Vector3(3,-13,6),Vector3(0,-0.08,0.06),0.75]
+		thrown = [Vector3(-14,9,-18),Vector3(0.045,0.14,-0.12),1.17]
+		spent = [Vector3(17,-8,35),Vector3(-0.12,-0.09,0),0.54]
+	var torso := _mix(_mix(_mix(kneel,pinned,catch),thrown,hit),spent,fall)
+	_finish(model,_mix(torso,READY,rising))
+	var parts: Array = model.get_meta("appendages")
+	if model.has_meta("boots"):
+		_execution_arms(model,parts,catch,hit,fall,rising)
+	elif kind==6:
+		# Twist against the catch; the spindle kicks back and coasts to a stop.
+		var spin := sin(t*PI*15.0)*0.22*catch*(1.0-hit)+hit*(2.0+smoothstep(0.53,0.80,t)*2.4)
+		var drill := parts[0] as Node3D
+		drill.rotation = Vector3(lerpf(lerpf(0.62,0.08,catch),-0.62,hit)+fall*1.39,
+			-0.35*catch+0.91*hit-0.43*fall,spin)*(1.0-rising)
+	else:
+		for i in parts.size():
+			# Loss of pressure travels from one support to the other.
+			var off := float(i)*0.095
+			var kick := smoothstep(0.49+off*0.34,0.56+off*0.34,t)
+			var drop := smoothstep(0.60+off,0.76+off,t)
+			var piston := parts[i] as Node3D
+			var extension := lerpf(lerpf(0.58,0.45,catch),1.48-i*0.25,kick)
+			piston.scale.y = lerpf(lerpf(extension,0.27+i*0.14,drop),1.0,rising)
+			piston.rotation = Vector3(-0.18+0.48*kick-0.52*drop,0,(1-2*i)*(0.15*catch+0.27*drop))*(1.0-rising)
+
+static func _execution_arms(model: Node3D, parts: Array, catch: float, hit: float, fall: float, rising: float) -> void:
+	var legs: Array = model.get_meta("boots")
+	for i in 2:
+		var side := -1.0 if i==0 else 1.0
+		# One wrist is trapped low; the free hand tries to peel off the bind.
+		# At contact the hands spring apart and the blades fall outside the face.
+		var trapped := [Vector3(-52,12,40),-44.0,Vector3(100,32,75)] if i==0 else [Vector3(-68,-33,-8),-81.0,Vector3(66,-26,10)]
+		var flung := [Vector3(-38,23,87),-18.0,Vector3(62,44,102)]
+		var slack := [Vector3(-8,26,36),-12.0,Vector3(137,23,41)]
+		var arm_pose := _arm_mix(_arm_mix(_arm_mix(ARM_PLANT,trapped,catch),flung,hit),slack,fall)
+		arm_pose = _arm_mix(arm_pose,ARM_IDLE,rising)
+		arm(parts[i],_mirror(arm_pose[0],side),arm_pose[1],_mirror(arm_pose[2],side))
+		var leg := legs[i] as Node3D
+		var bend := lerpf(lerpf(side*0.53,side*0.35,catch),-side*0.32,hit)
+		leg.rotation = Vector3(lerpf(bend,-1.15 if i==0 else 0.48,fall),0,side*(0.10*catch+0.22*fall))*(1.0-rising)
+
 # A non-damaging entrance into the next phase. Silhouette widens and settles
 # before the next opening pose. Never borrows either defensive signal color.
 static func phase(model: Node3D, progress: float) -> void:
+	if model.get_meta("deathblow_rise",false):
+		if progress < 0.33:
+			executed(model,1.0,smoothstep(0.0,0.33,progress))
+			return
+		progress = (progress-0.33)/0.67
 	var amount := smoothstep(0.0,0.30,progress)*(1.0-smoothstep(0.68,1.0,progress))
 	var kind := int(model.get_meta("kind"))
 	var frame := [Vector3(-18,0,0),Vector3(0,0.10,-0.08),1.10]

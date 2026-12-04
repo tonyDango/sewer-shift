@@ -2,7 +2,7 @@ extends Node3D
 
 signal upgrades_offered(options: Array)
 signal finished(won: bool)
-signal clashed(at: Vector3, incoming: Vector3)
+signal duel_contact(at: Vector3, incoming: Vector3, kind: String)
 signal feedback(cue: String, power: float)
 signal struck(toward_source: Vector3, strength: float, absorbed: bool)
 signal hazard_sounded(cue: String, at: Vector3)
@@ -10,6 +10,7 @@ signal impacted(at: Vector3, direction: Vector3, lethal: bool, tint: Color, heav
 
 const BossDuels = preload("res://boss_duels.gd")
 var rush := BossDuels.new()
+var duel := preload("res://duel_posture.gd").new()
 var water = preload("res://water_combat.gd").new()
 var mode := "shooter"
 
@@ -38,17 +39,17 @@ const COLORS := [Color("#75e4ca"), Color("#ffcb72"), Color("#f1a7cd")]
 const UPGRADE_DATA := {
 	"force": ["重锤手柄", "全部攻击伤害提高 20%。", "强袭"],
 	"reach": ["伸缩长柄", "近战攻击距离提高 15%。", "强袭"],
-	"tempo": ["滚珠握把", "轻重击攻速提高 12%。", "连击"],
+	"tempo": ["滚珠握把", "普攻间隔缩短，攻速提高 8%。", "连击"],
 	"vital": ["铆钉护衣", "生命上限 +24，并恢复 36 生命。", "生存"],
 	"speed": ["防滑胶靴", "移动速度提高 10%。", "机动"],
 	"magnet": ["回流水泵", "经验吸取半径 +1.8 米，经验收益 +10%。", "成长"],
 	"charge": ["蓄压阀芯", "大招充能效率提高 25%。", "蓄压"],
 	"skill": ["加压喷嘴", "Q、E 伤害 +28%，搋击触及范围 +8%。", "水力"],
-	"crush": ["双层吸盘", "重攻击伤害 +35%，额外击退敌人。", "终结"],
+	"crush": ["双层吸盘", "跳跃砸击伤害 +35%，额外击退敌人。", "终结"],
 	"repair": ["应急补给", "恢复 55% 最大生命，护盾抵挡下次伤害。", "补给"],
 	"blades": ["双岔水刃", "第四段轻击额外甩出两道穿透水刃，每道 22 伤害。", "质变 · 连击"],
-	"blast": ["爆浆吸盘", "每次重击首次击杀时爆裂，对 3 米内敌人造成 26 伤害。", "质变 · 终结"],
-	"capacitor": ["回压护瓣", "施放 Q 或 E 后，下一次重击获得护盾并回复 12 压力。", "质变 · 水力"],
+	"blast": ["爆浆吸盘", "跳跃砸击可以击碎周围敌人的架势。", "质变 · 终结"],
+	"capacitor": ["回压护瓣", "施放 Q 或 E 后，下一次跳跃砸击获得护盾并回复 12 压力。", "质变 · 水力"],
 	"patch": ["加焊护片", "最大生命 +8，恢复 16 生命。", "储备"],
 	"rim": ["加固钢圈", "全部攻击伤害提高 3%。", "储备"]
 }
@@ -65,6 +66,13 @@ class Mob:
 	var body: Node3D
 	var kind: int
 	var hp: float
+	var max_posture := 1.0
+	var posture := 0.0
+	var posture_delay := 0.0
+	var lives := 1
+	var max_lives := 1
+	var defense_streak := 0
+	var break_left := 0.0
 	var life: float
 	var speed: float
 	var phase: float
@@ -135,7 +143,6 @@ var link_at := 1.0
 var linked_start := false
 var chain_timer := 0.0
 var light_buffer := 0.0
-var heavy_buffer := 0.0
 var skill_id := ""
 var skill_elapsed := 0.0
 var skill_origin := Vector3.ZERO
@@ -202,6 +209,7 @@ func start_run(value: Dictionary, selected_mode: String = "shooter") -> void:
 	hazards.reset()
 	mode = "boss_rush" if selected_mode == "boss_rush" else "shooter"
 	rush.reset()
+	duel.reset()
 	guard.reset()
 	evade.reset()
 	field.reset()
@@ -248,7 +256,6 @@ func start_run(value: Dictionary, selected_mode: String = "shooter") -> void:
 	link_next = 0
 	link_at = 1.0
 	linked_start = false
-	heavy_buffer = 0.0
 	light_buffer = 0.0
 	chain_timer = 0.0
 	facing = _view_direction()
@@ -282,18 +289,20 @@ func snapshot() -> Dictionary:
 	var out := {"mode":mode,"hp":hp,"max_hp":max_hp,"xp":xp,"xp_next":xp_next,"level":level,"kills":kills,
 		"skill_id":skill_id,"skill_progress":skill_progress(),
 		"dodge_cd":evade.cooldown,"dodging":evade.busy(),"perfect_dodges":evade.count,
-		"field_action":field_action(),"field_progress":field_progress(),"charge_ratio":field.charge_ratio(),
+		"field_action":field_action(),"field_progress":field_progress(),
 		"time":clock,"duration":DURATION,"combo":combo,"parries":guard.count,"q_cd":q_cd,"e_cd":e_cd,"ult":ult,
 		"wave":"汛段 %d/%d · %s" % [wave+1,SurvivalTide.CHAPTERS.size(),SurvivalTide.CHAPTERS[wave].name],
 		"boss_hp":boss_hp,"boss_max":boss_max,"shield":shield,
-		"build":stacks.duplicate(),"charged":capacitor_ready,"heavy_active":attack_heavy and attack_timer > 0.0}
+		"build":stacks.duplicate(),"charged":capacitor_ready}
 	if is_shooter():
 		out.merge(water.snapshot(),true)
 	else:
 		out.merge(rush.describe(self),true)
 		out.target_locked = lock_target()!=null
 		out.lock_name = str(out.boss_name) if out.target_locked else ""
-		out.merge({"stamina":guard.stamina,"max_stamina":guard.CAPACITY,"guard_state":guard.state_name(),"stamina_alert":guard.alert,"blocks":guard.blocks})
+		out.merge(duel.describe(self),true)
+		if duel.execution_target != null and duel.landed:
+			out.boss_hp = 0.0
 	return out
 
 func choose_upgrade(id: String) -> void:
@@ -365,9 +374,13 @@ func _melee_cards() -> Array:
 func _physics_process(dt: float) -> void:
 	if not running or not is_instance_valid(hero):
 		return
-	if not is_shooter() and guard.freeze > 0.0:
-		guard.freeze = maxf(0.0,guard.freeze-dt)
-		return
+	if not is_shooter():
+		# The marker is visible on the very frame that a perfect deflect starts hitstop.
+		if duel.execution_target == null and Input.is_action_just_pressed("light"):
+			duel.try_execute(self)
+		if guard.freeze > 0.0:
+			guard.freeze = maxf(0.0,guard.freeze-dt)
+			return
 	clock += dt
 	phase += dt
 	wave = SurvivalTide.chapter_at(clock) if is_shooter() else 0
@@ -382,6 +395,11 @@ func _physics_process(dt: float) -> void:
 	chain_timer = maxf(0,chain_timer-dt)
 	if chain_timer <= 0:
 		combo = 0
+	if not is_shooter():
+		duel.result_left = maxf(0.0,duel.result_left-dt)
+		if duel.execution_target != null:
+			duel.tick_execution(self,dt)
+			return
 	evade.tick(self,dt)
 	if is_shooter():
 		water.tick(self,dt)
@@ -475,32 +493,12 @@ func _tick_input(dt: float) -> void:
 	var forward := _view_direction()
 	var walk := forward.cross(Vector3.UP)*stick.x-forward*stick.y
 	facing = _aim_direction(forward)
-	if not field_busy() and grace_time<=0.0 and Input.is_action_just_pressed("jump") and guard.pay(self,"jump"):
+	if not field_busy() and grace_time<=0.0 and Input.is_action_just_pressed("jump"):
 		interrupt_melee()
 		field.start_jump()
 		feedback.emit("jump",0.48)
 	if field.jump_active():
 		_tick_jump(dt,walk)
-		return
-	var keyboard := Input.is_action_just_pressed("heavy")
-	var modified := Input.is_action_just_pressed("light") and Input.is_action_pressed("thrust_modifier")
-	if not field_busy() and grace_time<=0.0 and (keyboard or modified):
-		field.start_charge(keyboard)
-		light_buffer = 0.0
-		link_next = 0
-		link_at = 1.0
-		feedback.emit("charge_start",0.42)
-	if field.id=="charge":
-		var before := field.charge_ratio()
-		field.tick_charge(dt)
-		if before<1.0 and field.charge_ratio()>=1.0:
-			feedback.emit("charge_ready",0.67)
-		if attack_timer<=0.0 and field.released:
-			_begin_attack(true,facing)
-		elif attack_timer<=0.0:
-			hero.position = _bound(hero.position+walk*2.15*dt,LIMIT-0.5)
-	if field_busy():
-		_present_melee(dt,0.0)
 		return
 	if Input.is_action_just_pressed("ultimate") and cast_skill("r"):
 		return
@@ -512,7 +510,7 @@ func _tick_input(dt: float) -> void:
 	if attack_timer>0.0:
 		pace *= 0.74
 	hero.position = _bound(hero.position+walk*pace*dt,LIMIT-0.5)
-	var light_allowed := grace_time<=0.0 and not field.suppress_light and not Input.is_action_pressed("thrust_modifier")
+	var light_allowed := grace_time<=0.0 and not field.suppress_light
 	light_buffer = maxf(0.0,light_buffer-dt)
 	if light_allowed:
 		if Input.is_action_just_pressed("light") and attack_timer>0.0:
@@ -527,7 +525,7 @@ func _tick_input(dt: float) -> void:
 		link_at = progress
 	if attack_timer<=0.0:
 		if link_next>0 or (light_allowed and (light_buffer>0.0 or auto_light)):
-			_begin_attack(false,facing)
+			_begin_attack(facing)
 			light_buffer = 0.0
 		else:
 			linked_start = false
@@ -547,7 +545,7 @@ func _present_melee(dt: float, walking: float) -> void:
 		Cast.animate_hero(hero,phase,walking,t,attack_stage,attack_heavy)
 
 func _tick_jump(dt: float, walk: Vector3) -> void:
-	if field.id=="jump" and not field.grounded and Input.is_action_just_pressed("light") and guard.pay(self,"dive"):
+	if field.id=="jump" and not field.grounded and Input.is_action_just_pressed("light"):
 		field.dive()
 		atk_dir = facing
 		burst_available = _rank("blast")>0
@@ -580,31 +578,19 @@ func _tick_jump(dt: float, walk: Vector3) -> void:
 	_present_melee(dt,0.0)
 
 func field_busy() -> bool:
-	return not field.id.is_empty()
+	return field.jump_active() or duel.execution_target != null
 
 func field_action() -> String:
-	if field.id=="charge" and attack_timer>0.0:
-		return ""
 	return field.id
 
 func field_progress() -> float:
-	return attack_progress() if field.id in ["thrust","charged_thrust"] else field.phase()
-
-func cancel_charge() -> void:
-	if field.id=="charge":
-		field.id = ""
-		field.elapsed = 0.0
-		field.power = 0.0
-		field.released = false
-		field.suppress_light = Input.is_action_pressed("light")
-		_sync_melee_pose()
+	return field.phase()
 
 func interrupt_melee() -> void:
 	attack_timer = 0.0
 	attack_heavy = false
 	attack_connected = false
 	light_buffer = 0.0
-	heavy_buffer = 0.0
 	chain_timer = 0.0
 	combo = 0
 	link_next = 0
@@ -638,56 +624,30 @@ func _auto_target(direction: Vector3) -> bool:
 				return true
 	return false
 
-func _begin_attack(heavy: bool, direction: Vector3) -> void:
-	if not guard.pay(self,"heavy" if heavy else "light",field.power):
-		cancel_charge()
-		link_next = 0
-		light_buffer = 0.0
-		return
+func _begin_attack(direction: Vector3) -> void:
 	atk_dir = Vector3(direction.x,0,direction.z).normalized()
 	if atk_dir.length_squared() < 0.01:
 		atk_dir = _view_direction()
-	attack_heavy = heavy
-	attack_stage = 1 if heavy else (combo % 4 + 1)
-	linked_start = not heavy and link_next == attack_stage
+	attack_stage = combo % 4 + 1
+	linked_start = link_next == attack_stage
 	link_next = 0
 	link_at = 1.0
-	var seconds: float = Motion.LIGHT_SECONDS[attack_stage-1]
-	if heavy:
-		field.id = "charged_thrust" if field.power>0.001 else "thrust"
-		field.thrust_origin = hero.position
-		field.travel_limit = _thrust_clearance(hero.position,atk_dir)
-		seconds = lerpf(Motion.THRUST_SECONDS,Motion.CHARGED_SECONDS,field.power)
-	attack_length = seconds / (1.0+0.12*_rank("tempo"))
+	attack_length = Motion.LIGHT_SECONDS[attack_stage-1] * 1.31 / (1.0 + 0.08 * _rank("tempo"))
 	attack_timer = attack_length
 	attack_connected = false
-	combo = 0 if heavy else attack_stage
-	chain_timer = 0.0 if heavy else attack_length + 0.57
-	burst_available = heavy and _rank("blast") > 0
+	combo = attack_stage
+	chain_timer = attack_length + 0.57
 	hero.rotation.y = atan2(atk_dir.x,atk_dir.z)
 
 func _advance_attack(dt: float) -> void:
-	if attack_timer<=0.0:
+	if attack_timer <= 0.0:
 		return
-	if not attack_connected and (lock_target()!=null or (not attack_heavy and settings.get("first_person",false))):
+	if not attack_connected and (lock_target()!=null or settings.get("first_person",false)):
 		atk_dir = _aim_direction(_view_direction())
-	var previous := attack_progress()
 	attack_timer = maxf(0.0,attack_timer-dt)
-	var next := clampf(1.0-attack_timer/attack_length,0.0,1.0)
-	if attack_heavy:
-		var travel := field.thrust_travel(next)-field.thrust_travel(previous)
-		hero.position = _bound(hero.position+atk_dir*travel,LIMIT-0.5)
-	var contact: float = Motion.THRUST_HIT if attack_heavy else Motion.LIGHT_HIT[attack_stage-1]
-	if not attack_connected and next>=contact:
+	if not attack_connected and 1.0-attack_timer/attack_length >= float(Motion.LIGHT_HIT[attack_stage-1]):
 		attack_connected = true
-		if attack_heavy:
-			_thrust_contact()
-		else:
-			_light_contact()
-	if attack_heavy and attack_timer<=0.0:
-		field.id = ""
-		field.power = 0.0
-		attack_heavy = false
+		_light_contact()
 
 func _use_capacitor(point: Vector3) -> void:
 	if capacitor_ready:
@@ -695,37 +655,6 @@ func _use_capacitor(point: Vector3) -> void:
 		shield = true
 		_gain_pressure(12.0)
 		_arc(point,atk_dir,1.5,180,Color("#eefba0"),0.36,0.32)
-
-func _thrust_clearance(origin: Vector3, direction: Vector3) -> float:
-	var nearest := lerpf(0.82,2.55,field.power)
-	for mob in mobs:
-		if mob.hp<=0.0:
-			continue
-		var delta := mob.body.position-origin
-		var along := delta.dot(direction)
-		if along<=0.0:
-			continue
-		var width := 0.53+0.96*mob.size
-		var lateral := (delta-direction*along).length_squared()
-		if lateral>=width*width:
-			continue
-		nearest = minf(nearest,maxf(0.0,along-sqrt(width*width-lateral)))
-	return nearest
-
-func _thrust_contact() -> void:
-	var power := field.power
-	var reach := lerpf(3.20,4.85,power)*(1.0+0.15*_rank("reach"))
-	var tip := hero.position+atk_dir*reach
-	var start := field.thrust_origin
-	var damage := lerpf(35.0,86.0,power)*(1.0+0.35*_rank("crush"))
-	var force := lerpf(5.8,12.5,power)*(1.0+0.14*_rank("crush"))
-	_use_capacitor(hero.position)
-	_line_hit(start,tip,lerpf(0.48,0.78,power),damage,force,true)
-	var side := atk_dir.cross(Vector3.UP)*0.20
-	for i in (2 if field.id=="charged_thrust" else 1):
-		var offset := Vector3.UP*(1.05-0.09*i)+side*(1.0 if i==0 else -1.0)
-		_streak(hero.position+offset,tip+offset,Color("#ffce7f") if power>0.0 else accent,0.10+0.10*power,0.10+0.10*power)
-	feedback.emit(field.id,0.67+0.33*power)
 
 func _light_contact() -> void:
 	var index := attack_stage-1
@@ -815,8 +744,21 @@ func _line_hit(start: Vector3, end: Vector3, width: float, damage: float, force:
 func _hit(mob: Mob, damage: float, impulse: Vector3, charge := true, heavy_strike := false) -> void:
 	if mob.hp <= 0:
 		return
-	if not is_shooter(): damage *= rush.punish_scale(mob)
-	mob.hp -= damage*(1.0+0.20*_rank("force")+0.03*_rank("rim"))
+	damage *= 1.0+0.20*_rank("force")+0.03*_rank("rim")
+	if not is_shooter():
+		if duel.execution_target != null or mob.break_left > 0.0 or rush.transition_left > 0.0:
+			return
+		if duel.defends(self,mob,damage):
+			return
+		damage *= rush.punish_scale(mob)
+		mob.defense_streak = 0
+		mob.body.set_meta("counter_ready", false)
+		# The final point of vitality yields an execution even if posture is still low.
+		var exhausted: bool = damage >= mob.hp
+		mob.hp = maxf(0.001,mob.hp-damage)
+		duel.add_pressure(self,mob,mob.max_posture if exhausted else clampf(0.55*damage+3.0,6.0,36.0))
+	else:
+		mob.hp -= damage
 	mob.shove += impulse*(0.25 if not is_shooter() or mob.kind == 4 else (0.55 if mob.kind == 2 else 1.0))
 	var hit_dir := impulse.normalized()
 	if hit_dir.length_squared() < 0.001:
@@ -826,26 +768,29 @@ func _hit(mob: Mob, damage: float, impulse: Vector3, charge := true, heavy_strik
 	if charge:
 		_gain_pressure(0.68)
 	if mob.hp <= 0:
-		kills += 1
-		var boss := not is_shooter() or mob.kind == 4
-		mob.body.hide()
-		EnemyWarning.clear(mob.body)
-		ruptures.burst(mob.body.position,float(mob.body.get_meta("size")),mob.kind,hit_dir,boss)
-		feedback.emit("kill",1.0 if boss else (0.60 if mob.kind in [2,6] else 0.30))
-		if not is_shooter():
-			_arc(mob.body.position,Vector3.FORWARD,2.9,180,accent,0.5,0.48)
-			return
-		if charge:
-			_gain_pressure(18.0 if mob.kind == 4 else 1.6)
-		_drop(mob.body.position,XP_BASE[mob.kind])
-		if mob.kind == 4:
-			hp = minf(max_hp,hp+30)
-			_arc(mob.body.position,Vector3.FORWARD,3,180,Color("#ffb369"),0.6,0.5)
-		if heavy_strike and burst_available:
-			burst_available = false
-			var center := mob.body.position
-			_arc(center,Vector3.FORWARD,3.0,180,Color("#ff9560"),0.45,0.32)
-			_sector(center,Vector3.FORWARD,3.0,180,26.0,3.6)
+		_finish_mob(mob,hit_dir,charge,heavy_strike)
+
+func _finish_mob(mob: Mob, hit_dir: Vector3, charge: bool, heavy_strike: bool) -> void:
+	kills += 1
+	var boss := not is_shooter() or mob.kind == 4
+	mob.body.hide()
+	EnemyWarning.clear(mob.body)
+	ruptures.burst(mob.body.position,float(mob.body.get_meta("size")),mob.kind,hit_dir,boss)
+	feedback.emit("kill",1.0 if boss else (0.60 if mob.kind in [2,6] else 0.30))
+	if not is_shooter():
+		_arc(mob.body.position,Vector3.FORWARD,2.9,180,accent,0.5,0.48)
+		return
+	if charge:
+		_gain_pressure(18.0 if mob.kind == 4 else 1.6)
+	_drop(mob.body.position,XP_BASE[mob.kind])
+	if mob.kind == 4:
+		hp = minf(max_hp,hp+30)
+		_arc(mob.body.position,Vector3.FORWARD,3,180,Color("#ffb369"),0.6,0.5)
+	if heavy_strike and burst_available:
+		burst_available = false
+		var center := mob.body.position
+		_arc(center,Vector3.FORWARD,3.0,180,Color("#ff9560"),0.45,0.32)
+		_sector(center,Vector3.FORWARD,3.0,180,26.0,3.6)
 
 func _gain_pressure(amount: float) -> void:
 	ult = minf(100.0,ult+amount*(1.0+0.25*_rank("charge")))
@@ -872,8 +817,6 @@ func cast_skill(id: String) -> bool:
 		return false
 	if (id=="q" and q_cd>0) or (id=="e" and e_cd>0) or (id=="r" and ult<99.99):
 		return false
-	if not guard.pay(self,id):
-		return false
 	skill_id = id
 	skill_elapsed = 0.0
 	skill_hit_index = 0
@@ -895,7 +838,6 @@ func cast_skill(id: String) -> bool:
 	attack_connected = false
 	attack_heavy = false
 	light_buffer = 0.0
-	heavy_buffer = 0.0
 	link_next = 0
 	link_at = 1.0
 	linked_start = false
@@ -992,6 +934,7 @@ func _tick_skills(dt: float) -> void:
 		if skill_id == "r" and skill_hit_index == 3:
 			_sync_skill_pose(float(beats[skill_hit_index]))
 		SkillStrikes.contact(self,skill_hit_index)
+		if skill_id.is_empty(): return
 		if skill_id=="r" and skill_hit_index==3:
 			feedback.emit("heavy",1.0)
 		else:
@@ -1007,7 +950,7 @@ func skill_evades() -> bool:
 	return skill_id=="r" or (skill_id=="q" and p>=0.13 and p<=0.73) or (skill_id=="e" and p>=0.1 and p<=0.39)
 
 func _take_damage(amount: float, pierce_dodge: bool = false, toward_source := Vector3.ZERO) -> void:
-	if invuln > 0 or grace_time > 0 or not running or skill_evades() or (evade.invincible() and not pierce_dodge):
+	if duel.execution_target != null or invuln > 0 or grace_time > 0 or not running or skill_evades() or (evade.invincible() and not pierce_dodge):
 		return
 	invuln = 0.72
 	var absorbed := shield
@@ -1016,6 +959,8 @@ func _take_damage(amount: float, pierce_dodge: bool = false, toward_source := Ve
 		_arc(hero.position,Vector3.FORWARD,1.4,180,accent,0.8,0.4)
 	else:
 		hp = maxf(0,hp-amount)
+		if not is_shooter():
+			guard.strain(self,amount*.54,hero.position+Vector3.UP*1.1,toward_source.normalized())
 	var strength := clampf(0.28 + amount / max_hp * 2.8, 0.28, 1.0)
 	struck.emit(toward_source, strength, absorbed)
 	feedback.emit("shield_hit" if absorbed else "hurt", strength)
@@ -1067,7 +1012,7 @@ func _tick_mobs(dt: float) -> void:
 		var distance := delta.length()
 		var direction := delta / maxf(distance,0.001)
 		mob.timer -= dt
-		if not is_shooter() and rush.observe(self,mob,dt):
+		if not is_shooter() and (duel.tick_opponent(self,mob,dt) or rush.observe(self,mob,dt)):
 			continue
 		if mob.stun > 0.0:
 			mob.stun = maxf(0.0,mob.stun-dt)
@@ -1317,9 +1262,11 @@ func _enemy_contact(mob: Mob, beat: Array) -> bool:
 	if (is_shooter() or blue) and evade.perfect_open() and (connects or _enemy_reaches_at(mob,beat,evade.origin,0.0)):
 		evade.perfect(self,blue)
 		perfect = evade.rewarded
-		if blue and perfect: rush.defended(mob)
-	if not is_shooter() and connects and beat[EnemyMoves.GUARD]==EnemyMoves.Guard.RED and try_parry(mob,p):
-		rush.defended(mob)
+		if blue and perfect:
+			rush.defended(mob)
+			duel.add_pressure(self,mob,8.0)
+	if not is_shooter() and connects and beat[EnemyMoves.GUARD]!=EnemyMoves.Guard.EVADE and try_parry(mob,p):
+		if guard.last_perfect and not mob.move.is_empty() and beat[EnemyMoves.GUARD]==EnemyMoves.Guard.RED: rush.defended(mob)
 		return true
 	var ring := shape in [EnemyMoves.Form.RING,EnemyMoves.Form.GEYSER]
 	var color := EnemyWarning.VIOLET if ring else EnemyWarning.AMBER

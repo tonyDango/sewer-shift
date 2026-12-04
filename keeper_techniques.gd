@@ -78,7 +78,18 @@ const BREAK := [
 	[0.70,Vector3(-0.24,-0.29,0.23),Vector3(-49,18,-34),Vector3(0.18,-0.37,0.23),Vector3(48,24,32),Vector3(9,4,5),Vector3(0.016,-0.18,-0.06)],
 	END]
 
-const CLIPS := {"dodge": preload("res://dodge_pose.gd").BODY, "q": Q, "e": E, "r": R, "parry": PARRY, "riposte": RIPOSTE, "guard_break": BREAK}
+# Seat the left cup, draw the right grip up, then drive both handles past the contact.
+const DEATHBLOW := [
+	REST,
+	[0.14, Vector3(-0.24,-0.43,0.07), Vector3(-66,-16,-48), Vector3(-0.06,-0.20,0.61), Vector3(3,8,17), Vector3(12,-23,-11), Vector3(-0.046,-0.16,0.11)],
+	[0.32, Vector3(-0.29,0.13,0.09), Vector3(-64,79,-75), Vector3(-0.09,-0.13,0.64), Vector3(-5,15,22), Vector3(-15,-39,-9), Vector3(-0.09,-0.12,0.05)],
+	[0.43, Vector3(-0.24,0.21,0.14), Vector3(-28,88,-41), Vector3(-0.09,-0.12,0.64), Vector3(-4,14,26), Vector3(-20,-34,-9), Vector3(-0.08,-0.08,0.02)],
+	[0.50, Vector3(0.07,-0.27,0.63), Vector3(12,-28,18), Vector3(-0.10,-0.28,0.59), Vector3(-10,-7,-31), Vector3(31,21,7), Vector3(0.08,-0.23,0.21)],
+	[0.62, Vector3(0.12,-0.32,0.59), Vector3(22,-32,33), Vector3(-0.13,-0.24,0.53), Vector3(-15,-12,-39), Vector3(32,29,10), Vector3(0.09,-0.24,0.20)],
+	[0.81, Vector3(-0.23,-0.32,0.28), Vector3(-86,11,-56), Vector3(0.28,-0.31,0.25), Vector3(73,25,48), Vector3(1,11,-3), Vector3(0.02,-0.12,-0.05)],
+	END]
+
+const CLIPS := {"deathblow": DEATHBLOW, "dodge": preload("res://dodge_pose.gd").BODY, "q": Q, "e": E, "r": R, "parry": PARRY, "riposte": RIPOSTE, "guard_break": BREAK}
 
 static func mirror(pose: Array) -> Array:
 	var right: Vector3 = pose[2]
@@ -96,6 +107,9 @@ static func step_arc(t: float, start: float, end: float) -> float:
 	return sin(PI*travel)
 
 static func footwork(id: String, side: float, t: float, travel_side: float) -> Vector3:
+	if id == "deathblow":
+		var plant := smoothstep(0.03,0.29,t) * (1.0-smoothstep(0.70,0.98,t))
+		return Vector3(side*0.07, 0.065*step_arc(t,0.04,0.26), (0.27 if side<0.0 else -0.19)*plant)
 	var d := Vector3.ZERO
 	match id:
 		"q":

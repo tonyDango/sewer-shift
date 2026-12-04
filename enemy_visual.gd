@@ -105,6 +105,8 @@ static func stride(model: Node3D, phase: float, move: float) -> void:
 		var gait := sin(phase*5.4)*side*move
 		boots[i].rotation.x = 0.39*gait
 		DuelPose.arm(arms[i],Vector3(-16.0-15*gait,side*5.0,side*14.0),-25.0,Vector3(4.0,side*14.0,-side*25.0))
+	if model.get_meta("boss_duel",false) and model.get_meta("counter_ready",false):
+		DuelPose.blade_guard(model,0.92,true)
 
 # The survival enemies retain their shorter windups. Both modes share the stagger rig.
 static func _weapon_pose(model: Node3D, attack: Dictionary, elapsed: float, beat_index: int, stun: float) -> void:
@@ -168,6 +170,9 @@ static func duel_stance(model: Node3D, progress: float) -> void:
 
 static func _duel_pose(model: Node3D, attack: Dictionary, elapsed: float, beat_index: int) -> void:
 	DuelPose.apply(model,attack,elapsed,beat_index)
+	var brace := float(model.get_meta("duel_brace",0.0))
+	if brace>0.0 and beat_index < attack.beats.size():
+		DuelPose.parrying_hand(model,beat_index,brace,model.get_meta("duel_brace_perfect",false))
 	var cue := Moves.Guard.BASIC
 	var left := 0.0
 	if beat_index < attack.beats.size():

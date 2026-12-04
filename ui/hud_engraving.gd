@@ -52,8 +52,12 @@ func drop(c: Vector2,s: float,col: Color) -> void:
 
 func _draw() -> void:
 	match part:
-		"health_pipe","stamina_pipe","xp_pipe","boss_pipe","tank_window":
+		"health_pipe","xp_pipe","boss_pipe","tank_window":
 			_pipe()
+		"posture":
+			_posture()
+		"life_seals":
+			_life_seals()
 		"seal":
 			_seal()
 		"receiver":
@@ -111,8 +115,41 @@ func _pipe() -> void:
 	for i in range(1,ticks):
 		var x:=6+(w-12)*float(i)/ticks
 		draw_line(Vector2(x,1.4),Vector2(x,maxf(3,h*.46)),Color("#151811ba"),1.6)
-	if part=="health_pipe" or part=="stamina_pipe" or part=="boss_pipe":
+	if part=="health_pipe" or part=="boss_pipe":
 		line([Vector2(w-12,0),Vector2(w-8,h*0.5),Vector2(w-12,h)],rim,1.2)
+
+func _posture() -> void:
+	# Twin brass slide indicators travel out from the idle notch to the two stops.
+	var half_width := size.x * .5
+	var half_height := size.y * .5
+	var span := half_width - 7.0
+	var face := PackedVector2Array([Vector2(0,half_height),Vector2(5,0),Vector2(size.x-5,0),
+		Vector2(size.x,half_height),Vector2(size.x-5,size.y),Vector2(5,size.y)])
+	draw_colored_polygon(face,SOOT)
+	draw_line(Vector2(5,0),Vector2(size.x-5,0),BRONZE,1.2)
+	for sign_x in [-1.0,1.0]:
+		var direction := float(sign_x)
+		var center := Vector2(half_width,half_height)
+		var tip := center + Vector2(direction * span * ratio,0)
+		if ratio > .005:
+			draw_line(center,tip,accent,maxf(2.0,size.y-3.0))
+			draw_line(tip+Vector2(0,-half_height+1),tip+Vector2(0,half_height-1),PAPER,1.5)
+		for cut in [.5,.8,1.]:
+			var x := half_width + direction * span * float(cut)
+			draw_line(Vector2(x,1),Vector2(x,half_height),RIM if cut==1. else IRON,1.)
+	draw_line(Vector2(half_width,-1),Vector2(half_width,size.y+1),RIM,2.)
+
+func _life_seals() -> void:
+	# Each enamel rivet is a whole life. An empty brass seat remains after extraction.
+	for i in idx:
+		var c := Vector2(8.0 + i*17.0,size.y*.5)
+		draw_circle(c,7,BLACK,true,-1,true)
+		draw_arc(c,5.8,0,TAU,20,RIM,1.3,true)
+		if i < steps:
+			drop(c,4.7,RED)
+			draw_line(c+Vector2(-1.5,-1),c+Vector2(-1.9,1),PAPER,1,true)
+		else:
+			draw_line(c+Vector2(-2.8,2.8),c+Vector2(2.8,-2.8),BRONZE,1.2,true)
 
 func _receiver() -> void:
 	# The hanging reservoir is pinned to the back of the manometer casting.

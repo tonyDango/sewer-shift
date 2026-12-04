@@ -1,6 +1,8 @@
 extends RefCounted
 
 const M = preload("res://enemy_moves.gd")
+const Pose = preload("res://duel_poses.gd")
+const Visual = preload("res://enemy_visual.gd")
 const Regalia = preload("res://late_boss_models.gd")
 const Patterns = preload("res://duel_patterns.gd")
 const ROSTER = Patterns.ROSTER
@@ -8,7 +10,9 @@ const R = M.Guard.RED
 const B = M.Guard.EVADE
 const RESPITE := 2.2
 const TRANSITION := 1.4
-const FOLLOW_THROUGH := 0.30
+const FOLLOW_THROUGH := 0.12
+const GUARD_REACTION := 0.20
+const DEFLECT_REACTION := 0.26
 
 var index := -1
 var cleared := 0
@@ -23,6 +27,8 @@ var planned: Dictionary = {}
 var countered := 0
 var last_counter := -1
 var locked_beat := -1
+var guard_left := 0.0
+var guard_perfect := false
 
 func reset() -> void:
 	index = -1
@@ -41,6 +47,8 @@ func _reset_opponent() -> void:
 	countered = 0
 	last_counter = -1
 	locked_beat = -1
+	guard_left = 0.0
+	guard_perfect = false
 
 func summon(fight) -> void:
 	index += 1
@@ -53,6 +61,7 @@ func summon(fight) -> void:
 	var mob = fight._spawn_at(spec.kind,place)
 	mob.life = spec.hp
 	mob.hp = mob.life
+	fight.duel.setup(mob,index)
 	mob.speed = spec.speed
 	mob.size *= float(spec.scale)
 	mob.timer = 0.55
@@ -110,6 +119,14 @@ func commit(distance: float) -> Dictionary:
 
 func observe(fight, mob, dt: float) -> bool:
 	guarded_for = guarded_for + dt if fight.guard.held else 0.0
+	if guard_left > 0.0:
+		guard_left = maxf(0.0,guard_left-dt)
+		mob.body.set_meta("duel_brace",1.0-smoothstep(0.24,1.0,_guard_progress()))
+		if mob.move.is_empty() and mob.stun<=0.0 and transition_left<=0.0:
+			if guard_left>0.0:
+				Pose.guard_reaction(mob.body, _guard_progress(), guard_perfect)
+				return true
+			Visual.neutral(mob.body)
 	if phase == 1 and mob.hp <= mob.life * 0.5 and mob.move.is_empty() and mob.stun <= 0.0:
 		phase = 2
 		phase_casts = 0
@@ -120,8 +137,49 @@ func observe(fight, mob, dt: float) -> bool:
 	fight.EnemyVisual.duel_stance(mob.body, 1.0 - transition_left / TRANSITION)
 	if transition_left <= 0.0:
 		mob.timer = 0.12
+		mob.body.set_meta("deathblow_rise",false)
 		fight.EnemyVisual.neutral(mob.body)
 	return true
+
+func _guard_progress() -> float:
+	var duration := DEFLECT_REACTION if guard_perfect else GUARD_REACTION
+	return clampf(1.0-guard_left/duration,0.0,1.0)
+
+# Defense changes the blade carriage but never rewinds a committed strike.
+func react_guard(mob, perfect: bool) -> void:
+	if mob.kind not in [4,5]: return
+	guard_perfect = perfect
+	guard_left = DEFLECT_REACTION if perfect else GUARD_REACTION
+	mob.body.set_meta("duel_brace",1.0)
+	mob.body.set_meta("duel_brace_perfect",perfect)
+	if mob.move.is_empty():
+		Pose.guard_reaction(mob.body,0.0,perfect)
+		if perfect:
+			mob.timer = minf(mob.timer,DEFLECT_REACTION+0.07)
+			planned = {}
+	else:
+		Pose.parrying_hand(mob.body,mob.beat_index,1.0,perfect)
+
+func pose_broken(mob, progress: float) -> void:
+	guard_left = 0.0
+	mob.body.set_meta("duel_brace",0.0)
+	planned = {}
+	Pose.broken(mob.body,clampf(progress,0.0,1.0))
+
+func pose_execution(mob, progress: float) -> void:
+	Pose.executed(mob.body,clampf(progress,0.0,1.0))
+
+func execution_site(mob) -> Vector3:
+	return Pose.execution_site(mob.body)
+
+func next_life(mob) -> void:
+	_reset_opponent()
+	phase = 2
+	transition_left = TRANSITION
+	mob.body.set_meta("counter_ready",false)
+	mob.body.set_meta("duel_brace",0.0)
+	mob.body.set_meta("deathblow_rise",true)
+	Pose.executed(mob.body,1.0)
 
 func approach(mob, direction: Vector3, distance: float) -> Vector3:
 	if mob.timer <= 0.0 or distance > 5.2:
@@ -159,17 +217,36 @@ func lock_step(fight, mob) -> void:
 		travel = clampf(distance - 1.30, 0.0, 1.65)
 	mob.landing = fight._bound(mob.origin + mob.attack_dir * travel, fight.LIMIT-mob.size*0.48)
 
+# A planted cut can check its step when the opponent closes into the blade.
+# Its facing and lateral aim are still committed: sidestepping beats the cut.
+func _check_blade_step(mob, player: Vector3) -> void:
+	var reach := 1.58 if mob.kind == 5 else 2.30
+	var travel: float = (mob.landing-mob.origin).dot(mob.attack_dir)
+	if travel <= 0.0: return
+	var toward: Vector3 = player-mob.origin
+	var along: float = toward.dot(mob.attack_dir)
+	var side_squared: float = maxf(0.0,toward.length_squared()-along*along)
+	if along < 0.0 or side_squared >= reach*reach: return
+	var room := maxf(0.0,along-sqrt(reach*reach-side_squared))
+	if room < travel:
+		mob.landing = mob.origin+mob.attack_dir*room
+
 func advance_step(fight, mob) -> void:
 	if mob.beat_index >= mob.move.beats.size(): return
 	var i: int = mob.beat_index
 	var previous := float(mob.move.beats[i-1][M.AT]) if i > 0 else 0.0
 	var local: float = mob.attack_elapsed - previous
+	var beat: Array = mob.move.beats[i]
+	var impact := float(beat[M.AT])-previous
 	# Finish the previous stroke, then plant and mark the new target once.
 	if locked_beat != i:
-		if local < FOLLOW_THROUGH: return
+		var window := M.RED_WINDOW if beat[M.GUARD]==R else M.BLUE_WINDOW
+		var plant_at := clampf(impact-window-0.022,0.018,FOLLOW_THROUGH)
+		if local < plant_at: return
 		lock_step(fight, mob)
 		fight._show_enemy_beat(mob)
-	var impact := float(mob.move.beats[i][M.AT]) - previous
+	if beat[M.GUARD] == R:
+		_check_blade_step(mob,fight.hero.position)
 	var start := 0.32 if mob.move.poses[i] == "vault" else 0.60
 	mob.body.position = mob.origin.lerp(mob.landing, smoothstep(start, 1.0, clampf(local / impact, 0.0, 1.0)))
 

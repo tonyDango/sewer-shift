@@ -18,6 +18,7 @@ class Shard:
 	var gravity := 0.0
 
 class Ripple:
+	var orientation := Basis.IDENTITY
 	var position := Vector3.ZERO
 	var tint := Color.WHITE
 	var age := 0.0
@@ -123,6 +124,7 @@ func impact(at: Vector3, direction: Vector3, lethal: bool, tint: Color, heavy: b
 		var r := ripples[next_ripple]
 		next_ripple = (next_ripple+1)%RIPPLE_CAP
 		r.age = 0.0
+		r.orientation = Basis.IDENTITY
 		r.position = Vector3(center.x,0.095+rng.randf_range(0,0.018),center.z)
 		r.tint = color.lightened(0.14)
 		r.lifetime = 0.31 if lethal else 0.23
@@ -130,25 +132,59 @@ func impact(at: Vector3, direction: Vector3, lethal: bool, tint: Color, heavy: b
 		r.spin = start_angle
 	set_process(true)
 
-func clash(at: Vector3, incoming: Vector3) -> void:
+func duel_contact(at: Vector3, incoming: Vector3, kind: String) -> void:
 	if shard_batch == null:
 		return
 	var center := to_local(at)
-	var normal := incoming.slide(Vector3.UP).normalized()
-	if normal.length_squared()<0.2:
-		normal = Vector3.FORWARD
-	var fan := normal.cross(Vector3.UP).normalized()
-	for i in 28:
-		var angle := TAU*i/28.0+rng.randf_range(-0.12,0.12)
-		var ray := (fan*cos(angle)*1.30+Vector3.UP*sin(angle)*0.92-normal*rng.randf_range(-0.15,0.44)).normalized()
-		var speed := rng.randf_range(4.3,9.4)
-		var tint := Color("#fffbd8") if i%3==0 else (Color("#ffae36") if i%3==1 else Color("#ff722b"))
-		_emit(center,ray*speed,ray,tint,rng.randf_range(0.12,0.32),rng.randf_range(0.15,0.39),rng.randf_range(0.013,0.033),6.8)
-	for i in 4:
-		var axis := (fan*(1.0 if i%2==0 else -1.0)+Vector3.UP*(0.47 if i<2 else -0.82)).normalized()
-		_emit(center+axis*0.26,Vector3.ZERO,axis,Color("#fff4ca"),0.082,0.46,0.039,0.0)
-	_emit(center,Vector3.ZERO,Vector3.UP,Color.WHITE,0.082,0.24,0.13,0.0)
+	var along := (global_transform.basis.inverse() * incoming).slide(Vector3.UP).normalized()
+	if along.length_squared() < 0.1:
+		along = Vector3.FORWARD
+	var tangent := along.cross(Vector3.UP).normalized()
+	var tint := Color("#c8d0ce")
+	var rays := 5
+	var energy := 0.55
+	match kind:
+		"perfect_deflect":
+			tint = Color("#ffc251")
+			rays = 26
+			energy = 1.35
+		"boss_deflect":
+			tint = Color("#82d7ff")
+			rays = 21
+			energy = 1.18
+		"deflect":
+			tint = Color("#eda366")
+			rays = 11
+			energy = 0.85
+		"boss_break", "guard_break", "deathblow":
+			tint = Color("#f48854") if kind == "guard_break" else Color("#ffd781")
+			rays = 30 if kind == "deathblow" else 17
+			energy = 1.55 if kind == "deathblow" else 1.04
+	for i in rays:
+		var angle := TAU*float(i)/rays + rng.randf_range(-0.10,0.10)
+		var ray := (tangent*cos(angle)*1.22 + Vector3.UP*sin(angle) - along*rng.randf_range(-0.16,0.32)).normalized()
+		var velocity := ray*rng.randf_range(3.4,7.1)*energy
+		var pigment := tint.lerp(Color.WHITE,0.75 if i%4==0 else 0.05)
+		_emit(center,velocity,ray,pigment,rng.randf_range(.12,.25),rng.randf_range(.08,.21)*energy,.018,5.6)
+	if kind in ["perfect_deflect","boss_deflect","deathblow"]:
+		# A pale expanding shock ring reads even when several swings overlap.
+		_contact_ring(center,along,tint,.83*energy)
+		var axis := (tangent + Vector3.UP*(0.24 if kind=="perfect_deflect" else -0.92)).normalized()
+		_emit(center,Vector3.ZERO,axis,Color.WHITE,.085,.62*energy,.052,0.0)
+		if kind == "boss_deflect":
+			_emit(center,Vector3.ZERO,(tangent+Vector3.UP).normalized(),tint,.10,.44,.035,0.0)
 	set_process(true)
+
+func _contact_ring(at: Vector3, normal: Vector3, tint: Color, radius: float) -> void:
+	var r := ripples[next_ripple]
+	next_ripple = (next_ripple+1)%RIPPLE_CAP
+	r.position = at
+	r.orientation = Basis(Quaternion(Vector3.UP,normal))
+	r.age = 0.0
+	r.tint = tint
+	r.lifetime = .22
+	r.radius = radius
+	r.spin = .28
 
 func _emit(at: Vector3, velocity: Vector3, axis: Vector3, color: Color, duration: float, length: float, width: float, gravity: float) -> void:
 	var s := shards[next_shard]
@@ -202,7 +238,7 @@ func _process(delta: float) -> void:
 			continue
 		var t := r.age/r.lifetime
 		var radius := r.radius*(0.23+0.77*(1.0-pow(1.0-t,2)))
-		var b := Basis(Vector3.UP,r.spin+t*0.18) * Basis.from_scale(Vector3(radius,1,radius))
+		var b := r.orientation * Basis(Vector3.UP,r.spin+t*0.18) * Basis.from_scale(Vector3(radius,1,radius))
 		ripple_batch.set_instance_transform(rings,Transform3D(b,r.position))
 		ripple_batch.set_instance_color(rings,r.tint.darkened(t*t*0.55))
 		rings += 1

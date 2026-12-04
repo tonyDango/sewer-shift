@@ -58,7 +58,14 @@ const RIPOSTE := [
 	[0.67, Vector3(0.47, -0.09, -0.36), Vector3(0.89, 0.34, -0.29), Vector3(0.49, -0.1, -0.37), Vector3(0.9, 0.34, -0.27)],
 	END]
 
-const CLIPS := {"dodge": preload("res://dodge_pose.gd").HANDS, "q": Q,"e": E,"r": R,"parry": PARRY,"riposte": RIPOSTE}
+const GUARD_BREAK := [
+	REST,
+	[0.16, Vector3(0.41,-0.08,-0.35), Vector3(0.66,0.74,-0.12), Vector3(0.42,-0.11,-0.36), Vector3(0.61,0.76,-0.22)],
+	[0.38, Vector3(0.48,-0.38,-0.26), Vector3(0.78,0.21,-0.58), Vector3(0.40,-0.42,-0.28), Vector3(0.52,0.28,-0.81)],
+	[0.67, Vector3(0.37,-0.34,-0.38), Vector3(0.31,0.39,-0.86), Vector3(0.34,-0.36,-0.39), Vector3(0.23,0.44,-0.87)],
+	END]
+
+const CLIPS := {"guard_break": GUARD_BREAK, "dodge": preload("res://dodge_pose.gd").HANDS, "q": Q,"e": E,"r": R,"parry": PARRY,"riposte": RIPOSTE}
 
 static func sample(id: String,t: float,hand: int,travel: float) -> Array[Vector3]:
 	var frames: Array = Field.HANDS[id] if Field.HANDS.has(id) else CLIPS[id]

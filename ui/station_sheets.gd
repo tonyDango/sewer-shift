@@ -453,8 +453,8 @@ func show_result(won: bool, s: Dictionary) -> void:
 	var metric_names:Array
 	var metric_values:Array
 	if rush:
-		metric_names=["击破首领","防御成功","完美弹刀","完美闪避"]
-		metric_values=["%d / %d"%[int(s.get("boss_cleared",0)),int(s.get("boss_total",u.DuelBook.ROSTER.size()))],str(int(s.get("blocks",0))),str(int(s.get("parries",0))),str(int(s.get("perfect_dodges",0)))]
+		metric_names=["击破首领","成功处决","完美弹刀","完美闪避"]
+		metric_values=["%d / %d"%[int(s.get("boss_cleared",0)),int(s.get("boss_total",u.DuelBook.ROSTER.size()))],str(int(s.get("deathblows",0))),str(int(s.get("parries",0))),str(int(s.get("perfect_dodges",0)))]
 	else:
 		metric_names=["清除数量","值勤等级","发射水弹","完美闪避"]
 		metric_values=[str(int(s.get("kills",0))),str(int(s.get("level",1))),str(int(s.get("water_shots",0))),str(int(s.get("perfect_dodges",0)))]

@@ -11,127 +11,253 @@ const O = M.Form.RING
 
 # Deadlines are absolute simulation seconds from the first tell. A phase never edits them.
 const SICKLE_DRAW := {
-	"id": "sickle_draw", "name": "错金拔镰", "tell": "右镰贴腰，左手让出刀路。",
-	"style": "hook", "start_range": 3.9, "wait": 0.82, "rest": 0.88,
-	"poses": ["hook"],
-	"beats": [[0.93, C, 2.72, 85.0, 0.96, R]]
+	"id": "sickle_draw", "name": "探闸回镰", "tell": "右镰贴腰，两记短钩后顿肩，反手回挑。",
+	"style": "hook", "start_range": 3.90, "wait": 0.52, "rest": 0.82,
+	"poses": ["hook", "cut", "under"],
+	"beats": [
+		[0.78, C, 2.72, 85.00, 0.89, R],
+		[1.27, C, 2.72, 98.00, 0.72, R],
+		[1.96, C, 2.72, 79.00, 1.08, R]
+	]
 }
+
 const SICKLE_FOLD := {
-	"id": "sickle_fold", "name": "叠刃双响", "tell": "双镰交胸，先右钩再左切。",
-	"style": "hook", "start_range": 3.9, "wait": 0.74, "rest": 1.02,
-	"poses": ["hook","cut"],
-	"beats": [[0.83, C, 2.72, 85.0, 0.96, R], [1.66, C, 2.72, 98.0, 1.07, R]]
+	"id": "sickle_fold", "name": "叠刃四响", "tell": "双镰交胸，翻腕两剪，收肘后再翻两剪。",
+	"style": "hook", "start_range": 4.00, "wait": 0.48, "rest": 0.90,
+	"poses": ["hook", "cut", "rake", "cross"],
+	"beats": [
+		[0.72, C, 2.72, 85.00, 0.89, R],
+		[1.18, C, 2.72, 98.00, 0.72, R],
+		[1.87, C, 2.72, 84.00, 0.89, R],
+		[2.30, C, 2.72, 103.00, 1.08, R]
+	]
 }
+
 const SICKLE_CHASE := {
-	"id": "sickle_chase", "name": "踏浪钩返", "tell": "脚跟撤半步，起跳封路再回镰。",
-	"style": "vault", "start_range": 7.2, "wait": 0.86, "rest": 1.12,
-	"poses": ["vault","hook"],
-	"beats": [[1.08, O, 2.85, 0.0, 1.12, B], [2.03, C, 2.72, 85.0, 1.07, R]]
+	"id": "sickle_chase", "name": "踏浪钩返", "tell": "后脚垫起，落地封路；双镰抄底交剪，再跳出井口。",
+	"style": "vault", "start_range": 7.20, "wait": 0.52, "rest": 0.87,
+	"poses": ["vault", "hook", "cross", "vault"],
+	"beats": [
+		[0.94, O, 2.94, 0.00, 0.93, B],
+		[1.62, C, 2.72, 85.00, 0.89, R],
+		[2.10, C, 2.72, 103.00, 0.72, R],
+		[2.99, O, 2.94, 0.00, 1.08, B]
+	]
 }
+
 const SICKLE_HILT := {
-	"id": "sickle_hilt", "name": "探柄抄底", "tell": "横出镰柄推肩，压低身形扫脚。",
-	"style": "snap", "start_range": 3.4, "wait": 0.74, "rest": 0.92,
-	"poses": ["snap","stamp"],
-	"beats": [[0.69, C, 2.2, 70.0, 0.72, N], [1.62, O, 3.1, 0.0, 1.04, B]]
+	"id": "sickle_hilt", "name": "探柄抄底", "tell": "用柄试探，镰尖向下时扫脚；落脚后补一刀。",
+	"style": "snap", "start_range": 3.70, "wait": 0.47, "rest": 0.85,
+	"poses": ["snap", "hook", "stamp", "under"],
+	"beats": [
+		[0.65, C, 2.30, 70.00, 0.66, N],
+		[1.23, C, 2.72, 85.00, 0.72, R],
+		[2.02, O, 2.94, 0.00, 0.93, B],
+		[2.74, C, 2.72, 79.00, 1.08, R]
+	]
 }
+
 const SICKLE_WEAVE := {
-	"id": "sickle_weave", "name": "剪潮三折", "tell": "两柄镰刀高低分开，交剪两次后腾身。",
-	"style": "cut", "start_range": 4.6, "wait": 0.92, "rest": 1.36,
-	"poses": ["cut","hook","vault"],
-	"beats": [[0.97, C, 2.72, 98.0, 0.96, R], [1.78, C, 2.72, 85.0, 1.07, R], [2.83, O, 2.85, 0.0, 1.12, B]]
+	"id": "sickle_weave", "name": "剪潮六折", "tell": "高低错镰连剪三下，重踏后右钩左切。",
+	"style": "cut", "start_range": 4.60, "wait": 0.59, "rest": 1.02,
+	"poses": ["cut", "hook", "cross", "stamp", "under", "cut"],
+	"beats": [
+		[0.84, C, 2.72, 98.00, 0.89, R],
+		[1.29, C, 2.72, 85.00, 0.72, R],
+		[1.80, C, 2.72, 103.00, 0.72, R],
+		[2.60, O, 2.94, 0.00, 0.93, B],
+		[3.32, C, 2.72, 79.00, 0.89, R],
+		[3.78, C, 2.72, 98.00, 1.08, R]
+	]
 }
 
 const DRILL_LANCE := {
-	"id": "drill_lance", "name": "引线破渠", "tell": "钻头压到水线，沿标定直线贯穿。",
-	"style": "bore", "start_range": 8.2, "wait": 0.88, "rest": 1.0,
-	"poses": ["bore"],
-	"beats": [[1.02, L, 1.34, 0.98, 0.95, B]]
+	"id": "drill_lance", "name": "引线破渠", "tell": "钻尖压入水线，直冲过身后，转轴顶肩再钻回。",
+	"style": "bore", "start_range": 8.20, "wait": 0.50, "rest": 0.86,
+	"poses": ["bore", "snap", "dash"],
+	"beats": [
+		[0.87, L, 1.34, 0.98, 0.93, B],
+		[1.63, C, 2.30, 70.00, 0.66, N],
+		[2.44, L, 1.34, 0.98, 1.08, B]
+	]
 }
+
 const DRILL_COIL := {
-	"id": "drill_coil", "name": "反牙旋淤", "tell": "钻头竖起，震地后顺肩顶出。",
-	"style": "stamp", "start_range": 4.1, "wait": 0.94, "rest": 1.05,
-	"poses": ["stamp","lunge"],
-	"beats": [[0.96, O, 3.1, 0.0, 1.04, B], [1.77, C, 2.2, 70.0, 0.72, N]]
+	"id": "drill_coil", "name": "反牙旋淤", "tell": "竖起钻架震地，连顶两肩，放低钻架横穿。",
+	"style": "stamp", "start_range": 4.50, "wait": 0.50, "rest": 0.91,
+	"poses": ["stamp", "lunge", "snap", "dash"],
+	"beats": [
+		[0.84, O, 3.10, 0.00, 0.93, B],
+		[1.54, C, 2.30, 70.00, 0.66, N],
+		[2.04, C, 2.30, 70.00, 0.66, N],
+		[2.85, L, 1.34, 0.98, 1.08, B]
+	]
 }
+
 const DRILL_RETURN := {
-	"id": "drill_return", "name": "贯流回钻", "tell": "肩轴向外绞紧，两次冲钻各锁一条线。",
-	"style": "bore", "start_range": 8.6, "wait": 0.83, "rest": 1.21,
-	"poses": ["bore","dash"],
-	"beats": [[0.96, L, 1.34, 0.98, 0.95, B], [1.98, L, 1.34, 0.98, 1.08, B]]
+	"id": "drill_return", "name": "贯流回钻", "tell": "钻柄外拧，两次折线直钻；收钻时挑肩，再旋过身。",
+	"style": "bore", "start_range": 8.60, "wait": 0.49, "rest": 0.93,
+	"poses": ["bore", "dash", "snap", "bore"],
+	"beats": [
+		[0.88, L, 1.34, 0.98, 0.93, B],
+		[1.69, L, 1.34, 0.98, 0.93, B],
+		[2.36, C, 2.30, 70.00, 0.66, N],
+		[3.16, L, 1.34, 0.98, 1.08, B]
+	]
 }
+
 const DRILL_JACK := {
-	"id": "drill_jack", "name": "沉头试压", "tell": "先点地探位，再抬起整具钻架砸下。",
-	"style": "snap", "start_range": 3.6, "wait": 0.8, "rest": 1.06,
-	"poses": ["snap","stamp"],
-	"beats": [[0.69, C, 2.2, 70.0, 0.72, N], [1.62, O, 3.1, 0.0, 1.04, B]]
+	"id": "drill_jack", "name": "沉头试压", "tell": "小幅点地两次，抬高整座钻架，砸地后用钻柄追顶。",
+	"style": "snap", "start_range": 3.80, "wait": 0.48, "rest": 0.86,
+	"poses": ["snap", "lunge", "stamp", "lunge"],
+	"beats": [
+		[0.62, C, 2.30, 70.00, 0.66, N],
+		[1.14, C, 2.30, 70.00, 0.66, N],
+		[1.98, O, 3.10, 0.00, 0.93, B],
+		[2.68, C, 2.30, 70.00, 1.08, N]
+	]
 }
+
 const DRILL_FAULT := {
-	"id": "drill_fault", "name": "断层三掘", "tell": "钻尖侧倾，两次折线穿行后原地崩井。",
-	"style": "bore", "start_range": 8.8, "wait": 0.94, "rest": 1.38,
-	"poses": ["bore","dash","stamp"],
-	"beats": [[1.06, L, 1.34, 0.98, 0.95, B], [2.02, L, 1.34, 0.98, 1.08, B], [3.13, O, 3.1, 0.0, 1.04, B]]
+	"id": "drill_fault", "name": "断层六掘", "tell": "折线钻两趟，架肩点两下，崩井后沿裂口直穿。",
+	"style": "bore", "start_range": 8.80, "wait": 0.59, "rest": 1.08,
+	"poses": ["bore", "dash", "snap", "lunge", "stamp", "bore"],
+	"beats": [
+		[0.93, L, 1.34, 0.98, 0.93, B],
+		[1.71, L, 1.34, 0.98, 0.93, B],
+		[2.38, C, 2.30, 70.00, 0.66, N],
+		[2.86, C, 2.30, 70.00, 0.66, N],
+		[3.72, O, 3.10, 0.00, 0.93, B],
+		[4.53, L, 1.34, 0.98, 1.08, B]
+	]
 }
 
 const PUMP_DROP := {
-	"id": "pump_drop", "name": "高压坠井", "tell": "活塞压缩到底，悬停一拍才下坠。",
-	"style": "vault", "start_range": 7.5, "wait": 0.95, "rest": 1.12,
-	"poses": ["vault"],
-	"beats": [[1.28, O, 3.4, 0.0, 1.12, B]]
+	"id": "pump_drop", "name": "高压坠井", "tell": "泵胆压到底，先高坠，顶出短杆，再二次回弹。",
+	"style": "vault", "start_range": 7.50, "wait": 0.54, "rest": 0.85,
+	"poses": ["vault", "lunge", "vault"],
+	"beats": [
+		[1.01, O, 3.38, 0.00, 0.93, B],
+		[1.69, C, 2.30, 70.00, 0.66, N],
+		[2.53, O, 3.38, 0.00, 1.08, B]
+	]
 }
+
 const PUMP_TWIN := {
-	"id": "pump_twin", "name": "弹簧二叠", "tell": "泵胆小幅下沉，轻震之后重弹。",
-	"style": "stamp", "start_range": 4.3, "wait": 0.9, "rest": 1.22,
-	"poses": ["stamp","vault"],
-	"beats": [[0.9, O, 3.1, 0.0, 1.04, B], [2.12, O, 3.4, 0.0, 1.12, B]]
+	"id": "pump_twin", "name": "弹簧四叠", "tell": "泵胆先轻震再重弹，落脚点杆，收腹再震。",
+	"style": "stamp", "start_range": 4.60, "wait": 0.53, "rest": 0.96,
+	"poses": ["stamp", "vault", "snap", "stamp"],
+	"beats": [
+		[0.82, O, 3.38, 0.00, 0.93, B],
+		[1.71, O, 3.38, 0.00, 0.93, B],
+		[2.41, C, 2.30, 70.00, 0.66, N],
+		[3.23, O, 3.38, 0.00, 1.08, B]
+	]
 }
+
 const PUMP_SWEEP := {
-	"id": "pump_sweep", "name": "开阀扫线", "tell": "活塞斜向压缩，贴地横冲后急停。",
-	"style": "dash", "start_range": 8.1, "wait": 0.84, "rest": 0.98,
-	"poses": ["dash"],
-	"beats": [[1.05, L, 1.34, 1.18, 0.95, B]]
+	"id": "pump_sweep", "name": "开阀扫线", "tell": "活塞斜压，沿直线横冲；短杆追身，转向冲回。",
+	"style": "dash", "start_range": 8.10, "wait": 0.51, "rest": 0.90,
+	"poses": ["dash", "lunge", "dash"],
+	"beats": [
+		[0.90, L, 1.34, 1.18, 0.93, B],
+		[1.58, C, 2.30, 70.00, 0.66, N],
+		[2.42, L, 1.34, 1.18, 1.08, B]
+	]
 }
+
 const PUMP_KNOCK := {
-	"id": "pump_knock", "name": "顶杆点额", "tell": "短杆向前探一次，然后沉身压地。",
-	"style": "lunge", "start_range": 3.7, "wait": 0.84, "rest": 1.03,
-	"poses": ["lunge","stamp"],
-	"beats": [[0.68, C, 2.2, 70.0, 0.72, N], [1.73, O, 3.1, 0.0, 1.04, B]]
+	"id": "pump_knock", "name": "顶杆点额", "tell": "短杆探两下，泵胆压下时震地，最后一步贴肩。",
+	"style": "lunge", "start_range": 3.90, "wait": 0.48, "rest": 0.85,
+	"poses": ["lunge", "snap", "stamp", "lunge"],
+	"beats": [
+		[0.64, C, 2.30, 70.00, 0.66, N],
+		[1.15, C, 2.30, 70.00, 0.66, N],
+		[1.99, O, 3.38, 0.00, 0.93, B],
+		[2.67, C, 2.30, 70.00, 1.08, N]
+	]
 }
+
 const PUMP_OVERRUN := {
-	"id": "pump_overrun", "name": "九折过载", "tell": "弹簧深卷，先跳再冲，最后一次慢坠。",
-	"style": "vault", "start_range": 7.8, "wait": 0.97, "rest": 1.46,
-	"poses": ["vault","dash","vault"],
-	"beats": [[1.22, O, 3.4, 0.0, 1.12, B], [2.17, L, 1.34, 1.18, 1.08, B], [3.57, O, 3.4, 0.0, 1.12, B]]
+	"id": "pump_overrun", "name": "九折过载", "tell": "长跳起势，直冲后连续探杆；重弹接直冲，压实后才落最后一震。",
+	"style": "vault", "start_range": 7.80, "wait": 0.60, "rest": 1.12,
+	"poses": ["vault", "dash", "lunge", "snap", "vault", "dash", "stamp"],
+	"beats": [
+		[1.00, O, 3.38, 0.00, 0.93, B],
+		[1.86, L, 1.34, 1.18, 0.93, B],
+		[2.53, C, 2.30, 70.00, 0.66, N],
+		[3.01, C, 2.30, 70.00, 0.66, N],
+		[3.92, O, 3.38, 0.00, 0.93, B],
+		[4.70, L, 1.34, 1.18, 0.93, B],
+		[5.70, O, 3.38, 0.00, 1.08, B]
+	]
 }
 
 const KING_DRAW := {
-	"id": "king_draw", "name": "金阀斩令", "tell": "王刃单手举过冠顶，沉肩直斩。",
-	"style": "royal", "start_range": 5.0, "wait": 0.78, "rest": 0.98,
-	"poses": ["royal"],
-	"beats": [[1.03, C, 3.68, 85.0, 0.96, R]]
+	"id": "king_draw", "name": "金阀斩令", "tell": "王刃高举，直斩起手；横切两次，缓一拍再劈。",
+	"style": "royal", "start_range": 5.00, "wait": 0.52, "rest": 0.91,
+	"poses": ["royal", "cut", "wake", "hew"],
+	"beats": [
+		[0.85, C, 3.68, 86.00, 0.89, R],
+		[1.37, C, 3.68, 98.00, 0.72, R],
+		[1.85, C, 3.68, 104.00, 0.72, R],
+		[2.62, C, 3.68, 79.00, 1.08, R]
+	]
 }
+
 const KING_TRIPLET := {
-	"id": "king_triplet", "name": "断流三奏", "tell": "王刃横于冠前，连斩两次再踏地。",
-	"style": "royal", "start_range": 4.8, "wait": 0.82, "rest": 1.22,
-	"poses": ["royal","cut","stamp"],
-	"beats": [[0.9, C, 3.68, 85.0, 0.96, R], [1.72, C, 3.68, 98.0, 1.07, R], [2.69, O, 3.86, 0.0, 1.04, B]]
+	"id": "king_triplet", "name": "断流双奏", "tell": "刃横冠前，两斩一踏。翻掌后重复这三拍。",
+	"style": "royal", "start_range": 4.90, "wait": 0.55, "rest": 0.98,
+	"poses": ["royal", "cut", "stamp", "royal", "hook", "stamp"],
+	"beats": [
+		[0.76, C, 3.68, 86.00, 0.89, R],
+		[1.26, C, 3.68, 98.00, 0.72, R],
+		[2.06, O, 3.82, 0.00, 0.93, B],
+		[2.75, C, 3.68, 86.00, 0.89, R],
+		[3.21, C, 3.68, 85.00, 0.72, R],
+		[4.07, O, 3.82, 0.00, 1.08, B]
+	]
 }
+
 const KING_GATE := {
-	"id": "king_gate", "name": "越闸回诏", "tell": "冠冕后仰，跨闸落地后转刃回斩。",
-	"style": "vault", "start_range": 8.4, "wait": 0.92, "rest": 1.18,
-	"poses": ["vault","royal"],
-	"beats": [[1.2, O, 3.48, 0.0, 1.12, B], [2.1, C, 3.68, 85.0, 1.07, R]]
+	"id": "king_gate", "name": "越闸回诏", "tell": "跨闸重落，回诏三刀由高转低，最后一刀停肩蓄势。",
+	"style": "vault", "start_range": 8.40, "wait": 0.52, "rest": 0.99,
+	"poses": ["vault", "royal", "cut", "under"],
+	"beats": [
+		[0.99, O, 3.82, 0.00, 0.93, B],
+		[1.71, C, 3.68, 86.00, 0.89, R],
+		[2.20, C, 3.68, 98.00, 0.72, R],
+		[2.94, C, 3.68, 79.00, 1.08, R]
+	]
 }
+
 const KING_SEAL := {
-	"id": "king_seal", "name": "铜印压肩", "tell": "空手向外探出，反手以冠压地。",
-	"style": "snap", "start_range": 4.1, "wait": 0.83, "rest": 1.02,
-	"poses": ["snap","stamp"],
-	"beats": [[0.76, C, 2.95, 70.0, 0.72, N], [1.77, O, 3.86, 0.0, 1.04, B]]
+	"id": "king_seal", "name": "铜印压肩", "tell": "先出铜印推肩，再横斩，冠压地后上挑补斩。",
+	"style": "snap", "start_range": 4.50, "wait": 0.49, "rest": 0.93,
+	"poses": ["snap", "cut", "stamp", "lift", "hew"],
+	"beats": [
+		[0.68, C, 2.95, 70.00, 0.66, N],
+		[1.26, C, 3.68, 98.00, 0.72, R],
+		[2.12, O, 3.82, 0.00, 0.93, B],
+		[2.81, C, 3.68, 90.00, 0.89, R],
+		[3.38, C, 3.68, 79.00, 1.08, R]
+	]
 }
+
 const KING_CODA := {
-	"id": "king_coda", "name": "赤潮终律", "tell": "剑尖拖地，斩、坠、提刃、终斩。",
-	"style": "royal", "start_range": 5.4, "wait": 1.0, "rest": 1.52,
-	"poses": ["royal","vault","hook","royal"],
-	"beats": [[1.04, C, 3.68, 85.0, 0.96, R], [2.08, O, 3.48, 0.0, 1.12, B], [3.01, C, 3.68, 85.0, 1.07, R], [3.94, C, 3.68, 85.0, 1.07, R]]
+	"id": "king_coda", "name": "赤潮终律", "tell": "剑尖拖地，两刀一踏；落地连斩四刀，悬刃落下收尾。",
+	"style": "royal", "start_range": 5.40, "wait": 0.58, "rest": 1.12,
+	"poses": ["royal", "hook", "stamp", "cut", "under", "wake", "lift", "hew"],
+	"beats": [
+		[0.91, C, 3.68, 86.00, 0.89, R],
+		[1.42, C, 3.68, 85.00, 0.72, R],
+		[2.24, O, 3.82, 0.00, 0.93, B],
+		[2.95, C, 3.68, 98.00, 0.89, R],
+		[3.40, C, 3.68, 79.00, 0.72, R],
+		[3.88, C, 3.68, 104.00, 0.72, R],
+		[4.43, C, 3.68, 90.00, 0.72, R],
+		[5.31, C, 3.68, 79.00, 1.08, R]
+	]
 }
 
 const ROSTER := [

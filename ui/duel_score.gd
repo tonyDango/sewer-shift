@@ -6,6 +6,7 @@ const IVORY := Color("#eadbbb")
 const DARK := Color("#17221ef2")
 var pattern: Array = []
 var beat := -1
+var printed := false
 
 func show_beats(next: Array, current: int) -> void:
 	visible = not next.is_empty()
@@ -16,16 +17,21 @@ func show_beats(next: Array, current: int) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	var start := size.x*0.5 - (pattern.size()-1)*19.0
+	if pattern.is_empty():
+		return
+	var spacing:=minf(38.0,(size.x-24.0)/maxi(1,pattern.size()-1))
+	var start:=size.x*.5-(pattern.size()-1)*spacing*.5
+	var icon_scale:=minf(1.0,spacing/27.0)
 	for i in pattern.size():
-		var p := Vector2(start+i*38.0,15.0)
+		var p:=Vector2(start+i*spacing,15.0)
 		var cue := str(pattern[i])
 		var tint := RED if cue=="red" else (BLUE if cue=="blue" else IVORY)
-		if i!=beat:
+		if not printed and i!=beat:
 			tint=tint.lerp(Color("#726f64"),0.60 if i<beat else 0.36)
 		if i<pattern.size()-1:
-			draw_line(p+Vector2(10,0),p+Vector2(28,0),DARK,3)
-			draw_line(p+Vector2(11,0),p+Vector2(27,0),IVORY.darkened(0.45),1)
+			draw_line(p,p+Vector2(spacing,0),DARK,2,true)
+		draw_set_transform(p,0.0,Vector2.ONE*icon_scale)
+		p=Vector2.ZERO
 		draw_circle(p,11.0,DARK,true,-1,true)
 		if cue=="red":
 			draw_line(p+Vector2(-4,-5),p+Vector2(4,5),tint,2.5,true)
@@ -38,3 +44,4 @@ func _draw() -> void:
 		if i==beat:
 			draw_arc(p,10,0,TAU,24,tint,2,true)
 			draw_colored_polygon(PackedVector2Array([p+Vector2(-4,17),p+Vector2(0,12),p+Vector2(4,17)]),tint)
+		draw_set_transform(Vector2.ZERO)

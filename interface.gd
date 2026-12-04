@@ -229,8 +229,8 @@ func set_water_impact(hit: float,killed: float) -> void:
 func set_guard_state(threat: Dictionary,bearing := Vector2.ZERO) -> void:
 	hud.set_guard_state(threat,bearing)
 
-func set_burst_progress(progress: float) -> void:
-	hud.set_burst_progress(progress)
+func set_burst_progress(progress: float, deathblow: bool = false) -> void:
+	hud.set_burst_progress(progress, deathblow)
 
 func show_pause() -> void:
 	sheets.show_pause()
@@ -335,5 +335,5 @@ func route_seal(holder: Control, box: Rect2, id: String, dark: bool) -> Control:
 	_place(mark,holder,box)
 	return mark
 
-func set_target_lock(locked: bool, screen_uv: Vector2) -> void:
-	hud.set_target_lock(locked,screen_uv)
+func set_target_lock(locked: bool, screen_uv: Vector2, has_boss_projection := false) -> void:
+	hud.set_target_lock(locked,screen_uv,has_boss_projection)

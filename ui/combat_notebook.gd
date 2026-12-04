@@ -69,7 +69,7 @@ func _draw_book() -> void:
 		for card in Builds.catalog(stamps):
 			if card.route_id==Builds.ROUTES[selection]:
 				entry_list.append(card)
-	var note := "红 · 点按右键弹刀　　蓝 · 空格闪避\n素招可防御。看清起手，最后一拍过去再反击。" if boss else str(routes[selection].summary)
+	var note := "红叉 · 右键弹刀　蓝箭 · Shift 闪避\n白点 · 普通招。对照招谱连拆，收势时反击。" if boss else str(routes[selection].summary)
 	if not boss and (source=="pause" or (source=="help" and u.return_page=="pause" and u.mode==mode)):
 		note += "\n已装配 %d / %d" % [routes[selection].points,routes[selection].cap]
 	u._paragraph(paper,Rect2(40,446 if boss else 412,345,102),note,18,PRINT.PALE)
@@ -92,12 +92,9 @@ func _draw_book() -> void:
 		var name: String
 		if boss:
 			name = str(entry.name)
-			var beats := PackedStringArray()
-			for response in entry.pattern:
-				beats.append(str({"red":"红","blue":"蓝","plain":"素"}.get(response,"素")))
 			caption = "初段" if int(entry.phase)==1 else "二阶段"
-			caption += "    "+" · ".join(beats)
-			detail = str(entry.tell).trim_suffix("。")+"。收势 %.1f 秒。" % float(entry.rest)
+			caption += "　／　%d 拍" % entry.pattern.size()
+			detail = str(entry.tell)
 		else:
 			name = str(entry.title)
 			caption = str(entry.tier)+"    "+("已装" if entry.is_owned else ("可装" if entry.available else "待解锁"))
@@ -105,7 +102,13 @@ func _draw_book() -> void:
 		u.sheets._label(paper,482,y,310,32,name,23,PRINT.INK,true,HORIZONTAL_ALIGNMENT_LEFT,true)
 		u.sheets._label(paper,769,y,275,31,caption,16,PRINT.VERDIGRIS if boss else ink,true,HORIZONTAL_ALIGNMENT_RIGHT)
 		if boss:
-			u._paragraph(paper,Rect2(485,y+39,554,59),detail,17,PRINT.FADED)
+			u._paragraph(paper,Rect2(485,y+32,554,34),detail,16,PRINT.FADED)
+			var score:=preload("res://ui/duel_score.gd").new()
+			score.mouse_filter=Control.MOUSE_FILTER_IGNORE
+			score.printed=true
+			u._place(score,paper,Rect2(482,y+62,390,31))
+			score.show_beats(entry.pattern,-1)
+			u.sheets._label(paper,876,y+63,165,28,"收势 %.1f 秒" % float(entry.rest),15,PRINT.FADED,true,HORIZONTAL_ALIGNMENT_RIGHT)
 		else:
 			u._paragraph(paper,Rect2(485,y+33,554,44),detail,16,PRINT.FADED)
 			u.sheets._label(paper,485,y+73,554,22,"条件　"+str(entry.get("requires","")),14,ink,true)

@@ -282,8 +282,8 @@ func show_menu(settings: Dictionary = {}) -> void:
 	stub.rotation=-0.015
 	u._print_art(stub,Rect2(7,3,184,116),"gun" if shooter else "plungers",Color.WHITE)
 	label(stub,Rect2(214,15,225,42),"封闸十二分钟" if shooter else u.ordinal(u.DuelBook.ROSTER.size())+"场首领决斗",25,SOOT,true,true)
-	label(stub,Rect2(215,63,220,24),"水枪清淤，迎击污潮。" if shooter else "双搋上阵，逐个击破。",16,DIM,true)
-	label(stub,Rect2(215,88,224,24),"守到闸门重开即可撤班。" if shooter else "红光弹刀，蓝光闪避。",16,DIM)
+	label(stub,Rect2(215,63,220,24),"水枪清淤，迎击污潮。" if shooter else "架势崩溃，近身处决。",16,DIM,true)
+	label(stub,Rect2(215,88,224,24),"守到闸门重开即可撤班。" if shooter else "每次处决击破一条命。",16,DIM)
 	var start:=button(stage,Rect2(50,508,457,64),"开始值守" if shooter else "挑战首领",func(): u.start_requested.emit(),"lead",31)
 	start.name="StartRun"
 	var setup:=button(stage,Rect2(51,588,168,39),"值勤整备",func(): u._show_settings("menu"),"text",19)
@@ -353,9 +353,9 @@ func show_help(origin: String, manual_mode: String = "") -> void:
 	_rule(p,42,365,417)
 	_help_entry(p,43,378,"WASD / 鼠标","移动与环视","移动方向跟随镜头。"+("" if shooter else "按 V 切换第一人称。"),417)
 	if shooter:
-		_help_entry(p,43,445,"F / 空格","起跳与闪避","跳过震波，或配合方向键闪开喷流。",417)
+		_help_entry(p,43,445,"空格 / Shift","起跳与闪避","空格跳过震波，Shift 配合方向键闪开喷流。",417)
 	else:
-		_help_entry(p,43,445,"F → 空中左键","跳跃下砸","腾空后挥下双搋，落地击打面前敌人。",417)
+		_help_entry(p,43,445,"空格 → 空中左键","跳跃下砸","腾空后挥下双搋，也可跃过贴地震波。",417)
 	var rows: Array
 	if shooter:
 		rows=[
@@ -368,17 +368,17 @@ func show_help(origin: String, manual_mode: String = "") -> void:
 		]
 	else:
 		rows=[
-			["左键 / J","四段轻击","连按衔接四段，每段均可接重突刺。"],
-			["Shift + 左键 / K","重突刺","短按松开突刺，按住蓄力再松开。"],
-			["右键","格挡与防御","红光时点按弹刀，持续按住维持防御。"],
-			["空格","闪避","蓝光招式穿透防御，迎击点闪避。"],
-			["Q / E","破流钻击 / 翻潮剪","突进连刺或侧移回剪，各冷却十秒。"],
-			["R","逆流断潮","压力蓄满后施放近战终结技。"]
+			["左键 / J","四段轻击","看准收势再出手。首领生命越低，架势回得越慢。"],
+			["右键","格挡与完美弹刀","迎击瞬间点按可破敌架势，持续格挡会积累自身架势。"],
+			["Shift","闪避","蓝光招式用闪避应对。自身崩势会短暂失去行动力。"],
+			["近身左键","处决","首领崩势时靠近，斩断一整条命。红铆钉表示余命。"],
+			["Q / E","破流钻击 / 翻潮剪","持刀首领也能架住技能。诱出长连招再打收势。"],
+			["R","逆流断潮","满压施放大招。被首领完美弹刀会增长自身架势。"]
 		]
 	for i in rows.size():
 		var item:Array=rows[i]
 		_help_entry(p,539,112+i*71,item[0],item[1],item[2],491)
-	var tip:=label(p,Rect2(43,528,425,58),"命中时准星亮青白，击破时变金。" if shooter else "中键锁定或解锁首领。锁定时可绕行，大招随目标转向。",15,OXIDE,true)
+	var tip:=label(p,Rect2(43,528,425,58),"命中时准星亮青白，击破时变金。" if shooter else "中键锁定首领。拉开距离并按住右键，可加快自身架势恢复。",15,OXIDE,true)
 	tip.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var back:=button(p,Rect2(887,550,141,46),"返回",u._return_from_sheet,"tab",20,true,true)
 	back.name="ReturnFromManual"

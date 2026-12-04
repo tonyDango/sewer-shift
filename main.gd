@@ -99,7 +99,7 @@ func _ready() -> void:
 	add_child(fight)
 	fight.add_child(impacts)
 	fight.impacted.connect(impacts.impact)
-	fight.clashed.connect(impacts.clash)
+	fight.duel_contact.connect(impacts.duel_contact)
 	add_child(camera)
 	camera.current = true
 	camera.near = 0.1
@@ -139,7 +139,7 @@ func _ready() -> void:
 func _bind_controls() -> void:
 	var keys := {"move_left":[KEY_A,KEY_LEFT],"move_right":[KEY_D,KEY_RIGHT],
 		"move_up":[KEY_W,KEY_UP],"move_down":[KEY_S,KEY_DOWN],
-		"light":[KEY_J],"heavy":[KEY_K],"thrust_modifier":[KEY_SHIFT],"jump":[KEY_F],"dodge":[KEY_SPACE],
+		"light":[KEY_J],"jump":[KEY_SPACE],"dodge":[KEY_SHIFT],
 		"parry":[],"target_lock":[],"fire":[],"aim":[],"reload":[KEY_R],"shoot_ultimate":[KEY_X],"skill_q":[KEY_Q],"skill_e":[KEY_E],"ultimate":[KEY_R]}
 	for action in keys:
 		if not InputMap.has_action(action):
@@ -240,7 +240,7 @@ func _prepare_display() -> void:
 func _audio() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	for cue in ["light","heavy","q","e","ult","hurt","kill","level","click","boss","red","blue_tell","guard","parry","concrete_step","grate_step","charge_start","charge_ready","thrust","charged_thrust","jump","dodge","perfect_dodge"]:
+	for cue in ["light","heavy","q","e","ult","hurt","kill","level","click","boss","red","blue_tell","guard","deflect","perfect_deflect","boss_block","boss_deflect","guard_break","boss_break","deathblow","concrete_step","grate_step","jump","dodge","perfect_dodge"]:
 		clips[cue] = load("res://audio/%s.wav" % cue)
 	for cue in ["sludge_inhale","sludge_jet","seismic_windup","seismic_impact"]:
 		clips[cue] = load("res://audio/%s.wav" % cue)
@@ -268,7 +268,7 @@ func _audio() -> void:
 	slip_voice.volume_db = -4.1
 	clash_voice = AudioStreamPlayer.new()
 	add_child(clash_voice)
-	clash_voice.stream = clips.parry
+	clash_voice.stream = clips.perfect_deflect
 	clash_voice.volume_db = -2.4
 	score_voice = AudioStreamPlayer.new()
 	add_child(score_voice)
@@ -316,7 +316,8 @@ func _tone(cue: String, strength: float = 1.0) -> void:
 	if cue=="perfect_dodge":
 		slip_voice.play()
 		return
-	if cue=="parry":
+	if cue in ["perfect_deflect", "boss_deflect", "deathblow"]:
+		clash_voice.stream = clips[cue]
 		clash_voice.pitch_scale = randf_range(0.965,1.04)
 		clash_voice.play()
 		return
@@ -328,7 +329,7 @@ func _tone(cue: String, strength: float = 1.0) -> void:
 	voice.stream = clips[cue]
 	voice.pitch_scale = randf_range(0.94, 1.07)
 	voice.volume_db = (-15.0 if clash_kick>0.0 else -10.0) + 4.0 * clampf(strength, 0, 1)
-	if cue in ["charge_start","jump"]:
+	if cue=="jump":
 		voice.volume_db = -13.5
 	if cue in ["concrete_step","grate_step"]:
 		voice.volume_db = -22.0
@@ -346,18 +347,19 @@ func _feedback(cue: String, power: float) -> void:
 		_play_notices(0.0)
 	if cue == "ult" and mode == "boss_rush":
 		burst_camera.prepare(fight)
-	if cue == "parry" and state == "play":
+	if state == "play" and cue in ["perfect_deflect", "boss_deflect"]:
 		clash_kick = 0.22
-		ui.show_notice("完美弹反")
+		if cue == "perfect_deflect":
+			ui.show_notice("完美弹刀", Color("#ffd67b"))
+		else:
+			ui.show_notice("首领反弹", Color("#94dcef"))
 	if cue == "perfect_dodge" and state == "play":
 		slip_pulse = 0.23
 		ui.show_notice("完美闪避",Color("#a7e9ee"))
 	if cue == "boss" and state == "play" and mode == "shooter":
 		ui.show_notice("主渠警报  ·  冠冕污王入侵")
 	if cue == "guard_break" and state == "play":
-		ui.show_notice("体力耗尽  ·  破防",Color("#f79480"))
-	elif cue == "exhausted" and state == "play":
-		ui.show_notice("体力不足",Color("#efc79a"))
+		ui.show_notice("架势崩溃",Color("#f79480"))
 	elif cue == "block" and state == "play":
 		_tone("guard", 0.48)
 	if cue == "kill":
@@ -367,7 +369,7 @@ func _feedback(cue: String, power: float) -> void:
 		_tone("sludge_burst" if power >= 0.58 else "sludge_pop",power)
 		return
 	_tone(cue, power)
-	if prefs.shake and cue in ["heavy","charged_thrust","hurt","q","e","ult","parry"]:
+	if prefs.shake and cue in ["hurt","q","e","ult","perfect_deflect","boss_deflect","deathblow"]:
 		rumble = maxf(rumble, minf(0.24, power * 0.18))
 
 func _struck(toward_source: Vector3, strength: float, absorbed: bool) -> void:
@@ -492,12 +494,12 @@ func _start() -> void:
 	_game_camera(0.0, true)
 	ui.latest = fight.snapshot()
 	ui.show_hud()
-	ui.show_notice("按住右键开镜   ·   左键射水   ·   R 换水匣" if mode == "shooter" else "红光点按右键弹刀   ·   蓝光按空格闪避")
+	ui.show_notice("按住右键开镜   ·   左键射水   ·   R 换水匣" if mode == "shooter" else "红光点按右键弹刀   ·   蓝光用 Shift 闪避")
 
 func _pause() -> void:
 	if state != "play":
 		return
-	fight.cancel_charge()
+
 	if mode == "shooter":
 		fight.water.suspend()
 	state = "pause"
@@ -515,7 +517,7 @@ func _resume() -> void:
 	ui.update_hud(fight.snapshot())
 
 func _offer(options: Array) -> void:
-	fight.cancel_charge()
+
 	state = "upgrade"
 	fight.process_mode = Node.PROCESS_MODE_DISABLED
 	ui.latest = fight.snapshot()
@@ -555,17 +557,18 @@ func _finished(won: bool) -> void:
 	_tone("level" if won else "hurt")
 
 func _input(event: InputEvent) -> void:
-	if state=="play" and mode=="boss_rush" and event.is_action_pressed("target_lock"):
+	var executing: bool = state == "play" and mode == "boss_rush" and fight.duel.execution_target != null
+	if state=="play" and mode=="boss_rush" and not executing and event.is_action_pressed("target_lock"):
 		fight.toggle_target_lock()
 		get_viewport().set_input_as_handled()
 		return
-	if state == "play" and fight.skill_id != "r" and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if state == "play" and not executing and fight.skill_id != "r" and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if fight.lock_target()==null:
 			combat_view.rotate_mouse(event.screen_relative, float(prefs.sensitivity))
 			fight.view_forward = combat_view.forward()
 		get_viewport().set_input_as_handled()
 		return
-	if state == "play" and mode == "boss_rush" and fight.skill_id != "r" and event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_V or event.keycode == KEY_V):
+	if state == "play" and mode == "boss_rush" and not executing and fight.skill_id != "r" and event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_V or event.keycode == KEY_V):
 		var first := not bool(prefs.first_person)
 		ui.config.first_person = first
 		_settings({"first_person":first})
@@ -647,22 +650,24 @@ func _shoulder_guard(dt: float) -> void:
 func _game_camera(dt: float, snap: bool = false) -> void:
 	var first := mode == "boss_rush" and bool(prefs.first_person)
 	_footfalls(snap)
-	var burst: bool = fight.skill_id == "r"
+	var execution_t: float = fight.duel.execution_progress() if mode == "boss_rush" else -1.0
+	var executing := execution_t >= 0.0
+	var burst: bool = fight.skill_id == "r" and not executing
 	_apply_perspective()
 	_frame_guard(first,dt)
-	combat_view.update(camera,fight,dt,first,0.0 if burst else rumble,clock,snap)
-	if mode == "boss_rush" and not first and not burst:
+	combat_view.update(camera,fight,dt,first,0.0 if burst or executing else rumble,clock,snap)
+	if mode == "boss_rush" and not first and not burst and not executing:
 		_shoulder_guard(dt)
 	else:
 		guard_frame = 0.0
 	rumble = maxf(0.0,rumble-dt*1.4)
 	clash_kick = maxf(0.0,clash_kick-dt)
-	if clash_kick>0.0 and not burst and prefs.shake:
+	if clash_kick>0.0 and not burst and not executing and prefs.shake:
 		var pulse := clash_kick/0.22
 		camera.fov -= 2.4*pulse*pulse
 		camera.rotate_object_local(Vector3.BACK,deg_to_rad(0.95*pulse*sin((1.0-pulse)*5.4)))
 	slip_pulse = maxf(0.0,slip_pulse-dt)
-	if not burst and prefs.shake:
+	if not burst and not executing and prefs.shake:
 		if fight.evade.busy():
 			camera.fov += (2.6 if first else 3.8)*sin(PI*fight.evade.phase())
 		if slip_pulse>0.0:
@@ -673,7 +678,12 @@ func _game_camera(dt: float, snap: bool = false) -> void:
 		burst_camera.frame(camera,fight,progress,first)
 		hands.visible = first and (camera.cull_mask & HANDS_LAYER) != 0
 		portrait_light.light_energy = 0.56 * (1.0-smoothstep(0.30,0.48,progress))
-	ui.set_burst_progress(progress if burst else -1.0)
+	if executing:
+		burst_camera.deathblow_frame(camera, fight, execution_t, first, prefs.shake)
+		hands.visible = first and (camera.cull_mask & HANDS_LAYER) != 0
+	else:
+		burst_camera.deathblow_side = Vector3.ZERO
+	ui.set_burst_progress(execution_t if executing else (progress if burst else -1.0), executing)
 	if hands.visible:
 		var action: String = fight.skill_id
 		var action_t := progress
@@ -688,6 +698,9 @@ func _game_camera(dt: float, snap: bool = false) -> void:
 		if fight.parry_busy():
 			action = "riposte" if fight.guard.success else "parry"
 			action_t = fight.guard.phase()
+		if fight.guard.broken > 0.0:
+			action = "guard_break"
+			action_t = 1.0 - fight.guard.broken / fight.guard.BREAK_TIME
 		hands.set_action(action,action_t,action_side)
 		var walk := Input.get_vector("move_left","move_right","move_up","move_down").length()
 		var prepared := 0.0
@@ -700,17 +713,19 @@ func _game_camera(dt: float, snap: bool = false) -> void:
 	if mode == "boss_rush" and combat_view.aim_hot and fight.rush.index >= 0:
 		target_name = fight.BossDuels.ROSTER[fight.rush.index].name
 	ui.set_aim_state(combat_view.aim_hot,combat_view.rear_danger,target_name)
-	if ui.has_method("set_target_lock"):
-		var marked = fight.lock_target()
-		var uv := Vector2(-1.0,-1.0)
-		if marked!=null and not burst:
-			var focus: Vector3 = fight.lock_focus(marked)
-			if not camera.is_position_behind(focus):
-				var bounds := get_viewport().get_visible_rect()
-				var projected := camera.unproject_position(focus)
-				if bounds.has_point(projected):
-					uv = (projected-bounds.position)/bounds.size
-		ui.call("set_target_lock",marked!=null,uv)
+	var marked = fight.lock_target()
+	var projected_foe = marked
+	if mode == "boss_rush" and not fight.mobs.is_empty() and fight.mobs[0].body.get_meta("posture_broken", false):
+		projected_foe = fight.mobs[0]
+	var uv := Vector2(-1,-1)
+	if projected_foe != null and is_instance_valid(projected_foe.body) and not burst and not executing:
+		var focus: Vector3 = fight.lock_focus(projected_foe)
+		if not camera.is_position_behind(focus):
+			var bounds := get_viewport().get_visible_rect()
+			var projected := camera.unproject_position(focus)
+			if bounds.has_point(projected):
+				uv = (projected - bounds.position) / bounds.size
+	ui.set_target_lock(marked != null, uv, mode == "boss_rush" and uv.x >= 0.0)
 	if mode == "shooter":
 		ui.set_water_impact(fight.water.hit_flash,fight.water.kill_flash)
 		return

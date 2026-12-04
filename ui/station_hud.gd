@@ -10,6 +10,10 @@ const COPPER := Color("#b99662")
 const RED := Color("#ed7150")
 const BLUE := Color("#8ad9ff")
 const INK := Color("#171917")
+const CLASH_TEXT := {
+	"perfect_deflect":"我方 · 完美弹刀", "deflect":"我方 · 弹刀", "block":"我方 · 格挡",
+	"boss_deflect":"首领 · 完美弹刀", "boss_block":"首领 · 格挡"
+}
 var u
 var film_ink: Control
 var number_font: SystemFont
@@ -28,7 +32,6 @@ class Sight extends Control:
 	var melee := false
 	var hit_pulse := 0.0
 	var kill_pulse := 0.0
-	var charge := -1.0
 	var tell := -1.0
 	var danger := Vector2.ZERO
 	var guard_bearing := Vector2.ZERO
@@ -75,10 +78,6 @@ class Sight extends Control:
 				if killed:
 					var tip:=center+d*(start+12.8)
 					draw_circle(tip,1.9,tint,true,-1,true)
-		if charge>=0:
-			draw_arc(center,20,-PI*.5,PI*1.48,38,ink,4,true)
-			if charge>.002:
-				draw_arc(center,20,-PI*.5,-PI*.5+TAU*charge,38,Color("#ffcf76"),2.4,true)
 		if tell>=0:
 			var color:=Color("#89d9ff") if blue else Color("#ff805f")
 			var distance:=21.0+10.0*tell
@@ -165,6 +164,10 @@ func show_hud() -> void:
 		u._place(pin,u.stage,Rect2(0,0,30,30))
 		pin.hide()
 		w.lock_pin=pin
+		w.deathblow_prompt=_text(u.stage,Rect2(420,407,440,48),"",24,GOLD,"title",HORIZONTAL_ALIGNMENT_CENTER)
+		w.deathblow_prompt.hide()
+		w.deathblow_timer=_text(u.stage,Rect2(420,453,440,26),"",16,PAPER,"",HORIZONTAL_ALIGNMENT_CENTER)
+		w.deathblow_timer.hide()
 	w.target_name=_text(u.stage,Rect2(485,381,310,25),"",15,PAPER,"",HORIZONTAL_ALIGNMENT_CENTER)
 	w.guard_plate=_art(u.stage,"warning",Rect2(470,417,340,40))
 	w.guard_plate.hide()
@@ -178,9 +181,9 @@ func show_hud() -> void:
 	w.health_fill=_art(vital,"health_pipe",Rect2(60,27,212,16))
 	if rush:
 		w.lock_note=_text(vital,Rect2(65,78,287,23),"中键　锁定目标",15,MUTED)
-		w.stamina_label=_text(vital,Rect2(67,43,154,24),"体力",15,GOLD)
-		w.stamina=_text(vital,Rect2(202,43,63,24),"100",16,GOLD,"number",HORIZONTAL_ALIGNMENT_RIGHT)
-		w.stamina_fill=_art(vital,"stamina_pipe",Rect2(62,69,207,7))
+		w.posture_label=_text(vital,Rect2(67,43,154,24),"自身架势",15,GOLD)
+		w.posture_readout=_text(vital,Rect2(192,43,75,24),"0%",16,GOLD,"number",HORIZONTAL_ALIGNMENT_RIGHT)
+		w.posture_fill=_art(vital,"posture",Rect2(62,69,207,7))
 	else:
 		w.route_marks={}
 		for id in RouteSeal.NAMES:
@@ -206,17 +209,21 @@ func show_hud() -> void:
 	_art(boss,"boss_crest",Rect2(0,38,432,30))
 	w.boss_fill=_art(boss,"boss_pipe",Rect2(26,47,380,9))
 	if rush:
+		w.life_seals=_art(boss,"life_seals",Rect2(27,18,85,18))
+		w.boss_posture_label=_text(boss,Rect2(26,58,84,24),"首领架势",15,GOLD)
+		w.boss_posture_fill=_art(boss,"posture",Rect2(113,67,236,7))
+		w.boss_posture_readout=_text(boss,Rect2(350,58,55,24),"0%",15,GOLD,"number",HORIZONTAL_ALIGNMENT_RIGHT)
 		w.beats=preload("res://ui/duel_score.gd").new()
 		w.beats.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		u._place(w.beats,boss,Rect2(65,62,302,34))
-		w.opening=_text(boss,Rect2(-50,67,530,30),"",17,GOLD,"",HORIZONTAL_ALIGNMENT_CENTER)
+		u._place(w.beats,boss,Rect2(19,82,394,33))
+		w.opening=_text(boss,Rect2(-50,85,532,30),"",17,GOLD,"",HORIZONTAL_ALIGNMENT_CENTER)
 	boss.hide()
 	var weapon:=_panel_group(Rect2(20,594,397,112),Vector2(-1,1))
 	if rush:
 		w.combo_notches=_art(weapon,"combo",Rect2(0,30,91,38))
 		w.combo_text=_text(weapon,Rect2(95,12,213,42),"双搋",26,PAPER,"title")
-		w.guard_status=_text(weapon,Rect2(95,55,145,25),"右键  防御",16,GOLD)
-		w.evade_status=_text(weapon,Rect2(0,81,294,23),"空格  闪避",15,MUTED)
+		w.guard_status=_text(weapon,Rect2(95,55,230,25),"右键  防御",16,GOLD)
+		w.evade_status=_text(weapon,Rect2(0,81,340,23),"Shift  闪避　·　空格  跳跃",15,MUTED)
 	else:
 		_art(weapon,"receiver",Rect2(0,0,297,91))
 		w.ammo_dial=_art(weapon,"gauge",Rect2(0,1,125,105))
@@ -272,7 +279,7 @@ func update_hud(s: Dictionary) -> void:
 	var active_laser:=float(s.get("laser_time",0.0))
 	var laser_duration:=maxf(.01,float(s.get("laser_duration",6.0)))
 	var cd:=float(s.get("dodge_cd",0.0))
-	var roll:="闪避中" if s.get("dodging",false) else ("闪避  %.1f秒" % cd if cd>.03 else "空格  闪避")
+	var roll:="闪避中" if s.get("dodging",false) else ("闪避  %.1f秒" % cd if cd>.03 else "Shift  闪避　·　空格  跳跃")
 	w.evade_status.text=roll if rush or cd>.03 else ""
 	if rush:
 		var round_no:=maxi(int(s.get("boss_index",1)),1)
@@ -285,37 +292,26 @@ func update_hud(s: Dictionary) -> void:
 		w.beats.show_beats(s.get("boss_pattern",[]) if stance in ["stance","combo"] else [],int(s.get("boss_beat",-1)))
 		w.opening.text=""
 		if stance=="opening":
-			w.opening.text=("破势　·　反击 ×1.50" if s.get("boss_clean",false) else "收势　·　反击 ×1.25")
+			w.opening.text=("全招拆尽　·　反击 ×1.50" if s.get("boss_clean",false) else "收势　·　反击 ×1.25")
 		elif stance=="phase":
 			w.opening.text=str(s.get("boss_phase_name",""))
 		if stance=="stance" or stance=="combo":
 			w.wave.text=move
 		elif stance=="approach" or stance=="phase":
 			if rest<=0.0: w.wave.text=str(s.get("boss_phase_name",""))
-		var stamina:=float(s.get("stamina",100.0))
-		var st_max:=maxf(1,float(s.get("max_stamina",100.0)))
-		var guard:=str(s.get("guard_state",""))
-		w.stamina_label.text="破防" if guard=="broken" else ("体力不足" if float(s.get("stamina_alert",0.0))>0 else "体力")
-		w.stamina.text=str(floori(stamina))
-		w.stamina_fill.update_state(stamina/st_max,RED if stamina<24 else GOLD,stamina<24)
-		w.guard_status.text=str({"open":"格挡窗口","hold":"持续防御","riposte":"弹刀成功","broken":"破防"}.get(guard,"右键  防御"))
+		_update_posture(s,w)
 		var steps:=clampi(int(s.get("combo",0)),0,4)
 		var act:=str(s.get("field_action",""))
-		var charge:=clampf(float(s.get("charge_ratio",0.0)),0.0,1.0)
 		var action:="双搋" if steps==0 else str(Motion.LIGHT_NAMES[steps-1])
 		match act:
-			"charge": action="松开突刺" if charge>=.99 else "蓄力 %d%%" % roundi(charge*100)
-			"thrust": action="踏步突刺"
-			"charged_thrust": action="蓄力突刺"
-			"jump": action="空中下砸"
+			"jump": action="腾空"
 			"air_slam": action="双搋下砸"
+		if s.get("executing",false): action="处决"
 		w.combo_text.text=action
-		var filled:=ceili(charge*4) if act=="charge" else (steps if act.is_empty() else 0)
+		var filled:=steps if act.is_empty() and not s.get("executing",false) else 0
 		if w.combo_notches.steps!=filled:
 			w.combo_notches.steps=filled
 			w.combo_notches.queue_redraw()
-		w.sight.charge=charge if act=="charge" else -1.0
-		w.sight.queue_redraw()
 	else:
 		var remain:=maxf(0,float(s.get("duration",720.0))-float(s.get("time",0)))
 		w.clock.text=u._time(remain)
@@ -371,10 +367,56 @@ func update_hud(s: Dictionary) -> void:
 	w.charges[2].modulate=GOLD if pressure>=99.99 or active_laser>0.0 else Color.WHITE
 	var boss_max:=float(s.get("boss_max",0.0))
 	var boss_hp:=float(s.get("boss_hp",0.0))
-	w.boss.visible=boss_max>0.0 and boss_hp>0.0
+	w.boss.visible=boss_max>0.0 and (boss_hp>0.0 or s.get("deathblow_open",false) or s.get("executing",false))
 	if w.boss.visible:
 		w.boss_title.text=str(s.get("boss_name","高危污染源")) if rush else "冠冕污王"
 		w.boss_fill.update_state(boss_hp/maxf(1,boss_max),RED)
+
+func _update_posture(s: Dictionary,w: Dictionary) -> void:
+	var own:=clampf(float(s.get("posture",0.0))/maxf(1.0,float(s.get("max_posture",1.0))),0.0,1.0)
+	var enemy:=clampf(float(s.get("boss_posture",0.0))/maxf(1.0,float(s.get("boss_max_posture",1.0))),0.0,1.0)
+	var stagger:=float(s.get("player_stagger",0.0))
+	var broken:=stagger>0.0 or str(s.get("guard_state",""))=="broken"
+	var opened:=bool(s.get("deathblow_open",false))
+	var in_reach:=bool(s.get("deathblow_ready",false))
+	var executing:=bool(s.get("executing",false))
+	w.posture_fill.update_state(own,RED if broken or own>=.8 else GOLD,own>=.8)
+	w.posture_label.text="崩势 · 硬直" if broken else "自身架势"
+	w.posture_readout.text=("%.1f s" % stagger) if broken else ("%d%%" % roundi(own*100.0))
+	w.boss_posture_fill.update_state(enemy,RED if opened else GOLD,opened or enemy>=.8)
+	w.boss_posture_label.text="首领崩势" if opened else "首领架势"
+	w.boss_posture_readout.text="%d%%" % roundi(enemy*100.0)
+	var seals: Engraving=w.life_seals
+	var total:=int(s.get("boss_max_lives",0))
+	var left:=clampi(int(s.get("boss_lives",0)),0,total)
+	if seals.idx!=total or seals.steps!=left:
+		seals.idx=total
+		seals.steps=left
+		seals.tooltip_text="剩余血条　%d / %d" % [left,total]
+		seals.queue_redraw()
+	var guard:=str(s.get("guard_state",""))
+	var result:=str(s.get("clash_result",""))
+	var message:=str({"open":"弹刀窗口","hold":"持续防御","riposte":"弹刀成功"}.get(guard,"右键  防御"))
+	if broken: message="架势崩溃"
+	elif CLASH_TEXT.has(result): message=CLASH_TEXT[result]
+	w.guard_status.text=message
+	var color:=RED if broken or result=="boss_deflect" else (BLUE if result=="perfect_deflect" else GOLD)
+	w.guard_status.add_theme_color_override("font_color",color)
+	w.deathblow_prompt.visible=opened and not executing
+	w.deathblow_timer.visible=w.deathblow_prompt.visible
+	if opened or executing:
+		w.beats.hide()
+		w.opening.text="处决中" if executing else ""
+		w.guard_alert.hide()
+		w.guard_plate.hide()
+	if w.deathblow_prompt.visible:
+		w.deathblow_prompt.text="左键　处决" if in_reach else "首领崩势　·　靠近处决"
+		w.deathblow_timer.text="%.1f 秒" % float(s.get("deathblow_time",0.0))
+	var pin: TargetPin=w.lock_pin
+	if pin.opened!=opened or pin.in_reach!=in_reach:
+		pin.opened=opened
+		pin.in_reach=in_reach
+		pin.queue_redraw()
 
 func signal_ready() -> void:
 	if u.page != "hud" or not u.widgets.has("ready_flag"):
@@ -417,11 +459,11 @@ func set_guard_state(threat: Dictionary,bearing:=Vector2.ZERO) -> void:
 	var blue:=key=="blue"
 	var value:=-1.0
 	var label:Label=u.widgets.guard_alert
-	label.visible=not key.is_empty()
+	label.visible=not key.is_empty() and not u.latest.get("deathblow_open",false) and not u.latest.get("executing",false)
 	u.widgets.guard_plate.visible=label.visible
 	if label.visible:
 		value=clampf(float(threat.get("remaining",.10))/maxf(.001,float(threat.get("window",.30))),0,1)
-		label.text=("空格闪避" if blue else "右键弹刀")+"  ·  "+str(threat.get("name",""))
+		label.text=("Shift 闪避" if blue else "右键弹刀")+"  ·  "+str(threat.get("name",""))
 		u.widgets.guard_plate.update_state(1.0,BLUE if blue else RED,blue)
 	if sight.tell!=value or sight.blue!=blue or not sight.guard_bearing.is_equal_approx(bearing):
 		sight.blue=blue
@@ -447,12 +489,19 @@ func build_burst_frame() -> void:
 	title.rotation=-.035
 	u.cinema.visible=false
 
-func set_burst_progress(p: float) -> void:
+func set_burst_progress(p: float, deathblow: bool = false) -> void:
 	if u.page!="hud": return
 	var active:=p>=0.0
 	u.stage.visible=not active
 	u.cinema.visible=active
 	if not active: return
+	u.cinema_plate.visible = not deathblow
+	film_ink.visible = not deathblow
+	if deathblow:
+		var bars := smoothstep(0.0, 0.13, p) * (1.0 - smoothstep(0.80, 1.0, p))
+		u.cinema_top.position.y = u.cinema_plate.position.y - 36.0 + 28.0 * bars
+		u.cinema_bottom.position.y = u.cinema_plate.position.y + u.cinema_plate.size.y - 28.0 * bars
+		return
 	u.cinema_grade.set_shader_parameter("phase",p)
 	var weight:=(1.0-smoothstep(.89,1.0,p))*(.58+.42*smoothstep(0,.055,p))
 	u.cinema_top.position.y=u.cinema_plate.position.y-36.0*(1.0-weight)
@@ -461,10 +510,22 @@ func set_burst_progress(p: float) -> void:
 	film_ink.modulate.a=smoothstep(.015,.10,p)*(1.0-smoothstep(.62,.90,p))
 
 class TargetPin extends Control:
+	var opened:=false
+	var in_reach:=false
+
 	func _draw() -> void:
 		var p:=size*0.5
 		var dark:=Color("#182320")
 		var bone:=Color("#fff3ce")
+		if opened:
+			# A broken red seal identifies the boss even when target lock is off.
+			draw_circle(p,13,dark,true,-1,true)
+			draw_circle(p,9.4,Color("#dd4f30") if in_reach else Color("#a25c44"),true,-1,true)
+			for part in 2:
+				var angle:float=part*PI+.22
+				draw_arc(p,12,angle,angle+2.68,18,bone if in_reach else Color("#d4ab8f"),1.8,true)
+			draw_polyline(PackedVector2Array([p+Vector2(5,-8),p+Vector2(-1,-1),p+Vector2(2,0),p+Vector2(-5,8)]),bone,2.2,true)
+			return
 		for i in 4:
 			var d:=Vector2.RIGHT.rotated(PI*0.5*i)
 			var wing:=d.orthogonal()
@@ -474,10 +535,10 @@ class TargetPin extends Control:
 		draw_circle(p,2.6,dark,true,-1,true)
 		draw_circle(p,1.5,Color("#8ff4dd"),true,-1,true)
 
-func set_target_lock(locked: bool, screen_uv: Vector2) -> void:
+func set_target_lock(locked: bool, screen_uv: Vector2, has_boss_projection:=false) -> void:
 	if u.page!="hud" or not u.widgets.has("lock_pin"): return
 	var pin: Control=u.widgets.lock_pin
-	pin.visible=locked and Rect2(0,0,1,1).has_point(screen_uv)
+	pin.visible=(locked or (has_boss_projection and u.latest.get("deathblow_open",false))) and Rect2(0,0,1,1).has_point(screen_uv)
 	if pin.visible:
 		var area: Rect2=u.get_viewport().get_visible_rect()
 		var center:=area.position+area.size*screen_uv

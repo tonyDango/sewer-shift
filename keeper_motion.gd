@@ -162,6 +162,11 @@ static func animate(model: Node3D,phase: float,move: float,progress: float,stage
 	if field_pose:
 		action = field_action
 		tech_phase = float(model.get_meta("field_progress",0.0))
+	var finish_t := float(model.get_meta("deathblow_phase",-1.0))
+	if finish_t >= 0.0:
+		action = "deathblow"
+		tech_phase = finish_t
+		field_pose = false
 	var technique := not action.is_empty()
 	var linked_start: bool = not technique and not heavy and model.get_meta("linked_start",false)
 	var active := technique or progress > 0.0 or linked_start
