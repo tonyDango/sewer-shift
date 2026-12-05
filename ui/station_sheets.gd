@@ -58,18 +58,16 @@ func show_pause() -> void:
 
 func _loadout(p: Control, r: Rect2) -> void:
 	var rig: Dictionary = u.latest.get("build", {})
-	var x := r.position.x
-	var any := false
+	var any:=false
+	var count:=0
 	for id in Builds.ROUTES:
-		var n := Builds.points(id, rig)
-		if n == 0:
-			continue
-		any = true
-		u.route_seal(p, Rect2(x, r.position.y, 26, 26), id)
-		u._label(p, Rect2(x + 30, r.position.y, 60, 26), "%s %d" % [RouteSeal.NAMES[id], n], 14, RouteSeal.ink(id, true))
-		x += 96
-		if x > r.end.x - 90:
-			break
+		var n:=Builds.points(id,rig)
+		if n==0: continue
+		any=true
+		var at:=r.position+Vector2((count%2)*172,(count/2)*30)
+		u.route_seal(p,Rect2(at,Vector2(23,23)),id)
+		u._label(p,Rect2(at+Vector2(29,0),Vector2(140,25)),"%s %d"%[RouteSeal.NAMES[id],n],14,RouteSeal.ink(id,true))
+		count+=1
 	if not any:
 		u._label(p, r, "还没装改装件", 14, Style.FAINT)
 
@@ -132,36 +130,34 @@ class ModCard extends "res://ui/station_button.gd":
 		Style.ink(self, band, hue, Style.INK, 3.0, Vector2.ZERO)
 
 static func links(id: String, stacks: Dictionary) -> Array:
-	# Each entry: [route id, text]. Only mods already in hand are named.
-	var out: Array = []
-	if Builds.JOINT.has(id):
-		var j: Array = Builds.JOINT[id]
-		out.append([str(j[2]).get_slice("_", 0), "连起 " + Builds.title(j[2])])
-		out.append([str(j[3]).get_slice("_", 0), "连起 " + Builds.title(j[3])])
-		return out
-	if Builds.PARTS.has(id):
-		var route := id.get_slice("_", 0)
-		var ids: Array = Builds.ROUTE_DATA[route][3]
-		var at := ids.find(id)
-		var needs := []
-		match at:
-			1, 2: needs = [ids[0]]
-			3: needs = [ids[1]]
-			4: needs = [ids[2]]
-			8: needs = [ids[7]]
-		for need in needs:
-			if stacks.has(need):
-				out.append([route, "接 " + Builds.title(need)])
-		for joint_id in Builds.JOINT:
-			var j: Array = Builds.JOINT[joint_id]
-			if stacks.has(joint_id):
-				continue
-			var other := ""
-			if j[2] == id: other = j[3]
-			elif j[3] == id: other = j[2]
-			if not other.is_empty() and stacks.has(other):
-				out.append([other.get_slice("_", 0), "配 %s → %s" % [Builds.title(other), j[0]]])
+	var out:=[]
+	for req in Builds.needs(id):
+		if stacks.has(req): out.append([Builds.route(req),Builds.title(req)])
 	return out
+
+func prepare(selected: String,launch: Callable) -> void:
+	u._clear("prepare",.74)
+	u.title(u.stage,Rect2(74,55,600,66),"出勤整备",43)
+	u.rule(u.stage,Rect2(76,135,1125,10))
+	var descriptions:=["在追兵脚下留池，折返时守住路口。","第三次命中放电。把两队怪引到同一条渠。","近身横扫叠热，开镜收束成窄扇。","第三针结壳。留壳换匣，或补一针碎冰。","寻找一条直线，一发打穿前后两体。"]
+	var chosen: Button
+	var buttons:=[]
+	for i in Builds.NOZZLES.size():
+		var id:String=Builds.NOZZLES[i]
+		var x:=76+i*230
+		var tint:=RouteSeal.ink(id,true)
+		u.route_seal(u.stage,Rect2(x+48,183,108,108),id)
+		if id==selected: u._label(u.stage,Rect2(x,151,209,26),"已装",16,tint,true,HORIZONTAL_ALIGNMENT_CENTER)
+		var b:Button=u.button(u.stage,Rect2(x,310,209,54),Builds.NAMES[id],u.nozzle_selected.emit.bind(id),"plate",21,id==selected)
+		buttons.append(b)
+		if id==selected: chosen=b
+		u.rule(u.stage,Rect2(x+5,386,196,8),true,tint)
+		u._paragraph(u.stage,Rect2(x+5,410,196,104),descriptions[i],18,Style.CREAM)
+	buttons.append(u.button(u.stage,Rect2(76,593,155,50),"返回",u.menu_requested.emit,"line",21))
+	buttons.append(u.button(u.stage,Rect2(740,585,190,62),"替身试射",u.training_requested.emit,"line",21))
+	buttons.append(u.button(u.stage,Rect2(960,585,238,62),"开闸出勤",launch,"plate",24))
+	u.focus_loop(buttons)
+	if chosen: chosen.grab_focus()
 
 func show_upgrades(options: Array) -> void:
 	u._clear("upgrade", 0.58)
@@ -171,6 +167,10 @@ func show_upgrades(options: Array) -> void:
 	var nozzle_pick := options.size() > 0 and str(options[0].get("id", "")).ends_with("_core") and Builds.nozzle(rig).is_empty()
 	u.title(u.stage, Rect2(80, 40, 400, 48), "选一个喷头" if nozzle_pick else "改装", 34)
 	u._label(u.stage, Rect2(80, 88, 600, 24), "本局只能装一种主喷头" if nozzle_pick else "%d 级" % int(u.latest.get("level", 1)), 15, Style.DIM)
+	if u.mode=="shooter":
+		var n:=int(u.latest.get("rerolls",0))
+		var redraw:Button=u.button(u.stage,Rect2(955,48,240,54),"整手重抽 ×%d"%n,u.redraw_requested.emit,"plate",20)
+		redraw.disabled=n==0
 	var shown := options.slice(0, 3)
 	# Cards only grow tall enough for a links section when one of them has one.
 	var tall := false
@@ -214,7 +214,7 @@ func _card_face(card: Control, o: Dictionary, rig: Dictionary, index: int) -> vo
 	if int(o.get("max_rank", 1)) > 1:
 		tier += "　%d / %d" % [int(o.get("rank", 0)) + 1, int(o.get("max_rank", 1))]
 	u._label(card, Rect2(108, 60, 190, 24), tier, 15, Color("#081110cc"), true)
-	u.keycap(card, Rect2(300, 24, 26, 26), str(index + 1))
+	u.keycap(card, Rect2(300, 24, 26, 26), "A" if u.gamepad else str(index + 1))
 	u.title(card, Rect2(26, 112, 300, 40), str(o.get("title", "")), 26, Style.CREAM)
 	u.rule(card, Rect2(26, 158, 300, 10), true, ink)
 	u._paragraph(card, Rect2(26, 182, 304, 130), str(o.get("desc", "")), 17, Style.CREAM)
@@ -226,7 +226,7 @@ func _card_face(card: Control, o: Dictionary, rig: Dictionary, index: int) -> vo
 			u._label(card, Rect2(26, y, 300, 22), "前置", 13, Style.FAINT)
 			u._paragraph(card, Rect2(26, y + 24, 300, 60), needs, 15, Style.DIM)
 		return
-	u._label(card, Rect2(26, y, 300, 22), "搭配手上", 13, Style.FAINT)
+	u._label(card, Rect2(26, y, 300, 22), ("Lv8 · 前置已装" if str(o.id).ends_with("K") else "前置已装"), 13, Style.FAINT)
 	y += 26.0
 	for entry in found.slice(0, 3):
 		u.route_seal(card, Rect2(26, y + 3, 20, 20), str(entry[0]))
@@ -253,7 +253,7 @@ func _hand(r: Rect2, rig: Dictionary) -> void:
 		any = true
 		u.route_seal(u.stage, Rect2(x, r.position.y + 2, 24, 24), id)
 		u._label(u.stage, Rect2(x + 30, r.position.y, 80, 28), "%s %d" % [RouteSeal.NAMES[id], n], 14, RouteSeal.ink(id, true))
-		x += 104
+		x += 145
 
 # ------------------------------------------------------------------ result
 

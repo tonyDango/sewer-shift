@@ -41,8 +41,8 @@ var state: String = "menu":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if value == "play" and not free_cursor else Input.MOUSE_MODE_VISIBLE
 # Automated UI captures run beside a live desktop and must never grab the cursor.
 var free_cursor := OS.get_cmdline_user_args().has("--free-cursor")
-var prefs := {"accent": 0, "shake": true, "auto": false, "volume": 0.72, "music_volume": 0.78, "outfit": Catalog.DEFAULT_ID, "first_person": false, "sensitivity": 1.0}
-var records := {"time": 0.0, "kills": 0, "wins": 0, "rush_cleared": 0, "rush_best": 0.0, "rush_wins": 0, "rush7_best": 0.0, "rush7_wins": 0}
+var prefs := {"nozzle":"W","accent": 0, "shake": true, "auto": false, "volume": 0.72, "music_volume": 0.78, "outfit": Catalog.DEFAULT_ID, "first_person": false, "sensitivity": 1.0}
+var records := {"ruleset_version":2,"old_time":0.0,"old_kills":0,"old_wins":0,"time": 0.0, "kills": 0, "wins": 0, "rush_cleared": 0, "rush_best": 0.0, "rush_wins": 0, "rush7_best": 0.0, "rush7_wins": 0}
 var camera := Camera3D.new()
 var menu_air: Environment
 var ui = Interface.new()
@@ -140,7 +140,10 @@ func _ready() -> void:
 	ui.portrait_turned.connect(_turn_portrait)
 	ui.portrait_faced.connect(func(angle: float): portrait_angle = angle)
 	ui.mode_changed.connect(_select_mode)
-	ui.start_requested.connect(_start)
+	ui.start_requested.connect(_prepare_run)
+	ui.redraw_requested.connect(fight.redraw_hand)
+	ui.nozzle_selected.connect(func(id): prefs.nozzle=id; _save(); _prepare_run())
+	ui.training_requested.connect(func(): fight.practice=true; _start())
 	ui.restart_requested.connect(_start)
 	ui.pause_requested.connect(_pause)
 	ui.resume_requested.connect(_resume)
@@ -175,6 +178,16 @@ func _bind_controls() -> void:
 		click.button_index = entry[1]
 		InputMap.action_add_event(entry[0],click)
 
+	for pair in [["jump",JOY_BUTTON_A],["dodge",JOY_BUTTON_B],["reload",JOY_BUTTON_X],["shoot_ultimate",JOY_BUTTON_Y],["skill_q",JOY_BUTTON_LEFT_SHOULDER],["skill_e",JOY_BUTTON_RIGHT_SHOULDER]]:
+		var button:=InputEventJoypadButton.new()
+		button.button_index=pair[1]
+		InputMap.action_add_event(pair[0],button)
+	for binding in [["move_left",JOY_AXIS_LEFT_X,-1],["move_right",JOY_AXIS_LEFT_X,1],["move_up",JOY_AXIS_LEFT_Y,-1],["move_down",JOY_AXIS_LEFT_Y,1],["fire",JOY_AXIS_TRIGGER_RIGHT,1],["aim",JOY_AXIS_TRIGGER_LEFT,1]]:
+		var axis:=InputEventJoypadMotion.new()
+		axis.axis=binding[1]
+		axis.axis_value=binding[2]
+		InputMap.action_add_event(binding[0],axis)
+
 func _read_prefs(config: ConfigFile) -> Error:
 	if FileAccess.file_exists(PREFS):
 		return config.load(PREFS)
@@ -202,6 +215,12 @@ func _load_prefs() -> void:
 			prefs[key] = config.get_value("settings", key, prefs[key])
 		for key in records:
 			records[key] = config.get_value("records", key, records[key])
+		if config.get_value("records","ruleset_version",1)!=2:
+			for key in ["time","kills","wins"]:
+				records["old_"+key]=records[key]
+				records[key]=0
+	prefs.nozzle={"bore":"W","ember":"F","frost":"I"}.get(prefs.nozzle,prefs.nozzle)
+	if prefs.nozzle not in ["P","L","F","I","W"]: prefs.nozzle="W"
 	prefs.accent = clampi(int(prefs.accent), 0, 2)
 	prefs.volume = clampf(float(prefs.volume), 0.0, 1.0)
 	prefs.sensitivity = clampf(float(prefs.sensitivity), 0.45, 2.0)
@@ -449,6 +468,7 @@ func _play_notices(dt: float) -> void:
 				ready_voice.play()
 
 func _menu() -> void:
+	fight.practice=false
 	if mode == "shooter" and is_instance_valid(fight.hero):
 		fight.water.suspend()
 	state = "menu"
@@ -542,6 +562,13 @@ func _menu_camera() -> void:
 	camera.look_at(MENU_ORIGIN + subject)
 	mannequin.rotation.y = portrait_angle
 
+func _prepare_run() -> void:
+	fight.practice=false
+	if mode=="boss_rush":
+		_start()
+		return
+	ui.sheets.prepare(prefs.nozzle,_start)
+
 func _start() -> void:
 	ready_pending = false
 	xp_note = -1.0
@@ -576,6 +603,10 @@ func _start() -> void:
 	ui.show_hud()
 
 func _pause() -> void:
+	if fight.practice:
+		_menu()
+		_prepare_run()
+		return
 	if state != "play":
 		return
 
@@ -590,6 +621,7 @@ func _pause() -> void:
 func _resume() -> void:
 	if state != "pause":
 		return
+	if mode=="shooter": fight.water.suspend()
 	state = "play"
 	fight.process_mode = Node.PROCESS_MODE_INHERIT
 	ui.show_hud()
@@ -610,6 +642,7 @@ func _upgrade(id: String) -> void:
 	fight.process_mode = Node.PROCESS_MODE_INHERIT
 	fight.choose_upgrade(id)
 	if state == "play":
+		if mode=="shooter": fight.water.suspend()
 		ui.show_hud()
 		ui.update_hud(fight.snapshot())
 		ui.show_notice("装上 " + label_text)
@@ -655,7 +688,7 @@ func _input(event: InputEvent) -> void:
 		ui.show_notice("第一人称" if first else "第三人称")
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+	if (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE) or (event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_START):
 		if ui.has_method("handle_escape") and ui.handle_escape():
 			get_viewport().set_input_as_handled()
 			return
@@ -840,6 +873,12 @@ func _process(dt: float) -> void:
 		for i in mascots.size():
 			Cast.animate_enemy(mascots[i], clock * 0.8 + i, 0.32)
 	elif state == "play" and is_instance_valid(fight.hero):
+		if mode=="shooter" and ui.gamepad and not Input.get_connected_joypads().is_empty():
+			var pad:int=Input.get_connected_joypads()[0]
+			var axis:=Vector2(Input.get_joy_axis(pad,JOY_AXIS_RIGHT_X),Input.get_joy_axis(pad,JOY_AXIS_RIGHT_Y))
+			if axis.length()>.17:
+				combat_view.rotate_mouse(axis*dt*900,float(prefs.sensitivity))
+				fight.view_forward=combat_view.forward()
 		_game_camera(dt)
 		_play_notices(dt)
 		refresh -= dt

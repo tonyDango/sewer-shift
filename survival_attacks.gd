@@ -74,7 +74,7 @@ func release(fight,mob,beat: Array,damage: float) -> void:
 		shape.position=center+Vector3.UP*0.11
 		var material := shape.material_override as ShaderMaterial
 		material.set_shader_parameter("radius",0.42)
-		waves.append({"center":center,"radius":0.42,"reach":reach,"speed":float(beat[Moves.WIDTH]),"shape":shape,
+		waves.append({"owner":mob,"center":center,"radius":0.42,"reach":reach,"speed":float(beat[Moves.WIDTH]),"shape":shape,
 			"gap":center.distance_to(fight.hero.position)-0.42,"resolved":false,"damage":damage})
 		fight.hazard_sounded.emit("seismic_impact",center)
 	else:
@@ -105,7 +105,7 @@ func _touch(fight,h: Dictionary,hit: bool,at_origin: bool) -> void:
 	h.resolved=true
 	if hit:
 		var source: Vector3 = h.center if h.has("center") else h.owner.body.position
-		fight._take_damage(float(h.damage),false,source-fight.hero.position)
+		fight._take_damage(float(h.damage),false,source-fight.hero.position,h.get("owner"))
 
 func tick(fight,dt: float) -> void:
 	for i in range(jets.size()-1,-1,-1):

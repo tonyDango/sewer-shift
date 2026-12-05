@@ -40,6 +40,7 @@ func begin(fight) -> bool:
 	if not fight.running or busy() or cooldown > 0.0 or fight.grace_time>0.0 or (fight.mode=="boss_rush" and not fight.guard.can_roll()) or not fight.skill_id.is_empty():
 		return false
 
+	if fight.is_shooter() and (fight.water.dash_elapsed>=0 or "dodge" in fight.water.block_inputs): return false
 	if fight.field_busy():
 		return false
 	if fight.mode == "boss_rush":
@@ -95,6 +96,7 @@ func perfect(fight, blue := false) -> void:
 		if not blue: return
 		fight.guard.restore(10.0)
 		fight._gain_pressure(6.0)
+	if fight.is_shooter(): fight.water.perfect()
 	rewarded = true
 	count += 1
 	echo.show(fight.arena_content)

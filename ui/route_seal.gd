@@ -5,10 +5,10 @@ extends Control
 #   贯流 perforated nozzle in a long hexagon, 焰炬 forked flame tongue in a
 #   shield, 霜针 crystalline needle tip in a diamond, 冲泵 piston head in a
 #   chamfered square, 凝网 three-node net in a hexagon, 潜望 lens in a circle.
-const INKS := {"bore":Color("#1d6a76"), "ember":Color("#a2461c"), "frost":Color("#2e5f95"), "ram":Color("#8a5d12"), "foam":Color("#5f4588"), "optic":Color("#4f6a1f"), "service":Color("#5e5a4a"), "plunger":Color("#7a4a3a")}
-const ENAMELS := {"bore":Color("#6fd9e8"), "ember":Color("#ff9550"), "frost":Color("#b4dcff"), "ram":Color("#f2c15a"), "foam":Color("#c9a8ff"), "optic":Color("#c4e47c"), "service":Color("#e3d8bb"), "plunger":Color("#f0bf9c")}
-const NAMES := {"bore":"贯流", "ember":"焰炬", "frost":"霜针", "ram":"冲泵", "foam":"凝网", "optic":"潜望", "service":"补给", "plunger":"双搋"}
-const ACTIONS := {"bore":"穿透", "ram":"突进扇射", "foam":"标记跳电", "ember":"点燃", "frost":"冻结碎冰", "optic":"聚焦狙击", "service":"补给", "plunger":"近战"}
+const INKS := {"P":Color("#46792f"),"L":Color("#695282"),"H":Color("#964d46"),"G":Color("#347c62"),"R":Color("#77633a"),"W":Color("#1d6a76"), "F":Color("#a2461c"), "I":Color("#2e5f95"), "M":Color("#8a5d12"), "D":Color("#5f4588"), "O":Color("#4f6a1f"), "service":Color("#5e5a4a"), "plunger":Color("#7a4a3a")}
+const ENAMELS := {"P":Color("#a4de6b"),"L":Color("#d2b0fb"),"H":Color("#f7a694"),"G":Color("#85dbb3"),"R":Color("#e3c586"),"W":Color("#6fd9e8"), "F":Color("#ff9550"), "I":Color("#b4dcff"), "M":Color("#f2c15a"), "D":Color("#c9a8ff"), "O":Color("#c4e47c"), "service":Color("#e3d8bb"), "plunger":Color("#f0bf9c")}
+const NAMES := {"P":"绿泥抛投","L":"跨渠电极","F":"热洗扇","I":"冻铆针","W":"贯流水枪","R":"换匣","H":"护具","G":"拾取","M":"机动","O":"瞄具","D":"维修浮标","service":"补给","plunger":"双搋"}
+const ACTIONS := {"P":"抛射留池","L":"三发放电","H":"破盾修补","G":"折返取样","R":"换水首发","W":"穿透", "M":"回锚换位", "D":"检修射线", "F":"点燃", "I":"冻结碎冰", "O":"聚焦狙击", "service":"补给", "plunger":"近战"}
 
 var route := ""
 var on_dark := true
@@ -32,15 +32,15 @@ func set_lit(value: bool) -> void:
 static func outline(id: String) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	match id:
-		"bore":
+		"W":
 			pts = PackedVector2Array([Vector2(3,24),Vector2(12,10),Vector2(36,10),Vector2(45,24),Vector2(36,38),Vector2(12,38)])
-		"ember":
+		"F":
 			pts = PackedVector2Array([Vector2(6,6),Vector2(42,6),Vector2(42,26),Vector2(24,45),Vector2(6,26)])
-		"frost":
+		"I":
 			pts = PackedVector2Array([Vector2(24,1),Vector2(47,24),Vector2(24,47),Vector2(1,24)])
-		"ram":
+		"M":
 			pts = PackedVector2Array([Vector2(11,4),Vector2(37,4),Vector2(44,11),Vector2(44,37),Vector2(37,44),Vector2(11,44),Vector2(4,37),Vector2(4,11)])
-		"foam":
+		"D":
 			for i in 6:
 				pts.append(Vector2(24,24) + Vector2.UP.rotated(TAU * i / 6.0 + PI / 6.0) * 22.5)
 		"plunger":
@@ -73,32 +73,45 @@ func _draw() -> void:
 	draw_polyline(ring, accent, 3.2, true)
 	var a := accent
 	match route:
-		"bore":
+		"P":
+			_l([Vector2(24,9),Vector2(15,25),Vector2(15,31),Vector2(20,36),Vector2(28,36),Vector2(33,31),Vector2(33,25),Vector2(24,9)],a,3)
+			draw_circle(Vector2(21,29),2,a)
+		"L":
+			draw_colored_polygon(PackedVector2Array([Vector2(26,8),Vector2(14,26),Vector2(23,26),Vector2(19,41),Vector2(35,20),Vector2(26,20)]),a)
+		"H":
+			_l([Vector2(12,15),Vector2(24,10),Vector2(36,15),Vector2(33,29),Vector2(24,37),Vector2(15,29),Vector2(12,15)],a,3)
+		"G":
+			draw_arc(Vector2(24,25),10,0,PI,24,a,5,true)
+			for x in [14,34]: _l([Vector2(x,14),Vector2(x,25)],a,5)
+		"R":
+			draw_rect(Rect2(16,12,16,25),a,false,3)
+			for y in [20,26,32]: _l([Vector2(20,y),Vector2(28,y)],a,2)
+		"W":
 			# Perforated nozzle: a tapered barrel with three bore holes and the jet line through it.
 			draw_colored_polygon(PackedVector2Array([Vector2(11,18),Vector2(27,16),Vector2(33,20),Vector2(33,28),Vector2(27,32),Vector2(11,30)]), a)
 			for x in [15.5, 21.0, 26.5]:
 				draw_circle(Vector2(x,24), 2.2, ground, true, -1, true)
 			_l([Vector2(34,24),Vector2(42,24)], a, 2.4)
 			_l([Vector2(38,21),Vector2(42,24),Vector2(38,27)], a, 2.0)
-		"ember":
+		"F":
 			# Forked flame tongue.
 			draw_colored_polygon(PackedVector2Array([Vector2(24,40),Vector2(15,33),Vector2(14,24),Vector2(18,15),Vector2(20,22),Vector2(23,11),Vector2(25,20),Vector2(30,9),Vector2(31,20),Vector2(34,16),Vector2(35,26),Vector2(33,34)]), a)
 			draw_colored_polygon(PackedVector2Array([Vector2(24,36),Vector2(20,31),Vector2(21,25),Vector2(24,28),Vector2(27,24),Vector2(28,31)]), ground)
-		"frost":
+		"I":
 			# Crystalline needle tip with two splinters.
 			draw_colored_polygon(PackedVector2Array([Vector2(24,7),Vector2(29,22),Vector2(24,41),Vector2(19,22)]), a)
 			_l([Vector2(24,9),Vector2(24,39)], ground, 1.4)
 			_l([Vector2(19,22),Vector2(29,22)], ground, 1.2)
 			for s in [-1.0, 1.0]:
 				draw_colored_polygon(PackedVector2Array([Vector2(24+s*9,18),Vector2(24+s*14,22),Vector2(24+s*9,27),Vector2(24+s*7,22)]), a)
-		"ram":
+		"M":
 			# Piston head driving forward.
 			draw_rect(Rect2(10,16,14,16), a)
 			draw_rect(Rect2(24,12,8,24), a)
 			_l([Vector2(35,14),Vector2(40,24),Vector2(35,34)], a, 2.6)
 			for y in [20.0, 28.0]:
 				_l([Vector2(12,y),Vector2(21,y)], ground, 1.4)
-		"foam":
+		"D":
 			# Three-node net.
 			var p := [Vector2(14,30),Vector2(24,13),Vector2(34,30)]
 			_l([p[0],p[1],p[2],p[0]], a, 2.2)
@@ -106,7 +119,7 @@ func _draw() -> void:
 			for v in p:
 				draw_circle(v, 4.2, a, true, -1, true)
 				draw_circle(v, 1.6, ground, true, -1, true)
-		"optic":
+		"O":
 			# Periscope lens.
 			draw_arc(Vector2(24,24), 10.5, 0, TAU, 32, a, 2.4, true)
 			for d in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:

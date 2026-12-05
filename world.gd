@@ -149,6 +149,10 @@ func _omni(pos: Vector3, tint: Color, energy: float, distance: float) -> void:
 
 func _stock(key: String, mat: Material, pos: Vector3, dims: Vector3, f:=Transform3D.IDENTITY, rot:=Vector3.ZERO) -> void:
 	_save(_primitive(key),mat,f*Transform3D(Basis.from_euler(rot).scaled_local(dims),pos))
+	# Physical walls, gallery floors and piers match their rendered stock. The
+	# thousands of tread and rivet details are covered by their structural slab.
+	if key=="cube" and mat==masonry and dims.length()>2.6 and dims.y>.22:
+		_solid_box(dims,Vector3.ZERO,f*Transform3D(Basis.from_euler(rot),pos))
 
 func _tube(a: Vector3,b: Vector3,diameter: float,mat: Material,f:=Transform3D.IDENTITY) -> void:
 	var axis := b-a
@@ -182,6 +186,10 @@ func _finish(s: SurfaceTool,mat: Material,node_name: String,f:=Transform3D.IDENT
 	item.mesh=s.commit()
 	item.material_override=mat
 	item.transform=f
+	if node_name in ["ArchedHeadwall","BrickBarrelVault"]:
+		var shape:=item.mesh.create_trimesh_shape()
+		shape.backface_collision=true
+		_solid(shape,f)
 	if not shadow: item.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(item)
 
@@ -275,7 +283,26 @@ func _frame(a: float,radius: float) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP,-a),Vector3(sin(a)*radius,0,-cos(a)*radius))
 
 
+func _solid(shape: Shape3D,t: Transform3D) -> void:
+	var body:=StaticBody3D.new()
+	body.collision_layer=128
+	body.collision_mask=0
+	var hit:=CollisionShape3D.new()
+	hit.shape=shape
+	body.add_child(hit)
+	body.transform=t
+	add_child(body)
+
+func _solid_box(dim: Vector3,at: Vector3,frame: Transform3D) -> void:
+	var box:=BoxShape3D.new()
+	box.size=dim
+	_solid(box,frame*Transform3D(Basis.IDENTITY,at))
+
 func _apron() -> void:
+	var deck:=CylinderShape3D.new()
+	deck.radius=APRON_RADIUS
+	deck.height=.16
+	_solid(deck,Transform3D(Basis.IDENTITY,Vector3.DOWN*.08))
 	var concrete := SurfaceTool.new()
 	concrete.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rim := PackedVector2Array()
@@ -375,6 +402,10 @@ func _basin() -> void:
 	_finish(spill,falling,"OverflowWeir",Transform3D.IDENTITY,false)
 
 func _bridge(f: Transform3D,width: float,length: float,h: float) -> void:
+	_solid_box(Vector3(width,.08,length),Vector3(0,h-.01,0),f)
+	for side in [-1.,1.]:
+		for height in [.49,1.04]:
+			_solid_box(Vector3(.063,.063,length),Vector3(side*width*.5,h+height,0),f)
 	for s in [-1.,1.]:
 		_stock("cube",iron,Vector3(s*(width*.5-.05),h-.10,0),Vector3(.12,.26,length),f)
 		var n:=ceili(length/1.65)
@@ -520,6 +551,7 @@ func _walls_and_beams() -> void:
 	roof.name="CofferedDampCeiling"
 	roof.scale=Vector3(62.,.32,60.)
 	roof.position.y=10.24
+	_solid_box(roof.scale,roof.position,Transform3D.IDENTITY)
 	roof.material_override=masonry
 	roof.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(roof)

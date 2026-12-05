@@ -155,6 +155,11 @@ var skill_path_t := 0.0
 var skill_steered := false
 var burst_stride := 1.0
 var grace_time := 0.0
+var deck := WaterBuilds.new()
+var deck_rng := RandomNumberGenerator.new()
+var run_seed := 0
+var spawn_serial := 0
+var practice := false
 var rng := RandomNumberGenerator.new()
 var material_cache := {}
 var drop_mesh: SphereMesh
@@ -271,7 +276,23 @@ func start_run(value: Dictionary, selected_mode: String = "shooter") -> void:
 	if not is_shooter():
 		rush.summon(self)
 		return
+	deck=WaterBuilds.new()
+	run_seed=int(value.get("run_seed",Time.get_ticks_usec()))
+	rng.seed=run_seed
+	deck_rng.seed=run_seed
+	spawn_serial=0
+	var nozzle_id:=str(value.get("nozzle","W"))
+	if nozzle_id not in WaterBuilds.NOZZLES: nozzle_id="W"
+	stacks[nozzle_id+"0"]=1
+	water=preload("res://water_combat.gd").new()
 	water.start(self)
+	if practice:
+		for offset_x in [-3,0,3]:
+			var dummy:=_spawn_at(0,facing*7+facing.cross(Vector3.UP)*offset_x)
+			dummy.life=999999
+			dummy.hp=dummy.life
+		ult=100
+		return
 	# Start with a visible firing lane and an open side for the first dodge.
 	var opening := [0,0,1,0,3]
 	var offset := [-0.38,0.03,0.36,1.73,1.95]
@@ -295,6 +316,14 @@ func snapshot() -> Dictionary:
 		"build":stacks.duplicate(),"charged":capacitor_ready}
 	if is_shooter():
 		out.merge(water.snapshot(),true)
+		var contacts:=[]
+		var flat:=Vector3(sin(hero.rotation.y),0,cos(hero.rotation.y))
+		var right:=flat.cross(Vector3.UP)
+		for m in mobs:
+			if m.hp<=0: continue
+			var relative:=m.body.position-hero.position
+			contacts.append([Vector2(relative.dot(right),-relative.dot(flat)),m.kind])
+		out.radar=contacts
 	else:
 		out.merge(rush.describe(self),true)
 		out.target_locked = lock_target()!=null
@@ -311,6 +340,7 @@ func choose_upgrade(id: String) -> void:
 	if not is_shooter() or not id.begins_with("supply_"):
 		stacks[id] = _rank(id) + 1
 	if is_shooter():
+		water.log_event("pick",{"level":level,"id":id})
 		water.grant(self, id)
 	if id == "vital":
 		max_hp += 24.0
@@ -333,11 +363,7 @@ func _offer_if_ready() -> void:
 	var cards: Array
 	if is_shooter():
 		xp_next = SurvivalTide.xp_cost(level)
-		cards = WaterBuilds.offers(stacks, level, rng)
-		if level > 2 and hp < max_hp * 0.35 and level - last_med_offer >= 3:
-			if not cards.any(func(option): return option.id == "supply_med"):
-				cards[2] = WaterBuilds.card("supply_med", stacks)
-			last_med_offer = level
+		cards=_deal(false)
 	else:
 		xp_next = floorf(8.0 + level * 4.0 + pow(level, 1.4))
 		cards = _melee_cards()
@@ -346,6 +372,18 @@ func _offer_if_ready() -> void:
 	running = false
 	if is_shooter(): water.suspend()
 	feedback.emit("level",0.8)
+	upgrades_offered.emit(cards)
+
+func _deal(redraw: bool) -> Array:
+	var ids:=deck.draw(stacks,level,deck_rng,hp/max_hp,chosen_ids if redraw else [])
+	water.log_event("offer",{"level":level,"hp":hp,"water":water.ammo,"hand":ids,"redraw":redraw,"build":stacks.keys()})
+	return ids.map(func(id): return WaterBuilds.card(id,stacks))
+
+func redraw_hand() -> void:
+	if running or not is_shooter() or chosen_ids.is_empty() or deck.rerolls<=0: return
+	var cards:=_deal(true)
+	chosen_ids.clear()
+	for c in cards: chosen_ids.append(c.id)
 	upgrades_offered.emit(cards)
 
 func _melee_cards() -> Array:
@@ -383,7 +421,7 @@ func _physics_process(dt: float) -> void:
 	clock += dt
 	phase += dt
 	wave = SurvivalTide.chapter_at(clock) if is_shooter() else 0
-	if is_shooter() and clock >= DURATION:
+	if is_shooter() and not practice and clock >= DURATION:
 		clock = DURATION
 		_end(true)
 		return
@@ -408,6 +446,7 @@ func _physics_process(dt: float) -> void:
 		_tick_input(dt)
 		_tick_skills(dt)
 		_tick_blades(dt)
+	if practice and is_shooter(): return
 	_tick_mobs(dt)
 	if not running:
 		return
@@ -424,7 +463,9 @@ func _physics_process(dt: float) -> void:
 func _end(won: bool) -> void:
 	locked_mob = null
 	running = false
-	if is_shooter(): water.suspend()
+	if is_shooter():
+		water.log_event("end",{"win":won,"kills":kills,"level":level,"damage":water.damage_totals})
+		water.finish()
 	_clear_skill()
 	link_next = 0
 	link_at = 1.0
@@ -792,6 +833,7 @@ func _finish_mob(mob: Mob, hit_dir: Vector3, charge: bool, heavy_strike: bool) -
 		_sector(center,Vector3.FORWARD,3.0,180,26.0,3.6)
 
 func _gain_pressure(amount: float) -> void:
+	if is_shooter(): return
 	ult = minf(100.0,ult+amount*(1.0+0.25*_rank("charge")))
 
 func skill_progress() -> float:
@@ -948,12 +990,20 @@ func skill_evades() -> bool:
 	var p := skill_progress()
 	return skill_id=="r" or (skill_id=="q" and p>=0.13 and p<=0.73) or (skill_id=="e" and p>=0.1 and p<=0.39)
 
-func _take_damage(amount: float, pierce_dodge: bool = false, toward_source := Vector3.ZERO) -> void:
+func _take_damage(amount: float, pierce_dodge: bool = false, toward_source := Vector3.ZERO, source=null) -> void:
 	if duel.execution_target != null or invuln > 0 or grace_time > 0 or not running or skill_evades() or (evade.invincible() and not pierce_dodge):
 		return
 	invuln = 0.72
 	var absorbed := shield
-	if shield:
+	if is_shooter():
+		if shield: amount=maxf(0,amount-20)
+		shield=false
+		hp=maxf(0,hp-amount)
+		water.hurt(amount,absorbed)
+		var event:Dictionary=water.injury_details(toward_source,source)
+		event.merge({"hp":hp,"amount":amount,"shield":absorbed})
+		water.log_event("hurt",event)
+	elif shield:
 		shield = false
 		_arc(hero.position,Vector3.FORWARD,1.4,180,accent,0.8,0.4)
 	else:
@@ -984,6 +1034,14 @@ func _spawn_at(kind: int, pos: Vector3) -> Mob:
 		mob.life = SurvivalTide.spawn_health(kind, clock / DURATION)
 		mob.hp = mob.life
 		mob.size = SurvivalTarget.fit(mob.body,kind)
+		spawn_serial+=1
+		mob.body.set_meta("spawn_id",spawn_serial)
+		var spot:=Marker3D.new()
+		spot.name="WeakPoint"
+		var skin:=mob.body.get_meta("skin_mesh") as Node3D
+		skin.add_child(spot)
+		spot.position=Vector3(0,.58,.52)
+		mob.body.set_meta("weak_spot",spot)
 	for visual: VisualInstance3D in mob.body.find_children("*","VisualInstance3D",true,false):
 		visual.layers = 8
 	arena_content.add_child(mob.body)
@@ -1020,6 +1078,8 @@ func _tick_mobs(dt: float) -> void:
 			else:
 				EnemyVisual.neutral(mob.body)
 		elif not mob.move.is_empty():
+			if is_shooter() and _view_direction().dot(hero.position.direction_to(mob.body.position))>.55:
+				mob.body.set_meta("seen_windup",float(mob.body.get_meta("seen_windup",0.0))+dt)
 			_advance_enemy(mob,dt)
 			if not running:
 				return
@@ -1027,7 +1087,7 @@ func _tick_mobs(dt: float) -> void:
 			_begin_enemy_attack(mob)
 		else:
 			var velocity := EnemyMoves.approach(mob.kind,distance,phase+mob.phase,direction,mob.timer>0.0) if is_shooter() else rush.approach(mob,direction,distance)
-			mob.body.position += (velocity*mob.speed+_separate(mob,grid))*dt
+			mob.body.position += (velocity*mob.speed+_separate(mob,grid))*dt*(water.slow(mob) if is_shooter() else 1.0)
 			mob.body.rotation.y = lerp_angle(mob.body.rotation.y,atan2(direction.x,direction.z),minf(1.0,7.0*dt))
 			mob.anim_clock -= dt
 			if mob.anim_clock <= 0.0:
@@ -1079,6 +1139,7 @@ func _wants_attack(mob: Mob, distance: float) -> bool:
 	return busy < (2 if wave == 0 else (3 if wave < 3 else 4))
 
 func _begin_enemy_attack(mob: Mob) -> void:
+	mob.body.set_meta("seen_windup",0.0)
 	mob.origin = mob.body.position
 	mob.target = hero.position
 	var distance := mob.origin.distance_to(mob.target)
@@ -1249,11 +1310,11 @@ func _enemy_contact(mob: Mob, beat: Array) -> bool:
 		p=mouth
 		dir=aimed
 	if shape == EnemyMoves.Form.BOLT:
-		_spawn_shot(p,dir,float(beat[EnemyMoves.REACH]),damage)
+		_spawn_shot(p,dir,float(beat[EnemyMoves.REACH]),damage,mob)
 		return false
 	if shape == EnemyMoves.Form.FAN:
 		for step in [-1.0,0.0,1.0]:
-			_spawn_shot(p,dir.rotated(Vector3.UP,float(beat[EnemyMoves.WIDTH])*step),float(beat[EnemyMoves.REACH]),damage)
+			_spawn_shot(p,dir.rotated(Vector3.UP,float(beat[EnemyMoves.WIDTH])*step),float(beat[EnemyMoves.REACH]),damage,mob)
 		return false
 	var connects := _enemy_reaches(mob,beat)
 	var blue := not is_shooter() and int(beat[EnemyMoves.GUARD])==EnemyMoves.Guard.EVADE
@@ -1278,13 +1339,13 @@ func _enemy_contact(mob: Mob, beat: Array) -> bool:
 		_arc(mob.landing,dir,_body_reach(mob,beat),180.0 if ring else float(beat[EnemyMoves.WIDTH]),color,0.22,0.17)
 	if connects and not perfect:
 		if is_shooter() or not guard.absorb(self,mob,beat,damage):
-			_take_damage(damage,blue,mob.body.position-hero.position)
+			_take_damage(damage,blue,mob.body.position-hero.position,mob)
 	if shape == EnemyMoves.Form.GEYSER:
 		for i in 8:
 			_spawn_shot(mob.landing+Vector3.UP*0.65,dir.rotated(Vector3.UP,TAU*i/8.0),4.3,damage*0.45)
 	return false
 
-func _spawn_shot(pos: Vector3, direction: Vector3, speed: float, damage: float) -> void:
+func _spawn_shot(pos: Vector3, direction: Vector3, speed: float, damage: float, source=null) -> void:
 	if shots.size() >= 50:
 		return
 	if not shot_mesh:
@@ -1299,7 +1360,7 @@ func _spawn_shot(pos: Vector3, direction: Vector3, speed: float, damage: float) 
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	arena_content.add_child(body)
 	body.position = pos
-	shots.append({"body":body,"velocity":direction*speed,"life":3.6,"damage":damage})
+	shots.append({"owner":source,"body":body,"velocity":direction*speed,"life":3.6,"damage":damage})
 
 func _shot_passes(start: Vector3, end: Vector3, point: Vector3, height: float) -> bool:
 	if maxf(start.y,end.y)+0.15 < height or minf(start.y,end.y)-0.15 > height+2.20:
@@ -1321,7 +1382,7 @@ func _tick_shots(dt: float) -> void:
 		if evade.perfect_open() and (hit or _shot_passes(previous,body.position,evade.origin,0.0)):
 			evade.perfect(self)
 		if hit:
-			_take_damage(float(shot.damage),false,-Vector3(shot.velocity))
+			_take_damage(float(shot.damage),false,-Vector3(shot.velocity),shot.get("owner"))
 		if hit or float(shot.life) <= 0 or body.position.y<0.08 or body.position.length_squared() > (LIMIT+1.0)*(LIMIT+1.0):
 			body.queue_free()
 			shots.remove_at(i)
@@ -1330,16 +1391,18 @@ func _tick_shots(dt: float) -> void:
 
 func _drop(pos: Vector3, value: float) -> void:
 	if drops.size() >= 70:
-		var best_index := 0
+		var best_index := -1
 		var best_dist := INF
 		for i in drops.size():
 			var at: Node3D = drops[i].body
+			if is_shooter() and not water.accessible(pos,Vector3(at.position.x,drops[i].floor_y,at.position.z)): continue
 			var dist := pos.distance_squared_to(at.position)
 			if dist < best_dist:
 				best_dist = dist
 				best_index = i
-		drops[best_index].value += value
-		return
+		if best_index>=0:
+			drops[best_index].value += value
+			return
 	if not drop_mesh:
 		drop_mesh = SphereMesh.new()
 		drop_mesh.radius = 0.16
@@ -1354,25 +1417,26 @@ func _drop(pos: Vector3, value: float) -> void:
 	body.position = pos+Vector3.UP*0.42
 	if value >= 6:
 		body.scale = Vector3.ONE*1.45
-	drops.append({"body":body,"value":value,"phase":rng.randf_range(0,TAU),"magnet":false})
+	drops.append({"body":body,"value":value,"phase":rng.randf_range(0,TAU),"magnet":false,"floor_y":pos.y})
 
 func _tick_drops(dt: float) -> void:
-	var radius := 3.8 + 1.8*_rank("magnet")
+	var radius := (5.2 if stacks.has("G0") else 3.8) if is_shooter() else 3.8 + 1.8*_rank("magnet")
 	var aim := hero.position+Vector3.UP*0.55
 	var before := xp
 	for i in range(drops.size()-1,-1,-1):
 		var drop := drops[i]
 		var body: Node3D = drop.body
 		var distance := body.position.distance_squared_to(aim)
-		if distance <= radius*radius:
+		if distance <= radius*radius and (not is_shooter() or water.accessible(hero.position,Vector3(body.position.x,drop.floor_y,body.position.z))):
 			drop.magnet = true
 		if drop.magnet:
 			body.position = body.position.move_toward(aim,dt*12.8)
 		else:
-			body.position.y = 0.43 + 0.08*sin(phase*4.0+float(drop.phase))
+			body.position.y = drop.floor_y + 0.43 + 0.08*sin(phase*4.0+float(drop.phase))
 			body.rotation.y += dt*1.9
-		if body.position.distance_squared_to(aim) < 0.56:
-			xp += float(drop.value)*(1.0+0.10*_rank("magnet"))
+		if body.position.distance_squared_to(aim) < 0.56 and (not is_shooter() or water.accessible(hero.position,Vector3(body.position.x,drop.floor_y,body.position.z))):
+			if is_shooter(): water.pickup(int(drop.value))
+			xp += float(drop.value)*(1.0 if is_shooter() else 1.0+0.10*_rank("magnet"))
 			body.queue_free()
 			drops.remove_at(i)
 	if xp > before:

@@ -1,610 +1,621 @@
-extends RefCounted
+extends "res://nozzle_combat.gd"
 
-const Builds = preload("res://water_builds.gd")
-const Rig = preload("res://water_rig.gd")
-const Effects = preload("res://water_fx.gd")
-const MAGAZINE := 24
-const RELOAD_TIME := 1.48
-const SHOT_PERIOD := 0.128
-const LASER_DURATION := 6.0
-const DASH_DURATION := 0.37
-const DASH_TRAVEL := 5.4
-const BASE_RANGE := 30.0
-
-var rig := Rig.new()
-var patterns := preload("res://nozzle_combat.gd").new()
-var nozzle := ""
-var fx: Node3D
-var ammo := MAGAZINE
-var capacity := MAGAZINE
-var shots_fired := 0
-var reload_elapsed := -1.0
-var reload_length := RELOAD_TIME
-var aim_origin := Vector3.ZERO
-var aim_direction := Vector3.FORWARD
-var aiming := false
-var ads := 0.0
-var laser_time := 0.0
-var laser_tick := 0.0
-var hit_flash := 0.0
-var kill_flash := 0.0
-var recoil := 0.0
-var cooldown := 0.0
-var buffered := 0.0
-var press_armed := true
-var dash_elapsed := -1.0
-var dash_origin := Vector3.ZERO
-var dash_direction := Vector3.FORWARD
-var control_pose := 0.0
-var dash_spray := 0.0
-var fan_charges := 0
-var fan_time := 0.0
-var dash_touched := {}
-var arc_cd := 0.0
-var marked_count := 0
-var mark_scan := 0.0
-var route_snapshot := []
-var primary_route := ""
-var active_build := {}
+const Builds=preload("res://water_builds.gd")
+const Rig=preload("res://water_rig.gd")
+const Effects=preload("res://water_fx.gd")
+const SPEC:=Builds.SHOTS
+var rig:=Rig.new()
+var nozzle: String
+var ammo:=24
+var capacity:=24
+var shots_fired:=0
+var aiming:=false
+var ads:=0.0
+var laser_time:=0.0
+var focus:=0.0
+var memory:=0.0
+var cooldown:=0.0
+var reload_elapsed:=-1.0
+var reload_length:=1.48
+var effective:=false
+var reserve:=0
+var xp_bank:=0
+var stride_xp:=0
+var mod_times:={}
+var dash_elapsed:=-1.0
+var dash_duration:=.28
+var dash_from:=Vector3.ZERO
+var dash_to:=Vector3.ZERO
+var returning:=false
+var anchor:={}
+var landing:=Vector3.ZERO
+var lock:=0.0
+var pulse_end:=0.0
+var pulse_next:=0.0
+var recoil:=0.0
+var block_inputs:=[]
+var hint:=""
+var preview_marker: MeshInstance3D
+var preview_time:=0.0
+var route_snapshot:=[]
+var last_log_flush:=0.0
+var complete_reloads:=0
+var activations:=PackedFloat32Array()
+var previous_input:=[]
+var stick_epoch:=0
 
 func start(fight) -> void:
-	fan_charges = 0
-	fan_time = 0.0
-	dash_touched.clear()
-	arc_cd = 0.0
-	marked_count = 0
-	mark_scan = 0.0
-	refresh_build(fight)
-	ammo = MAGAZINE
-	capacity = MAGAZINE
-	shots_fired = 0
-	reload_elapsed = -1.0
-	aiming = false
-	ads = 0.0
-	laser_time = 0.0
-	laser_tick = 0.0
-	hit_flash = 0.0
-	kill_flash = 0.0
-	recoil = 0.0
-	cooldown = 0.0
-	buffered = 0.0
-	dash_elapsed = -1.0
-	control_pose = 0.0
-	dash_spray = 0.0
-	press_armed = not Input.is_action_pressed("fire")
-	aim_origin = fight.hero.position+Vector3.UP*1.75
-	aim_direction = fight._view_direction()
-	rig.mount(fight.hero)
-	fx = Effects.new()
-	fx.name = "WaterEffects"
-	fight.arena_content.add_child(fx)
-	patterns.mount(fx)
+	f=fight
+	nozzle=Builds.nozzle(f.stacks)
+	sphere.radius=.18
+	capsule.radius=.30
+	capsule.height=1.65
+	aim_origin=f.hero.position+Vector3.UP*1.75
+	aim_direction=f._view_direction()
+	rig.mount(f.hero)
 	rig.set_nozzle(nozzle)
+	fx=Effects.new()
+	f.arena_content.add_child(fx)
+	viz=Visuals.new()
+	fx.add_child(viz)
+	route_snapshot=Builds.routes(f.stacks)
+	if not f.practice:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://runs"))
+		run_log=FileAccess.open("user://runs/%s-%s.jsonl"%[Time.get_unix_time_from_system(),f.run_seed],FileAccess.WRITE)
+	log_event("start",{"ruleset_version":2,"seed":str(f.run_seed),"nozzle":nozzle})
+	suspend()
 
 func suspend() -> void:
-	buffered = 0
-	aiming = false
-	press_armed = not Input.is_action_pressed("fire")
-	if is_instance_valid(fx):
-		fx.suspend_audio()
+	block_inputs=["fire","reload","skill_q","skill_e","shoot_ultimate","dodge"].filter(func(k): return Input.is_action_pressed(k))
+	if is_instance_valid(fx): fx.suspend_audio()
+	if run_log: run_log.flush()
 
 func stop() -> void:
-	suspend()
-	laser_time = 0.0
-	dash_touched.clear()
-	active_build.clear()
-	route_snapshot.clear()
-	primary_route = ""
-	if is_instance_valid(fx):
-		fx.queue_free()
-	fx = null
-	rig = Rig.new()
+	if is_instance_valid(fx): fx.queue_free()
+	if run_log: run_log.close()
+	run_log=null
 
-func refresh_build(fight) -> void:
-	active_build = fight.stacks.duplicate()
-	nozzle = Builds.nozzle(active_build)
-	if is_instance_valid(rig.gun): rig.set_nozzle(nozzle)
-	route_snapshot = Builds.routes(active_build)
-	var leader := Builds.primary(active_build)
-	primary_route = "" if leader.is_empty() else str(Builds.ROUTE_DATA[leader][0])
+func is_scoped() -> bool: return aiming
 
-func grant(fight, id: String) -> void:
+func muzzle() -> Vector3:
+	var end:=rig.muzzle()
+	var start:Vector3=f.hero.position+Vector3.UP*(1.64+f.jump_height())
+	var obstruction:=solid(start,end)
+	if obstruction.size(): return obstruction.position+(start-end).normalized()*.20
+	return end
+
+func grant(_fight,id: String) -> void:
 	match id:
-		"tank":
-			capacity = MAGAZINE + 4 * fight._rank("tank")
-			ammo = mini(capacity, ammo + 4)
-		"supply_med":
-			fight.hp = minf(fight.max_hp, fight.hp + fight.max_hp * 0.55)
-			fight.shield = true
-		"supply_charge":
-			fight.ult = minf(100.0, fight.ult + 40.0)
-			ammo = capacity
-			reload_elapsed = -1.0
-		"supply_flush":
-			fight.q_cd = 0.0
-			fight.e_cd = 0.0
-			fight.hp = minf(fight.max_hp, fight.hp + 20.0)
-	refresh_build(fight)
+		"RA":
+			capacity=24+int(Tuning.RA.extra)
+			ammo=mini(ammo+int(Tuning.RA.extra),capacity)
+		"H0":
+			f.max_hp+=Tuning.H0.life
+			f.hp+=Tuning.H0.life
+		"HA": f.shield=true
+		"supply_med": f.hp=minf(f.max_hp,f.hp+Tuning.supply_med.hp)
+		"supply_service":
+			ammo=capacity
+			reload_elapsed=-1
+			effective=false
+			charge(Tuning.supply_service.pressure,"整备")
+		"supply_cool":
+			f.q_cd=maxf(0,f.q_cd-Tuning.supply_cool.seconds)
+			f.e_cd=maxf(0,f.e_cd-Tuning.supply_cool.seconds)
+	route_snapshot=Builds.routes(f.stacks)
 
-func skill_names() -> Array:
-	var q := "水压突进"
-	var e := "凝流弹"
-	var x := "超压光束"
-	match nozzle:
-		"bore":
-			if active_build.has("bore_q"): q="回身穿井"
-			if active_build.has("bore_e"): e="卷扬水索"
-			if active_build.has("bore_master"): x="长虹总管"
-		"ember":
-			if active_build.has("ember_q"): q="火犁水遁"
-			if active_build.has("ember_e"): e="负压燃烧"
-			if active_build.has("ember_master"): x="熔炉泄洪"
-		"frost":
-			if active_build.has("frost_q"): q="冰轮换位"
-			if active_build.has("frost_e"): e="骤冷凝弹"
-			if active_build.has("frost_master"): x="极夜排枪"
-	if q=="水压突进" and active_build.has("ram_master"): q="破堤冲锋"
-	if e=="凝流弹" and active_build.has("foam_core"): e="凝网脉冲"
-	return [q,e,x]
+func active(key: String) -> bool: return float(mod_times.get(key,-1))>f.clock
 
-func _status() -> String:
-	var states: Array[String] = []
-	if fan_charges > 0:
-		states.append("扇射 %d 发 · %.1f 秒" % [fan_charges, fan_time])
-	if active_build.has("bore_pulse"):
-		var until_pulse := 4 - shots_fired % 4
-		states.append("下发增压" if until_pulse == 1 else "增压倒数 %d" % until_pulse)
-	if active_build.has("foam_core") and marked_count > 0:
-		states.append("凝网 %d 体" % marked_count)
-	return "  /  ".join(states)
+func pickup(value: int) -> void:
+	log_event("pickup",{"xp":value,"level":f.level,"health":f.hp,"ammo":ammo})
+	if has("GA"):
+		xp_bank+=value
+		var ask:=floori(xp_bank/float(Tuning.GA.xp))
+		xp_bank%=int(Tuning.GA.xp)
+		var add:=mini(ask,mini(capacity-ammo,floori(capacity*.25)-reserve)) if reload_elapsed<0 else 0
+		ammo+=add
+		reserve+=add
+		if ask: log_event("refund",{"xp":value,"requested":ask,"granted":add,"budget_used":reserve})
+	if has("GK") and not active("stride_cd"):
+		stride_xp+=value
+		if stride_xp>=int(Tuning.GK.xp):
+			stride_xp=0
+			mod_times.stride=f.clock+Tuning.GK.duration
+			mod_times.stride_cd=f.clock+Tuning.GK.cooldown
 
-func snapshot() -> Dictionary:
-	var skills := skill_names()
-	return {"ammo":ammo,"capacity":capacity,"reload_progress":reload_progress(),"aiming":aiming,
-		"laser_time":laser_time,"laser_duration":LASER_DURATION,"water_hit":hit_flash,"water_kill":kill_flash,"water_shots":shots_fired,
-		"water_nozzle":nozzle,"water_focus":patterns.focus,
-		"water_skill_q":skills[0],"water_skill_e":skills[1],"water_skill_x":skills[2],
-		"water_routes":route_snapshot,"water_status":_status(),"water_primary":primary_route}
+func injury_details(direction: Vector3,source) -> Dictionary:
+	var heading:Vector3=f._view_direction()
+	var here:Vector3=f.hero.position
+	var nearest:=INF
+	for p in pools: nearest=minf(nearest,here.distance_to(p.at))
+	var event:={"bearing":Vector2(direction.dot(heading.cross(Vector3.UP)),-direction.dot(heading)).angle(),"anchor_m":here.distance_to(anchor.at) if anchor.size() else -1.0,"pool_m":nearest if is_finite(nearest) else -1.0,"ads":aiming}
+	if source!=null and is_instance_valid(source.body):
+		event.target=source.body.get_meta("spawn_id",0)
+		event.move=source.move.get("name","")
+		event.occluded=not solid(center(source),here+Vector3.UP).is_empty()
+		event.visible_warning=source.body.get_meta("seen_windup",0.0)
+	return event
+
+func hurt(amount: float,shielded: bool) -> void:
+	interaction=f.clock
+	if amount>0: mod_times.hurt=f.clock+Tuning.HB.window
+	if shielded:
+		mod_times.shield=f.clock+Tuning.HA.cooldown
+		if has("JF") and not active("apron"):
+			mod_times.apron=f.clock+Tuning.JF.cooldown
+			for m in nearby(f.hero.position+Vector3.UP,Tuning.JF.radius).slice(0,Tuning.JF.limit): heat(m,Tuning.JF.layers,"联动燃烧",root_id)
+
+func perfect() -> void:
+	if f.clock-last_perfect>=5 and pulse_left==0:
+		last_perfect=f.clock
+		charge(3,"完美闪避")
 
 func reload_progress() -> float:
-	return clampf(reload_elapsed/reload_length,0.0,1.0) if reload_elapsed>=0.0 else -1.0
+	return clampf(reload_elapsed/reload_length,0,1) if reload_elapsed>=0 else -1.0
 
-func set_ray(origin: Vector3,direction: Vector3) -> void:
-	if direction.is_finite() and direction.length_squared()>0.01:
-		aim_origin = origin
-		aim_direction = direction.normalized()
-
-func hit_distance(mob, origin: Vector3, direction: Vector3, padding := 0.03) -> float:
-	return preload("res://survival_target.gd").hit_distance(mob.body,origin,direction,padding)
-
-func ray_length(origin: Vector3, direction: Vector3, max_range: float) -> float:
-	var distance := max_range
-	if direction.y < -0.0001:
-		distance = minf(distance,maxf(0.04,(0.055-origin.y)/direction.y))
-	elif direction.y > 0.0001:
-		distance = minf(distance,maxf(0.04,(10.18-origin.y)/direction.y))
-	var flat := Vector2(direction.x,direction.z)
-	var start := Vector2(origin.x,origin.z)
-	var a := flat.length_squared()
-	if a>0.0001:
-		var b := start.dot(flat)
-		var disc := b*b-a*(start.length_squared()-24.0*24.0)
-		if disc>0:
-			distance = minf(distance,maxf(0.04,(-b+sqrt(disc))/a))
-	return distance
-
-func trace(fight,origin: Vector3,direction: Vector3,max_range: float,padding := 0.03) -> Dictionary:
-	var nearest := ray_length(origin,direction,max_range)
-	var victim = null
-	for mob in fight.mobs:
-		if mob.hp<=0.0:
-			continue
-		var contact := hit_distance(mob,origin,direction,padding)
-		if contact<nearest:
-			nearest = contact
-			victim = mob
-	return {"mob":victim,"end":origin+direction*nearest}
-
-func reload(fight) -> bool:
-	if not fight.running or ammo>=capacity or reload_elapsed>=0.0 or laser_time>0.0:
-		return false
-	reload_elapsed = 0.0
-	reload_length = RELOAD_TIME/(1.0+0.13*fight._rank("filter"))
-	buffered = 0.0
-	aiming = false
+func reload(_fight,manual:=true) -> bool:
+	if not f.running or reload_elapsed>=0 or ammo>=capacity or lock>0 or dash_elapsed>=0 or f.evade.busy(): return false
+	effective=manual and capacity-ammo>=capacity*.5 and ammo>=SPEC[nozzle][0]
+	var local_filter:bool=has("DB") and buoy.size()>0 and f.hero.position.distance_to(buoy.base)<=float(Tuning.DB.radius)
+	reload_length=maxf(.85,1.48/(1.0+(float(Tuning.R0.speed_pct)*.01 if has("R0") else 0.0)+(float(Tuning.DB.speed_pct)*.01 if local_filter else 0.0)))
+	reload_elapsed=0
+	focus=0
+	memory=0
 	fx.sound("reload")
+	log_event("reload",{"manual":manual,"effective":effective,"ammo":ammo,"duration":reload_length})
 	return true
 
-func _sight(fight) -> Dictionary:
-	var reach := BASE_RANGE+2.5*float(fight._rank("nozzle"))
-	var sight := trace(fight,aim_origin,aim_direction,reach)
-	var muzzle: Vector3 = rig.muzzle()
-	# Near-cover reticle convergence: a target beside or behind the nozzle
-	# should not turn the jet back into the player's shoulder.
-	var heading := muzzle.direction_to(sight.end)
-	if heading.dot(aim_direction)<0.18:
-		heading = aim_direction
-	return {"origin":muzzle,"direction":heading,"range":reach}
+func finish_reload() -> void:
+	complete_reloads+=1
+	ammo=capacity
+	reserve=0
+	reload_elapsed=-1
+	fx.sound("lock")
+	log_event("reload_full",{"effective":effective,"capacity":capacity})
+	if effective:
+		mod_times.first=f.clock+Tuning.RB.window
+		mod_times.ratchet=f.clock+Tuning.RK.window
+		if has("HB") and active("hurt") and not active("bandage"):
+			f.hp=minf(f.max_hp,f.hp+Tuning.HB.heal)
+			mod_times.bandage=f.clock+Tuning.HB.cooldown
+			mod_times.erase("hurt")
+		if has("FB2"):
+			var n:=0
+			for m in nearby(f.hero.position+Vector3.UP,Tuning.FB2.reach):
+				if until(m,"warm_until")<=f.clock: continue
+				m.body.set_meta("warm_until",f.clock+Tuning.FB2.life)
+				n+=1
+				if n==3: break
+	effective=false
 
-func _confirm_hit(lethal: bool, sustained := false) -> void:
-	hit_flash = 0.16
-	if lethal:
-		kill_flash = 0.24
-	fx.confirm_hit(lethal,sustained)
+func apply_direct(m,shot: Dictionary,base: float,pierce: float) -> void:
+	var precise: bool=shot.focus and weak(m,shot.a,shot.d)
+	var bonus: float=(float(Tuning.RB.bonus_pct)*.01 if has("RB") and shot.first else 0.0)-(float(Tuning.WB.damage_cost_pct)*.01 if has("WB") else 0.0)
+	if has("FB") and shot.ads and center(m).distance_to(shot.a)>8 and shot.primary==m: bonus+=.20
+	damage(m,base*(1+bonus)*(1.35 if shot.focus else 1.0)*(float(Tuning.OA.weak) if precise and has("OA") else 1.0)*pierce,"主射",shot.root)
+	if until(m,"buoy_mark")>f.clock:
+		damage(m,Tuning.DK.damage,"标线",shot.root)
+		m.body.set_meta("buoy_mark",-10)
+	if precise and has("OK") and not shot.echo:
+		shot.echo=true
+		echoes.append({"a":shot.a,"d":shot.d,"time":f.clock+Tuning.OK.delay,"root":shot.root})
 
-func _marked(fight, mob) -> bool:
-	return float(mob.body.get_meta("foam_until", -1.0)) > fight.clock
+func qualified(s: Dictionary,m) -> void:
+	direct_pressure(s.cost)
+	if s.ratchet and has("RK") and not active("rk_cd"):
+		f.e_cd=maxf(0,f.e_cd-Tuning.RK.reduce)
+		mod_times.rk_cd=f.clock+Tuning.RK.cooldown
+	if s.corner and has("MK") and m.body.position.distance_to(s.landing)<=float(Tuning.MK.range): damage(m,Tuning.MK.damage,"切角",s.root)
+	log_event("qualified",{"root":s.root,"cost":s.cost})
 
-func _mark(fight, mob, duration: float) -> void:
-	var old: float = mob.body.get_meta("foam_until", -1.0)
-	if old >= fight.clock + duration:
-		return
-	mob.body.set_meta("foam_until", fight.clock + duration)
-	fx.show_mark(mob.body, mob.size, duration)
-	mark_scan = 0.0
-
-func _arc_chain(fight, source, charge: bool) -> bool:
-	var hops := 3 if active_build.has("foam_master") else 1
-	var damage := 10.0 if hops == 3 else 8.0
-	var previous = source
-	var visited := {source: true}
-	var lethal := false
-	for hop in hops:
-		var nearby = null
-		var nearest := 25.0001
-		for mob in fight.mobs:
-			if mob.hp <= 0.0 or visited.has(mob):
-				continue
-			var distance: float = previous.body.position.distance_squared_to(mob.body.position)
-			if distance < nearest:
-				nearby = mob
-				nearest = distance
-		if nearby == null:
-			break
-		var a: Vector3 = previous.body.position + Vector3.UP * previous.size
-		var b: Vector3 = nearby.body.position + Vector3.UP * nearby.size
-		fx.arc_link(a, b)
-		patterns.arc_contact(self,fight,nearby)
-		fight._hit(nearby, damage, Vector3.ZERO, charge)
-		lethal = lethal or nearby.hp <= 0.0
-		if active_build.has("foam_seed") and nearby.hp > 0.0:
-			_mark(fight, nearby, 3.0)
-		visited[nearby] = true
-		previous = nearby
-	if previous!=source:
-		patterns.arc_finish(self,fight,previous,charge)
-		patterns._feedback(self,"arc")
-	return lethal
-
-func _jet(fight, origin: Vector3, heading: Vector3, reach: float, damage: float,
-		limit: int, falloff: float, hits: Dictionary, boosted := false, style := "water", charge := true) -> int:
-	var length := ray_length(origin, heading, reach)
-	var contacts := []
-	for mob in fight.mobs:
-		if mob.hp <= 0.0:
-			continue
-		var distance := hit_distance(mob, origin, heading, 0.15 if boosted else 0.03)
-		if distance < length:
-			contacts.append([distance, mob])
-	contacts.sort_custom(func(a,b): return a[0] < b[0])
-	var count := mini(limit, contacts.size())
-	for i in count:
-		var mob = contacts[i][1]
-		var distance: float = contacts[i][0]
-		var amount := damage if i == 0 else damage * falloff
-		fight._hit(mob, amount*patterns.weak_multiplier(self,fight,mob), heading.slide(Vector3.UP)*0.78, charge)
-		patterns.fallen(self,fight,mob)
-		fx.body_splash(origin + heading * distance, -heading, mob.hp <= 0.0)
-		hits[mob] = minf(hits.get(mob, INF), distance)
-		if i + 1 == limit:
-			length = distance
-	var end := origin + heading * length
-	match style:
-		"rail": patterns.fx.line(origin,end,patterns.Visuals.RAIL,0.16 if boosted else 0.065,0.145)
-		"ice": patterns.fx.needle(origin,end,boosted)
-		_: fx.pulse(origin,end,boosted)
-	if count == 0 and style=="water":
-		fx.spray(end, -heading, 0.65, 4)
-	return count
-
-func fire(fight) -> bool:
-	if not fight.running or cooldown>0.0 or reload_elapsed>=0.0 or laser_time>0.0 or dash_elapsed>=0.0 or fight.evade.busy() or fight.grace_time>0.0:
-		return false
-	if ammo<=0:
-		reload(fight)
-		return false
-	var shot := _sight(fight)
-	var origin: Vector3 = shot.origin
-	var heading: Vector3 = shot.direction
-	ammo -= 1
-	shots_fired += 1
-	var focused := aiming and patterns.focus>=0.999
-	if focused: patterns.focus=0.0
-	var hits := {}
-	patterns.primary(self,fight,shot,hits,focused)
-	if fan_charges>0:
-		patterns.fan(self,fight,origin,heading,hits)
-		fan_charges-=1
-		if fan_charges==0: fan_time=0.0
-	if active_build.has("foam_hook") and patterns.probe:
-		patterns.probe=false
-		for mob in hits:
-			if mob.hp>0.0: _mark(fight,mob,4.5)
-	if active_build.has("foam_redline") and shots_fired%6==0:
-		for mob in fight.mobs:
-			if mob.hp>0.0 and _marked(fight,mob):
-				_arc_chain(fight,mob,true)
-				break
-	var marked = null
-	var nearest := INF
-	var defeated := false
-	for mob in hits:
-		defeated = defeated or mob.hp <= 0.0
-		nearest = minf(nearest, hits[mob])
-		if marked == null and active_build.has("foam_core") and _marked(fight, mob):
-			marked = mob
-	if nearest <= 6.5 and active_build.has("ram_piston"):
-		fight.q_cd = maxf(0.0, fight.q_cd - 0.35)
-	if marked != null:
-		if active_build.has("foam_cool"):
-			fight.e_cd = maxf(0.0, fight.e_cd - 0.5)
-		var chain_kill := _arc_chain(fight, marked, true)
-		defeated = defeated or chain_kill
-	if not hits.is_empty():
-		_confirm_hit(defeated)
-	recoil = 1.0
-	cooldown = 0.16 if nozzle=="ember" else (0.18 if nozzle=="frost" else SHOT_PERIOD)
-	if ammo == 0:
-		if active_build.has("ram_reserve") and patterns.reserve_timer<=0.0:
-			fight.q_cd=0.0
-			patterns.reserve_timer=8.0
-		reload(fight)
+func fire(_fight) -> bool:
+	if cooldown>0 or lock>0 or dash_elapsed>=0 or f.evade.busy() or ammo<SPEC[nozzle][0]: return false
+	if reload_elapsed>=0:
+		reload_elapsed=-1
+		effective=false
+	var a:=muzzle()
+	var d:=sight(a)
+	root_id+=1
+	shots_fired+=1
+	var cost:=int(SPEC[nozzle][0])
+	var s:={"root":root_id,"a":a,"d":d,"cost":cost,"ads":aiming,"focus":aiming and focus>=.9999,"first":active("first"),"ratchet":active("ratchet"),"corner":active("corner"),"landing":landing,"echo":false,"primary":null}
+	log_event("shot",{"root":root_id,"before":ammo,"cost":cost,"ads":aiming,"focus":s.focus,"dir":str(d)})
+	for key in ["first","ratchet","corner"]: mod_times.erase(key)
+	ammo-=cost
+	cooldown+=float(SPEC[nozzle][1])/(1.0+float(Tuning.WB.speed_pct)*.01 if has("WB") else 1.0)
+	focus=0
+	memory=0
+	recoil=1
+	var hits: Array=[]
+	match nozzle:
+		"P":
+			var b:=projectile(a,d,aiming)
+			b.shot=s
+			b.visual=marker(a,.18,GREEN,true)
+			rounds.append(b)
+			fx.sound("shot")
+		"F":
+			var reach: float=(float(Tuning.FB.reach) if has("FB") else 12) if aiming else (float(Tuning.FA.reach) if has("FA") else 8)
+			var angle: float=(float(Tuning.FB.spread) if has("FB") else 16) if aiming else (float(Tuning.FA.spread) if has("FA") else 42)
+			hits=cone(a,d,reach,angle,4 if not aiming and has("FA") else 3)
+			viz.flare(a,d,ray_length(a,d,reach),deg_to_rad(angle*.5),false)
+			fx.sound("flame")
+		_:
+			var reach:=float(SPEC[nozzle][3])
+			var count: int=(3 if has("WA") else 2) if nozzle=="W" else 1
+			hits=line_targets(a,d,reach).slice(0,count)
+			var end:=a+d*ray_length(a,d,reach)
+			if nozzle!="W" and hits.size(): end=a+d*Target.hit_distance(hits[0].body,a,d,.03)
+			if nozzle=="I": viz.needle(a,end,false)
+			elif nozzle=="L": fx.arc_link(a,end)
+			else: fx.pulse(a,end)
+			fx.sound({"I":"frost","L":"arc","W":"shot"}[nozzle])
+	if hits.size(): s.primary=hits[0]
+	for i in hits.size():
+		var m=hits[i]
+		var rate:=1.0
+		if nozzle=="W": rate=[1.0,Tuning.WA.second if has("WA") else Tuning.W0.second,Tuning.WA.third][i]
+		apply_direct(m,s,SPEC[nozzle][2],rate)
+		if nozzle=="F": heat(m,1,"燃烧",s.root)
+		if nozzle=="I":
+			if until(m,"shell")>=f.clock: shatter(m,d,s.focus,s.root)
+			else: cold(m)
+	if hits.size():
+		qualified(s,hits[0])
+		if nozzle=="L":
+			electric+=1+int(has("LB2") and s.focus)+int(has("JL") and s.first)
+			if electric>=3:
+				electric-=3
+				fx.sound("arc")
+				chain(hits[0],s.root,false)
+	if nozzle=="W":
+		if has("WA2") and s.focus and hits.size()>=2: damage(hits[1],Tuning.WA2.damage,"校准",s.root)
+		if has("JW") and hits.size()>=2 and buoy.size() and f.clock>=jw_ready:
+			var end: Vector3=a+d*Target.hit_distance(hits.back().body,a,d,.03)
+			if Geometry3D.get_closest_point_to_segment(buoy.at,a,end).distance_to(buoy.at)<=1:
+				damage(hits.back(),Tuning.JW.damage,"联动",s.root)
+				jw_ready=f.clock+Tuning.JW.cooldown
+		if has("WB2") and shots_fired%int(Tuning.WB2.every)==0:
+			var touched:=[]
+			for deg in [-12,12]:
+				var side:=d.rotated(Vector3.UP,deg_to_rad(deg))
+				viz.line(a,a+side*ray_length(a,side,9),Visuals.RAIL,.035)
+				var other:=line_targets(a,side,9)
+				if other.size() and other[0] not in touched:
+					touched.append(other[0])
+					damage(other[0],Tuning.WB2.damage,"副流",s.root)
+	if ammo<cost: reload(f,false)
 	return true
 
-func _ram_segment(fight, a: Vector3, b: Vector3) -> void:
-	var ram := active_build.has("ram_master")
-	var hot := active_build.has("ember_q")
-	if (not ram and not hot and not active_build.has("frost_ram")) or a.distance_squared_to(b)<0.00001:
-		return
-	var contact := false
-	var lethal := false
-	for mob in fight.mobs:
-		if mob.hp <= 0.0 or dash_touched.has(mob):
-			continue
-		if not ram and not hot and patterns.mark_until(mob,"ice_until")<=fight.clock:
-			continue
-		var point := Geometry3D.get_closest_point_to_segment(mob.body.position, a, b)
-		if point.distance_squared_to(mob.body.position) > pow((2.2 if hot else 0.7) + mob.size * 0.6, 2):
-			continue
-		dash_touched[mob] = true
-		patterns.dash_contact(self,fight,mob)
-		if ram: fight._hit(mob,18.0,dash_direction*2.5,laser_time<=0.0)
-		fx.body_splash(mob.body.position + Vector3.UP * mob.size, -dash_direction, mob.hp <= 0.0)
-		contact = true
-		lethal = lethal or mob.hp <= 0.0
-	if contact:
-		_confirm_hit(lethal)
 
-func cast(fight,id: String) -> bool:
-	if not fight.running or fight.evade.busy() or dash_elapsed>=0.0 or fight.grace_time>0.0:
-		return false
+func cast(_fight,id: String) -> bool:
+	if not f.running or f.evade.busy() or dash_elapsed>=0 or lock>.00001: return false
+	var a:=muzzle()
+	var d:=sight(a)
+	var here: Vector3=f.hero.position
 	match id:
 		"q":
-			if fight.q_cd>0.0:
+			returning=not anchor.is_empty()
+			if not returning and f.q_cd>0: return false
+			var target: Vector3
+			if returning: target=here.move_toward(anchor.at,6)
+			else:
+				var input:=Input.get_vector("move_left","move_right","move_up","move_down")
+				var flat: Vector3=f._view_direction()
+				var axis:=flat.cross(Vector3.UP)*input.x-flat*input.y if input.length_squared()>.01 else flat
+				target=here+axis.normalized()*(4.2+float(Tuning.MB.extra) if has("MB") else 4.2)
+			target=f._bound(target,f.LIMIT-.5)
+			target.y=here.y
+			target=grounded_dash(here,target)
+			if returning and here.distance_to(target)<.5:
+				notice("回程受阻")
 				return false
-			var stick := Input.get_vector("move_left","move_right","move_up","move_down")
-			var forward: Vector3 = fight._view_direction()
-			var travel := forward.cross(Vector3.UP)*stick.x-forward*stick.y
-			dash_direction = travel.normalized() if travel.length_squared()>0.02 else forward
-			dash_origin = fight.hero.position
-			dash_elapsed = 0.0
-			dash_spray = 0.0
-			fight.invuln = maxf(fight.invuln,0.24)
-			fight.grace_time = maxf(fight.grace_time,DASH_DURATION)
-			dash_touched.clear()
-			if active_build.has("ram_core"):
-				fan_charges = 3
-				fan_time = 4.0
-			if active_build.has("ram_tank"):
-				reload_elapsed = -1.0
-				ammo = mini(capacity, ammo + 6)
-			fight.q_cd = 2.0 if laser_time>0 and active_build.has("ram_redline") else 10.0
-			patterns.dash_start(self,fight)
+			root_id+=1
+			dash_from=here
+			dash_to=target
+			dash_duration=.25 if returning else .28
+			dash_elapsed=0
+			if returning: replace_mark(anchor)
+			else:
+				f.q_cd=8
+				anchor={"at":here,"end":f.clock+2.2,"visual":marker(here+Vector3.UP*.09,.48,Visuals.RAIL)}
+				if has("FA2"):
+					var burnt:=0
+					for m in nearby(here+Vector3.UP,Tuning.FA2.radius):
+						var layers: Array=m.body.get_meta("heat",[])
+						if layers.size()==3 and until(m,"warm_until")>=f.clock:
+							layers.resize(1)
+							damage(m,Tuning.FA2.damage,"卸压",root_id)
+							burnt+=1
+							if burnt==3: break
+			focus=0
+			memory=0
 			fx.sound("dash")
 		"e":
-			if fight.e_cd>0.0:
+			if f.e_cd>0: return false
+			var h:=ground_aim(a,d,18)
+			if h.is_empty():
+				notice("闸位受阻")
 				return false
-			var shot := _sight(fight)
-			var contact := trace(fight,shot.origin,shot.direction,shot.range,0.12)
-			fx.pulse(shot.origin,contact.end,true)
-			fx.spray(contact.end,Vector3.UP,1.75,36)
+			f.e_cd=11
+			lock=.20
+			root_id+=1
+			var at: Vector3=h.position
+			replace_mark(gate)
+			gate={"at":at,"end":f.clock+3,"visual":marker(at+Vector3.UP*.06,3.2,Color("#7fcabf"))}
+			if has("D0"):
+				replace_mark(buoy)
+				var point:=at+Vector3.UP
+				buoy={"at":point,"base":at,"end":f.clock+6,"next":f.clock+1,"root":root_id,"count":0,"visual":marker(point,.23,Color("#f4bb74"),true)}
+			var hits:=nearby(at,3.2,[],true).slice(0,6)
+			for i in hits.size():
+				var m=hits[i]
+				damage(m,12,"分流闸",root_id)
+				if m.hp<=0: continue
+				if nozzle=="F": heat(m,1,"闸热",root_id)
+				if nozzle=="L" and i<3: m.body.set_meta("conductor",f.clock+3)
+				if nozzle=="I":
+					if m.kind not in [2,4,6] and until(m,"shell")>=f.clock and not m.body.get_meta("extended_shell",false):
+						m.body.set_meta("shell",until(m,"shell")+.35)
+						m.body.set_meta("extended_shell",true)
+					if i<int(Tuning.IB2.limit) and has("IB2"): cold(m)
+				if m.kind!=4:
+					var target:=at
+					if nozzle=="W":
+						var side:=Vector3(d.x,0,d.z).normalized()
+						target=at+side*(m.body.position-at).dot(side)
+					var before:Vector3=m.body.position
+					var after:=before.move_toward(target,.6 if m.kind in [2,6] else 1.2)
+					m.body.position=before.lerp(after,travel(before+Vector3.UP*.86,after+Vector3.UP*.86,capsule))
+			for p in pools:
+				if p.ult or p.at.distance_to(at)>3.2 or not accessible(at,p.at): continue
+				var extra:=1.0 if has("PK") and not p.extended else 0.0
+				p.end=minf(p.limit,p.end+.5+extra)
+				if extra: p.extended=true
+			viz.nova(at,3.2,Visuals.RAIL)
 			fx.sound("control")
-			control_pose = 0.33
-			recoil = 0.95
-			fight.e_cd = 10.0
-			var center: Vector3 = contact.end
-			if active_build.has("ember_e"):
-				patterns.fx.nova(center,3.7,patterns.Visuals.FLAME)
-				patterns._feedback(self,"blast")
-			elif active_build.has("frost_e"):
-				patterns.fx.nova(center,3.7,patterns.Visuals.ICE)
-				patterns._feedback(self,"shatter")
-			var struck := false
-			var defeated := false
-			for mob in fight.mobs:
-				if mob.hp<=0.0:
-					continue
-				var body_center: Vector3 = mob.body.position+Vector3.UP*float(mob.size)
-				if body_center.distance_to(center)>3.4+float(mob.size):
-					continue
-				fight._hit(mob,9.0,Vector3.ZERO,laser_time<=0.0)
-				if mob.hp>0.0:
-					var duration := 1.25 if mob.kind==4 else 2.4
-					fight.stagger(mob,duration)
-					fx.bind_target(mob.body,mob.size,duration)
-					if active_build.has("foam_core"):
-						_mark(fight, mob, 4.5)
-					patterns.control_hit(self,fight,mob,center)
-				struck = true
-				defeated = defeated or mob.hp<=0.0
-			if struck:
-				_confirm_hit(defeated)
 		"r":
-			if fight.ult<100.0 or laser_time>0.0:
-				return false
-			patterns.volley_timer=0.0
-			if active_build.has("ram_redline"): fight.q_cd=minf(fight.q_cd,2.0)
-			laser_time = LASER_DURATION
-			laser_tick = 0.0
-			reload_elapsed = -1.0
-			buffered = 0.0
-			fight.ult = 0.0
+			if pulse_left==0 and f.ult<100: return false
+			if pulse_left>0 and (f.clock<pulse_next or f.clock>pulse_end): return false
+			var h:={}
+			if nozzle=="P":
+				h=ground_aim(a,d,22)
+				if h.is_empty():
+					notice("泄洪落点受阻")
+					return false
+			if pulse_left==0:
+				f.ult=0
+				pulse_left=3
+				pulse_end=f.clock+4
+				activations.append(f.clock)
+			root_id+=1
+			pulse_next=f.clock+.45
+			lock=.22
+			recoil=1
 			fx.sound("overdrive")
-		_:
-			return false
+			match nozzle:
+				"P":
+					for m in nearby(h.position,3,[],true).slice(0,6): damage(m,45,"泄洪",root_id)
+					pool(h.position,float(Tuning.PK.radius) if has("PK") else 3,3,true,root_id)
+				"L":
+					var hits:=line_targets(a,d,24)
+					if hits.size():
+						fx.arc_link(a,center(hits[0]))
+						damage(hits[0],64,"泄洪",root_id)
+						chain(hits[0],root_id,true)
+					else: fx.arc_link(a,a+d*ray_length(a,d,24))
+				"F":
+					viz.flare(a,d,ray_length(a,d,11),deg_to_rad(27.5),true)
+					for m in cone(a,d,11,55,5):
+						damage(m,64,"泄洪",root_id)
+						if has("FK"): heat(m,1,"泄洪余温",root_id)
+				_:
+					var ice:=nozzle=="I"
+					var reach:=24.0 if ice else 30.0
+					var width:=1.2 if ice else (float(Tuning.WK.width) if has("WK") else .9)
+					var hits:=line_targets(a,d,reach,width*.5).slice(0,int(Tuning.WK.limit) if has("WK") else 4)
+					viz.line(a,a+d*ray_length(a,d,reach),Visuals.ICE if ice else Visuals.RAIL,width,.22)
+					for i in hits.size():
+						var m=hits[i]
+						damage(m,60 if ice else (88 if i==0 and has("WK") else 70),"泄洪",root_id)
+						if ice and m.hp>0:
+							if until(m,"shell")>=f.clock:
+								if has("IK"): shatter(m,d,false,root_id,true)
+							else: cold(m)
+			pulse_left-=1
+		_: return false
+	log_event("active",{"key":id,"root":root_id,"pulses":pulse_left})
 	return true
 
-func _beam(fight,dt: float) -> void:
-	var shot := _sight(fight)
-	var origin: Vector3 = shot.origin
-	var heading: Vector3 = shot.direction
-	var distance := ray_length(origin,heading,shot.range+6.0)
-	var width := 0.73+0.085*float(fight._rank("nozzle"))
-	var damage := 10.5
-	if active_build.has("bore_master"):
-		width *= 1.6
-		damage *= 1.25
-	var end := origin+heading*distance
-	laser_tick-=dt
-	var hits:={}
-	var elemental:=patterns.ultimate(self,fight,shot,hits,dt)
-	if not elemental: fx.beam_live(origin,end,width,fight.phase)
-	if laser_tick<=0.0:
-		laser_tick+=0.115 if elemental else 0.095
-		if not elemental:
-			for mob in fight.mobs:
-				if mob.hp<=0.0: continue
-				var contact:=hit_distance(mob,origin,heading,width*0.48)
-				if contact>=distance: continue
-				fight._hit(mob,damage,heading.slide(Vector3.UP)*0.65,false)
-				fx.spray(origin+heading*contact,-heading,0.83,6)
-				hits[mob]=contact
-			fx.spray(end,-heading,1.4,9)
-		var defeated:=false
-		var source=null
-		var nearest:=INF
-		for mob in hits:
-			defeated=defeated or mob.hp<=0.0
-			if mob.hp>0 and active_build.has("foam_live"): _mark(fight,mob,2.0)
-			if active_build.has("foam_master") and arc_cd<=0.0 and hits[mob]<nearest and _marked(fight,mob):
-				source=mob
-				nearest=hits[mob]
-		if source!=null:
-			arc_cd=0.4
-			var chain_kill:=_arc_chain(fight,source,false)
-			defeated=defeated or chain_kill
-		if not hits.is_empty(): _confirm_hit(defeated,true)
-	laser_time = maxf(0.0,laser_time-dt)
-	if laser_time<=0.0:
-		fx.stop_beam()
-		if ammo==0:
-			reload(fight)
+func notice(msg: String) -> void:
+	hint=msg
+	mod_times.hint=f.clock+1.2
 
-func tick(fight, dt: float) -> void:
-	var previous_capacity := capacity
-	capacity = MAGAZINE+4*fight._rank("tank")
-	if capacity>previous_capacity:
-		ammo += capacity-previous_capacity
-	arc_cd = maxf(0.0, arc_cd - dt)
-	fan_time = maxf(0.0, fan_time - dt)
-	if fan_time <= 0.0:
-		fan_charges = 0
-	if active_build.has("foam_core"):
-		mark_scan -= dt
-		if mark_scan <= 0.0:
-			mark_scan = 0.15
-			marked_count = 0
-			for mob in fight.mobs:
-				if mob.hp > 0.0 and _marked(fight, mob):
-					marked_count += 1
-	fx.tick(dt)
-	patterns.tick(self,fight,dt)
-	cooldown = maxf(0.0,cooldown-dt)
-	hit_flash = maxf(0.0,hit_flash-dt)
-	kill_flash = maxf(0.0,kill_flash-dt)
-	recoil = move_toward(recoil,0.0,dt*9.0)
-	control_pose = maxf(0.0,control_pose-dt)
-	buffered = maxf(0.0,buffered-dt)
-	if reload_elapsed>=0.0:
-		var before := reload_progress()
-		reload_elapsed += dt
-		if before<0.76 and reload_progress()>=0.76:
-			fx.sound("lock")
-		if reload_elapsed>=reload_length:
-			reload_elapsed = -1.0
-			ammo = capacity
-			patterns.probe=true
-	if not Input.is_action_pressed("fire") or Input.is_action_just_pressed("fire"):
-		press_armed = true
-	if Input.is_action_just_pressed("fire") and press_armed and reload_elapsed<0.0:
-		buffered = 0.15
-	if Input.is_action_just_pressed("reload"):
-		reload(fight)
-	if Input.is_action_just_pressed("shoot_ultimate"):
-		cast(fight,"r")
-	if Input.is_action_just_pressed("skill_q"):
-		cast(fight,"q")
-	if Input.is_action_just_pressed("skill_e"):
-		cast(fight,"e")
-	var dodge: bool = fight.evade.busy()
-	aiming = Input.is_action_pressed("aim") and not dodge and reload_elapsed<0.0 and dash_elapsed<0.0
-	ads = lerpf(ads,float(aiming),1-exp(-14.0*dt))
-	patterns.acquire_focus(self,dt)
-	var stick := Input.get_vector("move_left","move_right","move_up","move_down")
-	var flat: Vector3 = fight._view_direction()
-	var walk := flat.cross(Vector3.UP)*stick.x-flat*stick.y
-	var dash_pose := 0.0
-	if not dodge:
-		if Input.is_action_just_pressed("jump") and fight.field.id=="" and dash_elapsed<0.0 and fight.grace_time<=0.0:
-			fight.field.start_jump()
-			fight.feedback.emit("jump",0.48)
-		if fight.field.id=="jump":
-			fight.field.elapsed += dt
-			fight.field.grounded = fight.field.elapsed>=fight.field.FLIGHT
-			if fight.field.phase()>=1.0:
-				fight.field.id = ""
-				fight.field.elapsed = 0.0
-		if dash_elapsed>=0:
-			dash_elapsed += dt
-			var t := clampf(dash_elapsed/DASH_DURATION,0,1)
-			dash_pose = sin(PI*t)
-			var before_dash: Vector3 = fight.hero.position
-			fight.hero.position = fight._bound(dash_origin+dash_direction*DASH_TRAVEL*(1.0-pow(1.0-t,2.0)),fight.LIMIT-0.5)
-			_ram_segment(fight, before_dash, fight.hero.position)
-			dash_spray -= dt
-			if dash_spray<=0.0:
-				dash_spray = 0.037
-				fx.spray(fight.hero.position+Vector3.UP*0.20,-dash_direction,1.2,7)
-				if active_build.has("ember_q"):
-					patterns.fx.flare(fight.hero.position+Vector3.UP*0.65,-dash_direction,2.3,0.4,false)
-			if t>=1.0:
-				patterns.dash_end(self,fight)
-				dash_elapsed = -1.0
-				dash_touched.clear()
-		else:
-			var pace := (3.0 if aiming and not active_build.has("optic_breath") else 4.85)*(1.0+0.10*float(fight._rank("speed")))
-			fight.hero.position = fight._bound(fight.hero.position+walk*pace*dt,fight.LIMIT-0.5)
-		fight.facing = flat
-		fight.hero.rotation.y = lerp_angle(fight.hero.rotation.y,atan2(flat.x,flat.z),1-exp(-25.0*dt))
-		fight._sync_melee_pose()
-		fight.Cast.animate_hero(fight.hero,fight.phase,stick.length(),0.0,1,false)
-	var pitch := asin(clampf(aim_direction.y,-1.0,1.0))
-	var kick := recoil+0.15*float(laser_time>0.0)*sin(fight.phase*49.0)
-	rig.pose(fight.hero,pitch,ads,kick,reload_progress(),dash_pose,control_pose/0.33)
-	rig.level(1.0 if laser_time>0.0 else float(ammo)/float(capacity))
-	if laser_time>0.0:
-		_beam(fight,dt)
+func landed() -> void:
+	if returning:
+		if has("GB"):
+			for drop in f.drops:
+				var at: Vector3=drop.body.position-Vector3.UP*.42
+				var closest:=Geometry3D.get_closest_point_to_segment(at,dash_from,dash_to)
+				if closest.distance_to(at)<=float(Tuning.GB.radius) and accessible(closest,at): drop.magnet=true
+		if has("JP"):
+			var best: Dictionary={}
+			var best_d:=INF
+			for p in pools:
+				if p.ult: continue
+				var near:=Geometry3D.get_closest_point_to_segment(p.at,dash_from,dash_to)
+				if near.distance_to(p.at)<=p.radius and accessible(near,p.at) and dash_from.distance_to(near)<best_d:
+					best=p
+					best_d=dash_from.distance_to(near)
+			if best.size():
+				for m in nearby(best.at,Tuning.JP.radius,[],true).slice(0,Tuning.JP.limit): damage(m,Tuning.JP.damage,"联动",root_id)
 	else:
-		fight._gain_pressure(1.35*dt)
-		if press_armed and (Input.is_action_pressed("fire") or buffered>0.0) and fire(fight):
-			buffered = 0.0
+		landing=dash_to
+		mod_times.corner=f.clock+Tuning.MK.window
+		if has("PA2"): pool(dash_from,Tuning.PA2.radius,Tuning.PA2.life,false,root_id)
+		if nozzle=="P" and pools.size():
+			var nearest=pools[0]
+			for p in pools:
+				if p.at.distance_to(landing)<nearest.at.distance_to(landing): nearest=p
+			notice("近池 %.1f 秒"%maxf(0,nearest.end-f.clock))
+		if nozzle=="I":
+			for m in nearby(landing+Vector3.UP,30):
+				if until(m,"shell")>f.clock:
+					notice("可碎 %.1f 秒"%(until(m,"shell")-f.clock))
+					break
+		if nozzle=="L":
+			var targets:=nearby(landing+Vector3.UP,8)
+			for first in targets:
+				var next:=nearby(center(first),6.5 if has("LA") else 4.5,[first])
+				if next.size():
+					viz.line(center(first),center(next[0]),Visuals.ELECTRIC,.035,1)
+					break
+
+func finish() -> void:
+	suspend()
+	replace_mark(anchor)
+	replace_mark(gate)
+	replace_mark(buoy)
+	for area in pools: area.visual.queue_free()
+	for round_data in rounds: round_data.visual.queue_free()
+	pools.clear()
+	rounds.clear()
+	echoes.clear()
+	pulse_left=0
+	if run_log: run_log.close()
+	run_log=null
+
+func tick(_fight,dt: float) -> void:
+	fx.tick(dt)
+	viz.tick(dt)
+	if f.clock-last_log_flush>=5:
+		if run_log: run_log.flush()
+		last_log_flush=f.clock
+	if pulse_left and f.clock>pulse_end: pulse_left=0
+	if anchor.size() and anchor.end<f.clock: replace_mark(anchor)
+	if f.clock<=interaction+4: charge(dt,"交战")
+	if has("HA") and not f.shield and not active("shield"):
+		f.shield=true
+		if has("HK") and f.hp<f.max_hp*.5: f.hp=minf(f.max_hp,f.hp+Tuning.HK.heal)
+	hit_flash=maxf(0,hit_flash-dt)
+	kill_flash=maxf(0,kill_flash-dt)
+	cooldown=maxf(-dt*.99,cooldown-dt)
+	lock=maxf(0,lock-dt)
+	recoil=move_toward(recoil,0,dt*9)
+	stick_epoch+=1
+	var sample:=[Input.get_vector("move_left","move_right","move_up","move_down"),aim_direction.snapped(Vector3.ONE*.001),Input.is_action_pressed("aim"),Input.is_action_pressed("fire")]
+	if run_log and sample!=previous_input:
+		log_event("input",{"tick":stick_epoch,"stick":str(sample[0]),"dir":str(sample[1]),"ads":sample[2],"trigger":sample[3]})
+		previous_input=sample
+	for key in block_inputs.duplicate():
+		if not Input.is_action_pressed(key): block_inputs.erase(key)
+	var dodge: bool=f.evade.busy()
+	var held:=Input.is_action_pressed("aim")
+	aiming=held and not dodge and reload_elapsed<0 and dash_elapsed<0
+	ads=lerpf(ads,float(aiming),1-exp(-14*dt))
+	if dodge:
+		focus=0
+		memory=0
+	elif lock<=0:
+		if aiming:
+			focus=minf(1,focus+dt/(float(Tuning.O0.focus) if has("O0") else .95))
+			memory=float(Tuning.OB.memory) if has("OB") else 0.0
+		else:
+			memory=maxf(0,memory-dt)
+			if memory<=0: focus=0
+	var took:=dodge or dash_elapsed>=0 or lock>0
+	if not took:
+		for pair in [["skill_q","q"],["shoot_ultimate","r"],["skill_e","e"]]:
+			if pair[0] not in block_inputs and Input.is_action_just_pressed(pair[0]) and cast(f,pair[1]):
+				took=true
+				break
+	if not took and "reload" not in block_inputs and Input.is_action_just_pressed("reload"): took=reload(f)
+	var stick:=Input.get_vector("move_left","move_right","move_up","move_down")
+	var flat: Vector3=f._view_direction()
+	if not dodge:
+		if Input.is_action_just_pressed("jump") and f.field.id=="" and not took:
+			f.field.start_jump()
+			f.feedback.emit("jump",.48)
+		if f.field.id=="jump":
+			f.field.elapsed+=dt
+			f.field.grounded=f.field.elapsed>=f.field.FLIGHT
+			if f.field.phase()>=1: f.field.id=""
+		if dash_elapsed>=0:
+			dash_elapsed+=dt
+			var t:=clampf(dash_elapsed/dash_duration,0,1)
+			f.hero.position=dash_from.lerp(dash_to,1-pow(1-t,2))
+			if t>=1:
+				dash_elapsed=-1
+				landed()
+		else:
+			var pace:=4.85*(1.0+(float(Tuning.M0.speed_pct)*.01 if has("M0") else 0.0)+(float(Tuning.GK.speed_pct)*.01 if active("stride") else 0.0))
+			pace*=.85 if reload_elapsed>=0 else ((float(Tuning.MA.ads_pct)*.01 if has("MA") else .62) if aiming else 1.0)
+			f.hero.position=f._bound(f.hero.position+(flat.cross(Vector3.UP)*stick.x-flat*stick.y)*pace*dt,f.LIMIT-.5)
+		f.facing=flat
+		f.hero.rotation.y=lerp_angle(f.hero.rotation.y,atan2(flat.x,flat.z),1-exp(-25*dt))
+		f._sync_melee_pose()
+		f.Cast.animate_hero(f.hero,f.phase,stick.length(),0.0,1,false)
+	rig.pose(f.hero,asin(clampf(aim_direction.y,-1,1)),ads,recoil,reload_progress(),sin(PI*dash_elapsed/dash_duration) if dash_elapsed>=0 else 0.0,lock/.22)
+	if reload_elapsed>=0 and not dodge and lock<=0 and dash_elapsed<0:
+		reload_elapsed+=dt
+		if reload_elapsed+.00001>=reload_length: finish_reload()
+	if not took and "fire" not in block_inputs and Input.is_action_pressed("fire") and (reload_elapsed<0 or Input.is_action_just_pressed("fire")): fire(f)
+	if reload_elapsed<0 and ammo<SPEC[nozzle][0]: reload(f,false)
+	rig.level(float(ammo)/capacity)
+	advance_payloads(dt)
+	preview_time-=dt
+	if preview_time<=0:
+		preview_time=.12
+		if nozzle=="P" and aiming:
+			var b:=projectile(muzzle(),sight(muzzle()),true)
+			var impact:={}
+			for step in 33:
+				var segment:Vector3=b.at
+				impact=flight_step(b,.05,true)
+				if step%3==0: viz.line(segment,segment.lerp(b.at,.45),GREEN,.023,.14)
+				if impact.size(): break
+			var land:=surface(b.at)
+			if not is_instance_valid(preview_marker): preview_marker=marker(Vector3.ZERO,.35,GREEN)
+			preview_marker.visible=land.size()>0
+			if land.size(): preview_marker.position=land.position+Vector3.UP*.07
+		elif is_instance_valid(preview_marker): preview_marker.hide()
+		for m in f.mobs:
+			if m.hp<=0: continue
+			var bars:=""
+			var tint:=Visuals.ICE
+			if until(m,"warm_until")>=f.clock:
+				bars="Ⅰ".repeat(m.body.get_meta("heat",[]).size())
+				tint=Visuals.FLAME
+			elif until(m,"shell")>=f.clock: bars="◇"
+			elif until(m,"immune")>=f.clock:
+				bars="◇"
+				tint=Color("#989c9a")
+			elif until(m,"cold_until")>=f.clock: bars="−".repeat(int(m.body.get_meta("cold",0)))
+			if bars.is_empty() and not m.body.has_meta("status_cue"): continue
+			var cue:Label3D
+			if m.body.has_meta("status_cue"): cue=m.body.get_meta("status_cue")
+			else:
+				cue=Label3D.new()
+				cue.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+				cue.position=Vector3.UP*(m.size*1.62+.38)
+				cue.font_size=42
+				cue.pixel_size=.009
+				cue.outline_size=6
+				cue.layers=8
+				m.body.add_child(cue)
+				m.body.set_meta("status_cue",cue)
+			cue.visible=not bars.is_empty() and m.move.is_empty()
+			cue.text=bars
+			cue.modulate=tint
+		if anchor.size() and nozzle=="W": viz.line(anchor.at+Vector3.UP*.10,f.hero.position+Vector3.UP*.10,Visuals.RAIL,.04,.15)
+
+func snapshot() -> Dictionary:
+	var status:=hint if active("hint") else ""
+	if pulse_left: status="泄洪 ×%d　%.1fs"%[pulse_left,maxf(0,pulse_end-f.clock)]
+	elif anchor.size():
+		status="回锚 %.1fs"%maxf(0,anchor.end-f.clock)
+		if nozzle=="F":
+			var heated:=nearby(f.hero.position+Vector3.UP,6).filter(func(m): return until(m,"warm_until")>=f.clock)
+			status+="　热层 %d"%mini(3,heated.size())
+	elif nozzle=="L" and status.is_empty(): status="电容 "+"●".repeat(electric)+"○".repeat(maxi(0,3-electric))
+	return {"ammo":ammo,"capacity":capacity,"reload_progress":reload_progress(),"aiming":aiming,"laser_time":0.0,"laser_duration":4.0,"water_hit":hit_flash,"water_kill":kill_flash,"water_shots":shots_fired,"water_nozzle":nozzle,"water_focus":focus,"water_skill_q":"回锚" if anchor.size() else "回水锚","water_skill_e":"分流闸","water_skill_x":"分段泄洪","water_routes":route_snapshot,"water_status":status,"water_primary":Builds.NAMES.get(nozzle,""),"pulse_left":pulse_left,"anchor_live":not anchor.is_empty(),"rerolls":f.deck.rerolls}

@@ -202,12 +202,20 @@ func set_nozzle(id: String) -> void:
 	var steel:=material("nozzle_steel","#54717a",0.75)
 	var port:=material("port","#253639",0.54)
 	var brass:=material("brass","#cb8f42",0.68)
-	var core_color: String = {"ember":"#ff7026","frost":"#baf6ff","bore":"#58f5ce"}.get(id,"#35d5e6")
+	var core_color: String = {"F":"#ff7026","I":"#baf6ff","W":"#58f5ce","P":"#aad34c","L":"#cdacff"}.get(id,"#35d5e6")
 	var fill:=material(id+"_fluid",core_color,0.18,0.68)
 	water_level.material_override=fill
 	var y:=MUZZLE.y
 	match id:
-		"ember":
+		"P":
+			tube(attachment,brass,Vector3(0,y,.63),Vector3(0,y,.85),.12,.17)
+			tube(attachment,fill,Vector3(0,y,.85),Vector3(0,y,.96),.17,.13)
+			cap_ring(attachment,steel,y,.96,.13,.018)
+		"L":
+			for side in [-1.,1.]:
+				tube(attachment,brass,Vector3(side*.09,y,.67),Vector3(side*.13,y,.98),.038,.028)
+				tube(attachment,fill,Vector3(side*.13,y,.98),Vector3(side*.09,y,1.04),.030,.012)
+		"F":
 			tube(attachment,steel,Vector3(0,y,0.65),Vector3(0,y,0.96),0.14,0.176)
 			tube(attachment,port,Vector3(0,y,0.962),Vector3(0,y,0.972),0.153,0.15)
 			for i in 8:
@@ -216,13 +224,13 @@ func set_nozzle(id: String) -> void:
 			for i in 5:
 				var d:=Vector3(cos(TAU*i/5.0),sin(TAU*i/5.0),0)
 				tube(attachment,fill,Vector3(0,y,0.969)+d*0.077,Vector3(0,y,0.981)+d*0.077,0.032,0.026)
-		"frost":
+		"I":
 			tube(attachment,port,Vector3(0,y,0.66),Vector3(0,y,0.91),0.13,0.069)
 			for i in 6:
 				var d:=Vector3(cos(TAU*i/6.0),sin(TAU*i/6.0),0)
 				tube(attachment,steel,Vector3(0,y,0.61)+d*0.10,Vector3(0,y,0.89)+d*0.153,0.036,0.025)
 				tube(attachment,fill,Vector3(0,y,0.89)+d*0.153,Vector3(0,y,1.05)+d*0.07,0.027,0.002)
-		"bore":
+		"W":
 			for i in 3:
 				var d:=Vector3(cos(TAU*i/3.0),sin(TAU*i/3.0),0)
 				tube(attachment,steel,Vector3(0,y,0.58)+d*0.094,Vector3(0,y,1.01)+d*0.057,0.048,0.032)

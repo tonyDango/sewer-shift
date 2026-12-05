@@ -23,6 +23,12 @@ const PALETTE := [Color("#75e4ca"), Color("#ffcb72"), Color("#f1a7cd")]
 const DESIGN := Vector2(1280, 720)
 
 var config := {"accent": 0, "shake": true, "auto": false, "volume": 0.75, "music_volume": 0.78, "first_person": false, "sensitivity": 1.0}
+var last_pick_ms:=-1000
+var last_pick_id:=""
+var gamepad:=false
+signal redraw_requested
+signal nozzle_selected(id: String)
+signal training_requested
 var records := {}
 var mode := "shooter"
 var page := ""
@@ -296,8 +302,11 @@ func _return_from_sheet() -> void:
 		show_menu()
 
 func _choose(id: String) -> void:
-	if page != "upgrade":
-		return
+	if page != "upgrade": return
+	var now:=Time.get_ticks_msec()
+	if id==last_pick_id and now-last_pick_ms<260: return
+	last_pick_ms=now
+	last_pick_id=id
 	page = "choosing"
 	upgrade_chosen.emit(id)
 
@@ -349,6 +358,9 @@ func _process(delta: float) -> void:
 
 func handle_escape() -> bool:
 	match page:
+		"prepare":
+			menu_requested.emit()
+			return true
 		"wardrobe":
 			wardrobe.close()
 			return true
@@ -364,6 +376,8 @@ func handle_escape() -> bool:
 	return false
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value)>.4): gamepad=true
+	elif event is InputEventMouse or event is InputEventKey: gamepad=false
 	if event is InputEventMouse or event is InputEventScreenTouch:
 		pointer_navigation = true
 	elif event is InputEventKey and event.pressed or event is InputEventJoypadButton and event.pressed:

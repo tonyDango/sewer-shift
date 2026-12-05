@@ -119,6 +119,10 @@ func _run() -> void:
 
 	# ---------------- Water gun survival
 	game._select_mode("shooter")
+	game.prefs.nozzle="I"
+	game._prepare_run()
+	await wait(.3)
+	await snap("07_prepare")
 	game._start()
 	await wait(1.0)
 	var fight = game.fight
@@ -126,7 +130,7 @@ func _run() -> void:
 	fight._offer_if_ready()
 	await wait(0.6)
 	await snap("07_upgrade_nozzle")
-	ui._choose("frost_core")
+	ui._choose(fight.chosen_ids[0])
 	await wait(0.3)
 	fight.clock = 176.0
 	aim_at_mobs = true
@@ -152,16 +156,16 @@ func _run() -> void:
 	await snap("09_lowhp_survival")
 	fight.hp = fight.max_hp
 	guard_hp = true
-	for id in ["frost_splinter", "frost_hail", "ram_core", "ram_piston", "foam_core", "tank"]:
+	for id in ["IA", "IA2", "O0", "OA", "R0", "RA"]:
 		fight.stacks[id] = 1
-	var offer := [Builds.card("frost_ram", fight.stacks), Builds.card("frost_prism", fight.stacks), Builds.card("ram_tank", fight.stacks)]
+	var offer := [Builds.card("JI", fight.stacks), Builds.card("IB", fight.stacks), Builds.card("RB", fight.stacks)]
 	fight.chosen_ids.clear()
 	for c in offer: fight.chosen_ids.append(c.id)
 	fight.running = false
 	fight.upgrades_offered.emit(offer)
 	await wait(0.6)
 	await snap("10_upgrade_links")
-	ui._choose("frost_ram")
+	ui._choose("JI")
 	await wait(0.4)
 	game._pause()
 	await wait(0.4)

@@ -534,6 +534,11 @@ func show_hud() -> void:
 		update_hud(u.latest)
 
 func _shooter_layout(w: Dictionary) -> void:
+	var housing:=_group(Rect2(1110,22,138,138),Vector2(1,-1))
+	var radar:=preload("res://ui/survival_radar.gd").new()
+	radar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	u._place(radar,housing,Rect2(0,0,138,138))
+	w.radar=radar
 	var xp := _bar(u.stage, Rect2(0, 0, 1280, 4), Style.XP)
 	xp.set_meta("xp", true)
 	w.xp_bar = xp
@@ -614,16 +619,26 @@ func update_hud(s: Dictionary) -> void:
 	w.slots[0].set_state(1.0 - clampf(cd / 1.2, 0.0, 1.0) if cd > 0.03 else 1.0, cd, false)
 	for i in 2:
 		var remaining := maxf(0, float(s.get("q_cd" if i == 0 else "e_cd", 0.0)))
-		w.slots[i + 1].set_state(1.0 - remaining / 10.0 if remaining > 0.02 else 1.0, remaining, false)
+		if not rush and i==0 and s.get("anchor_live",false): remaining=0
+		w.slots[i + 1].set_state(1.0 - remaining / (10.0 if rush else (8.0 if i==0 else 11.0)) if remaining > 0.02 else 1.0, remaining, false)
 	var pressure := float(s.get("ult", 0.0))
 	var meter := active_laser / laser_duration if active_laser > 0.0 else pressure / 100.0
-	w.slots[3].set_state(meter, 0.0, pressure >= 99.99 or active_laser > 0.0)
+	if int(s.get("pulse_left",0))>0: meter=float(s.pulse_left)/3
+	w.slots[3].set_state(meter, 0.0, pressure >= 99.99 or active_laser > 0.0 or int(s.get("pulse_left",0))>0)
 	if rush:
 		_update_rush(s, w)
 	else:
 		_update_shooter(s, w, active_laser)
 
 func _update_shooter(s: Dictionary, w: Dictionary, active_laser: float) -> void:
+	for i in 4:
+		w.slots[i].key=(["B","LB","RB","Y"] if u.gamepad else ["Shift","Q","E","X"])[i]
+	if int(s.get("pulse_left",0))>0:
+		w.ready_label.text="×%d"%s.pulse_left
+		w.ready_label.modulate.a=1
+	elif ready_time<=0: w.ready_label.text=""
+	w.radar.contacts=s.get("radar",[])
+	w.radar.queue_redraw()
 	var remain := maxf(0, float(s.get("duration", 720.0)) - float(s.get("time", 0)))
 	w.clock.text = u._time(remain)
 	var wave := str(s.get("wave", ""))
@@ -647,11 +662,6 @@ func _update_shooter(s: Dictionary, w: Dictionary, active_laser: float) -> void:
 		var n := Builds.points(id, rig)
 		if n > 0:
 			entries.append([id, n])
-	var service := 0
-	for id in Builds.SERVICE:
-		service += int(rig.get(id, 0)) if Builds.SERVICE[id][2] > 0 else 0
-	if service > 0:
-		entries.append(["service", service])
 	w.mods.set_entries(entries)
 	var strip_w := 0.0
 	for e in entries:

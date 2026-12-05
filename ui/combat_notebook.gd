@@ -54,10 +54,10 @@ func _draw_book() -> void:
 		var label_text: String = str(Duels.ROSTER[i].name) if boss else str(routes[i].name)
 		var hint := ""
 		if not boss and in_run:
-			hint = "%d / %d" % [routes[i].points, routes[i].cap]
-		var b: Button = u.button(p, Rect2(34, 110 + 50 * i, 300, 44), label_text, _browse.bind(i, 0), "line", 18, i == selection, hint)
+			hint = ""
+		var b: Button = u.button(p, Rect2(34,110+50*i,300,44) if boss else Rect2(30+(i/6)*170,110+(i%6)*51,164,45), label_text, _browse.bind(i, 0), "line", 18, i == selection, hint)
 		if not boss:
-			b.leading_inset = 40
+			b.leading_inset = 33
 			u.route_seal(b, Rect2(0, 6, 32, 32), str(Builds.ROUTES[i]))
 		items.append(b)
 		if i == selection:
@@ -66,7 +66,7 @@ func _draw_book() -> void:
 	if boss:
 		entry_list = Duels.catalog(selection)
 	else:
-		for card in Builds.catalog(stamps):
+		for card in Builds.catalog(stamps,int(u.latest.get("level",1)) if in_run else 99):
 			if card.route_id == Builds.ROUTES[selection]:
 				entry_list.append(card)
 	var note := "红 · 右键弹刀　蓝 · Shift 闪避　白 · 普通招" if boss else str(routes[selection].summary)

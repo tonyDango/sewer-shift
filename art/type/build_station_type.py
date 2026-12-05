@@ -46,9 +46,9 @@ DIGITS = [
 ]
 # Compact numeric signs use a square-shouldered, open-counter construction.
 FILES = (
-    subprocess.check_output(["git", "ls-files", "*.gd", "*.tscn"]).decode().splitlines()
+    subprocess.check_output(["git", "ls-files", "--cached", "--others", "--exclude-standard", "*.gd", "*.tscn"]).decode().splitlines()
 )
-text = "".join(Path(p).read_text("utf-8-sig") for p in FILES)
+text = "".join(Path(p).read_text("utf-8-sig") for p in FILES if not p.startswith("tools/"))
 chars = set(re.findall(r"[\u3000-\u9fff\uff01-\uffef]", text)) | set(
     chr(i) for i in range(32, 127)
 )

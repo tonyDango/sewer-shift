@@ -22,6 +22,7 @@
 | [v3.0](https://github.com/tonyDango/sewer-shift/releases/tag/v3.0) | 整套界面重做。主菜单改为夜班控制台旁的泵站实景，搪瓷站牌配新手绘字标，分流指示牌直接选模式。水枪生存与首领连战各有独立 HUD：弹量、换匣、开镜蓄力贴近准星，首领战把红蓝预警、双方架势、余命和处决留在视野边缘。六系改装有各自的颜色与标志，升级卡写明改变与联动。更衣室、暂停、设置、招式簿、结算、纪录和操作速查统一为卡通描线风格。 | 按本版源码导出 |
 | [v3.1](https://github.com/tonyDango/sewer-shift/releases/tag/v3.1) | 主菜单右侧增设五枚图标铭牌，设置改用拨片和带刻度的旋钮；菜单、改装卡和布样各有悬停反馈。新增随包发行的泵站专用正文、标题与数字字形。 | 按本版源码导出 |
 | [v3.2](https://github.com/tonyDango/sewer-shift/releases/tag/v3.2) | 统一鼠标悬停和键盘焦点显示，重绘“回”字。十套服装增加头饰，新制赤峡牛仔套装，收细颈部中段。 | 按本版源码导出 |
+| [v3.3](https://github.com/tonyDango/sewer-shift/releases/tag/v3.3) | 五种出勤喷头、六条通用回路、五张联动件、可试射的准备间、三段泄洪与朝向小地图。生存纪录按规则分栏。 | [公开试玩与测试记录](docs/validation/v3.3/README.md) |
 
 ## 两个含有不同构建的版本
 
