@@ -58,6 +58,7 @@ var portrait_mix := 0.0
 var portrait_detail_mix := 1.0
 var portrait_angle := -0.28
 var wardrobe_zoom := 0.0
+var wardrobe_entrance := preload("res://wardrobe/entrance.gd").new()
 # The inlet's painted "07" sits behind the title sign; the sign carries the number on the menu.
 var inlet_marks: Array[Node] = []
 var mascots: Array[Node3D] = []
@@ -135,10 +136,12 @@ func _ready() -> void:
 	_prepare_display()
 	add_child(ui)
 	ui.outfit_previewed.connect(_preview_outfit)
+	ui.outfit_entrance_requested.connect(_play_wardrobe_entrance)
+	ui.wardrobe_view_adjusted.connect(wardrobe_entrance.stop)
 	ui.outfit_equipped.connect(_equip_outfit)
 	ui.portrait_toggled.connect(_view_portrait)
 	ui.portrait_turned.connect(_turn_portrait)
-	ui.portrait_faced.connect(func(angle: float): portrait_angle = angle)
+	ui.portrait_faced.connect(_face_portrait)
 	ui.mode_changed.connect(_select_mode)
 	ui.start_requested.connect(_prepare_run)
 	ui.redraw_requested.connect(fight.redraw_hand)
@@ -240,6 +243,15 @@ func _save() -> void:
 
 func _preview_outfit(id: String) -> void:
 	Cast.Outfits.apply(mannequin, id)
+
+func _play_wardrobe_entrance(id: String) -> void:
+	portrait_angle = 0.0
+	wardrobe_zoom = 0.0
+	wardrobe_entrance.start(id,mannequin)
+
+func _face_portrait(angle: float) -> void:
+	wardrobe_entrance.stop()
+	portrait_angle = angle
 
 func _equip_outfit(id: String) -> void:
 	var suit := Catalog.find_outfit(id)
@@ -468,6 +480,7 @@ func _play_notices(dt: float) -> void:
 				ready_voice.play()
 
 func _menu() -> void:
+	wardrobe_entrance.stop()
 	fight.practice=false
 	if mode == "shooter" and is_instance_valid(fight.hero):
 		fight.water.suspend()
@@ -513,6 +526,7 @@ func _select_mode(chosen: String) -> void:
 	_show_inspection_gear()
 
 func _view_portrait(close: bool) -> void:
+	wardrobe_entrance.stop()
 	inspection = close
 	if not close:
 		portrait_angle = -0.28
@@ -528,6 +542,9 @@ func _show_inspection_gear() -> void:
 		mob.visible = not inspection
 
 func _turn_portrait(amount: float) -> void:
+	if not wardrobe_entrance.id.is_empty():
+		portrait_angle = mannequin.rotation.y
+	wardrobe_entrance.stop()
 	portrait_angle = wrapf(portrait_angle + amount, -PI, PI)
 
 func _menu_camera() -> void:
@@ -540,8 +557,9 @@ func _menu_camera() -> void:
 		var bounds := get_viewport().get_visible_rect()
 		var design_height: float = ui.DESIGN.y * ui.stage.scale.y
 		wardrobe_zoom = lerpf(wardrobe_zoom, 1.0 if ui.wardrobe.zoom else 0.0, 1.0 - exp(-10.0 * get_process_delta_time()))
-		var distance := lerpf(4.7, 2.6, wardrobe_zoom)
-		var aim_y := lerpf(1.13, 1.91, wardrobe_zoom)
+		var frame := wardrobe_entrance.framing()
+		var distance := lerpf(4.7, 2.6, wardrobe_zoom) + frame.x
+		var aim_y := lerpf(1.13, 1.91, wardrobe_zoom) + frame.y
 		camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(20.5)) * bounds.size.y / design_height))
 		camera.position = MENU_ORIGIN + Vector3(0, aim_y + 0.08, distance)
 		camera.look_at(MENU_ORIGIN + Vector3(0, aim_y, 0))
@@ -570,6 +588,7 @@ func _prepare_run() -> void:
 	ui.sheets.prepare(prefs.nozzle,_start)
 
 func _start() -> void:
+	wardrobe_entrance.stop()
 	ready_pending = false
 	xp_note = -1.0
 	xp_wait = 0.0
@@ -863,9 +882,11 @@ func _process(dt: float) -> void:
 	if state == "menu":
 		portrait_mix = lerpf(portrait_mix, 1.0 if inspection else 0.0, 1.0 - exp(-9.0*dt))
 		portrait_detail_mix = lerpf(portrait_detail_mix,float(ui.portrait_detail),1.0-exp(-10.0*dt))
+		wardrobe_entrance.advance(dt)
 		_menu_camera()
 		if inspection:
 			Cast.Wardrobe.inspect_pose(mannequin,clock)
+			wardrobe_entrance.pose()
 		else:
 			Cast.animate_hero(mannequin,clock,0,0,1,false)
 		if display_armed and not inspection:

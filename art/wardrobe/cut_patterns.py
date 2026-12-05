@@ -6,6 +6,7 @@ the hero's actual Godot shoulder, elbow, hip, knee, and ankle pivots.
 from math import cos, sin, tau, pi
 from pathlib import Path
 import json
+import sys
 
 import numpy as np
 from headwear import make as fit_headwear
@@ -423,6 +424,10 @@ def detail(w):
         for s in (-1,1):w.stitch(SECOND,[(s*.092,1.40),(s*.192,1.53)],radius=.009,lift=.042)
     elif k=='noir':
         w.lapels(SECOND,.129)
+        for side in (-1,1):
+            welt=[(side*.196,1.324),(side*.264,1.398)]
+            w.stitch(LINING,welt,radius=.009,lift=.012)
+            w.stitch(SHELL,[(x,y-.012) for x,y in welt],radius=.010,lift=.017)
         # A complete loose rear storm yoke and one asymmetric front gun flap.
         def cape(v,u):
             a=pi+u*pi
@@ -509,14 +514,15 @@ def detail(w):
         w.hem(1.285,.047,SECOND)
 
 
-def build_all():
+def build_all(styles=()):
     OUT.mkdir(parents=True,exist_ok=True)
-    write_weave(OUT)
+    if not styles:
+        write_weave(OUT)
     catalog=(ROOT/'wardrobe_catalog.gd').read_text(encoding='utf8').split('const OUTFITS :=',1)[1]
     choices,_=json.JSONDecoder().raw_decode(catalog.lstrip())
     for choice in choices:
         key=choice['id']
-        if key=='original':
+        if key=='original' or (styles and key not in styles):
             continue
         shell,secondary,trim=(choice[slot].lstrip('#') for slot in ('primary','secondary','trim'))
         suit=Garment(key)
@@ -535,4 +541,4 @@ def build_all():
 
 
 if __name__=='__main__':
-    build_all()
+    build_all(sys.argv[1:])

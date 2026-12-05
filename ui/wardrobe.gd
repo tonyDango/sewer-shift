@@ -98,6 +98,7 @@ func open() -> void:
 	_build()
 	_refresh()
 	samples[selection].grab_focus()
+	u.outfit_entrance_requested.emit(selection)
 
 func close() -> void:
 	var worn: Dictionary = Catalog.find_outfit(str(u.config.get("outfit", Catalog.DEFAULT_ID)))
@@ -195,17 +196,24 @@ func _flip() -> void:
 	facing_button.queue_redraw()
 
 func _toggle_zoom() -> void:
+	u.wardrobe_view_adjusted.emit()
 	zoom = not zoom
 	view_button.caption = "全身" if zoom else "近看"
 	view_button.queue_redraw()
 
 func _select(id: String) -> void:
 	u.click()
-	if id == selection:
-		return
-	selection = id
-	u.outfit_previewed.emit(id)
-	_refresh()
+	if id != selection:
+		selection = id
+		u.outfit_previewed.emit(id)
+		_refresh()
+	facing_back = false
+	facing_button.caption = "看背面"
+	facing_button.queue_redraw()
+	zoom = false
+	view_button.caption = "近看"
+	view_button.queue_redraw()
+	u.outfit_entrance_requested.emit(id)
 
 func _equip() -> void:
 	if selection == str(u.config.get("outfit", Catalog.DEFAULT_ID)):

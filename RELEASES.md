@@ -23,6 +23,7 @@
 | [v3.1](https://github.com/tonyDango/sewer-shift/releases/tag/v3.1) | 主菜单右侧增设五枚图标铭牌，设置改用拨片和带刻度的旋钮；菜单、改装卡和布样各有悬停反馈。新增随包发行的泵站专用正文、标题与数字字形。 | 按本版源码导出 |
 | [v3.2](https://github.com/tonyDango/sewer-shift/releases/tag/v3.2) | 统一鼠标悬停和键盘焦点显示，重绘“回”字。十套服装增加头饰，新制赤峡牛仔套装，收细颈部中段。 | 按本版源码导出 |
 | [v3.3](https://github.com/tonyDango/sewer-shift/releases/tag/v3.3) | 五种出勤喷头、六条通用回路、五张联动件、可试射的准备间、三段泄洪与朝向小地图。生存纪录按规则分栏。 | [公开试玩与测试记录](docs/validation/v3.3/README.md) |
+| [v3.4](https://github.com/tonyDango/sewer-shift/releases/tag/v3.4) | 更衣室十四套专属登场。侦探背身扶帽入袋转身，牛仔骑马甩绳越鞍落地，骑手压弯、消防索降、赤鲤展扇。点布样可重播，旋转和近看可打断。 | 按本版源码导出 · 公开试玩 |
 
 ## 两个含有不同构建的版本
 

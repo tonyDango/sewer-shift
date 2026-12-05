@@ -4,6 +4,8 @@ signal portrait_toggled(close: bool)
 signal portrait_turned(amount: float)
 signal portrait_faced(angle: float)
 signal outfit_previewed(id: String)
+signal outfit_entrance_requested(id: String)
+signal wardrobe_view_adjusted
 signal outfit_equipped(id: String)
 signal mode_changed(mode: String)
 signal start_requested
