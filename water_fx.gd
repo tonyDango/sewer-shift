@@ -14,7 +14,13 @@ var flashes: Array[Dictionary] = []
 var bonds: Array[Dictionary] = []
 var audio_slots: Array[AudioStreamPlayer] = []
 var next_slot := 0
-const BODY_HITS := [preload("res://audio/water_body_1.wav"),preload("res://audio/water_body_2.wav"),preload("res://audio/water_body_3.wav")]
+const CONTACT := {
+	"P":[preload("res://audio/contact_p0.wav"),preload("res://audio/contact_p1.wav")],
+	"L":[preload("res://audio/contact_l0.wav"),preload("res://audio/contact_l1.wav")],
+	"F":[preload("res://audio/contact_f0.wav"),preload("res://audio/contact_f1.wav")],
+	"I":[preload("res://audio/contact_i0.wav"),preload("res://audio/contact_i1.wav")],
+	"W":[preload("res://audio/contact_w0.wav"),preload("res://audio/contact_w1.wav")],
+}
 const BREAK_HIT = preload("res://audio/water_break.wav")
 var hit_voices: Array[AudioStreamPlayer] = []
 var break_voice: AudioStreamPlayer
@@ -139,27 +145,26 @@ func sound(id: String) -> void:
 	voice.volume_db = float(SHOT_VOLUME.get(id,-7.0))
 	voice.play()
 
-func confirm_hit(lethal: bool, sustained: bool) -> void:
+func confirm_hit(lethal: bool, sustained: bool,element: String="W") -> void:
 	if hit_voices.is_empty():
 		return
 	if lethal:
 		if burst_gap>0.0:
 			return
 		burst_gap = 0.09
-		contact_gap = 0.045
-		laser_contact_gap = 0.15
-		break_voice.volume_db = -7.0
+		contact_gap = 0.0
+		laser_contact_gap = 0.0
+		break_voice.volume_db = -12.0
 		break_voice.pitch_scale = rng.randf_range(0.97,1.025)
 		break_voice.play()
-		return
 	if contact_gap>0.0 or (sustained and laser_contact_gap>0.0):
 		return
-	contact_gap = 0.035
+	contact_gap = 0.065
 	laser_contact_gap = 0.15
 	var voice := hit_voices[hit_slot]
 	hit_slot = 1-hit_slot
-	hit_variant = (hit_variant+rng.randi_range(1,2))%BODY_HITS.size()
-	voice.stream = BODY_HITS[hit_variant]
+	hit_variant = 1-hit_variant
+	voice.stream = CONTACT.get(element,CONTACT.W)[hit_variant]
 	voice.volume_db = -10.0 if sustained else -7.5
 	voice.pitch_scale = rng.randf_range(0.982,1.025)
 	voice.play()

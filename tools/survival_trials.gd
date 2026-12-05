@@ -47,12 +47,14 @@ func run() -> void:
 func trial(seed_id: int) -> void:
 	game._menu()
 	game._select_mode("shooter")
-	game.prefs.nozzle=weapon
 	game.prefs.run_seed=seed_id
 	game._start()
 	game.set_process(false)
 	f.set_physics_process(false)
-	wanted={"P":["PB","G0","GB","PB2","JP","PA","PK"],"L":["LB","R0","RB","LB2","JL","LA","LK"],"F":["FA","H0","HA","FA2","JF","FB","FK"],"I":["IA","O0","OA","IA2","JI","IB","IK"],"W":["WA","D0","DA","WA2","JW","WB","WK"]}[weapon]
+	wanted={"P":["PB","G0","GB","PB2","JP","PA","PK"],"L":["LB","R0","RB","LB2","JL","LA","LK"],"F":["FA","H0","HA","FA2","JF","FB","FK"],"I":["IA","O0","OA","IA2","JI","IB","IK"],"W":["WA","D0","DA","WA2","JW","WB","WK"],"T":[],"S":[]}[weapon]
+	wanted=[weapon+"0",weapon+"E",weapon+"Q",weapon+"X"]+wanted if weapon in ["P","L","F","I","W"] else wanted
+	if weapon=="T": wanted=["D0","DX","R0","RE","M0","MQ","DA","DB","RB","RA","MK","RK"]
+	if weapon=="S": wanted=["H0","HE","O0","OX","G0","GA","GB","HA","HB","OA","OK","HK"]
 	won=false
 	first_boss_at=-1
 	boss_time=-1
@@ -64,9 +66,16 @@ func trial(seed_id: int) -> void:
 		frame+=1
 		if not f.running:
 			if f.chosen_ids.is_empty(): break
+			if f.level<7 and f.deck.rerolls>0 and not wanted.any(func(id): return id in f.chosen_ids): f.redraw_hand()
 			var choice:String=f.chosen_ids[0]
 			var priority:=wanted+["supply_med","H0","HA","M0","R0"]
-			if defensive: priority=["supply_med","H0","HA","M0","HB","HK"]+wanted
+			if defensive:
+				priority=(["supply_med"] if f.hp<f.max_hp*.68 else [])+wanted+["H0","G0","HA","M0"]
+			if not f.stacks.has(weapon+"0"):
+				for candidate in f.chosen_ids:
+					if candidate.left(1) not in ["P","L","F","I","W"]:
+						choice=candidate
+						break
 			for id in priority:
 				if id in f.chosen_ids:
 					choice=id
@@ -80,9 +89,12 @@ func trial(seed_id: int) -> void:
 			var best:=INF
 			var nearest=null
 			var boss=false
+			var crown=null
 			for m in f.mobs:
 				if m.hp<=0: continue
-				if m.kind==4: boss=true
+				if m.kind==4:
+					boss=true
+					crown=m
 				var d:float=m.body.position.distance_to(f.hero.position)
 				if d<best:
 					best=d
@@ -94,7 +106,8 @@ func trial(seed_id: int) -> void:
 			move_input.clear()
 			if nearest:
 				var at:Vector3=water.rig.muzzle()
-				var target:Vector3=water.center(nearest)
+				var priority_target=crown if crown!=null and best>3.5 and water.solid(at,water.center(crown)).is_empty() else nearest
+				var target:Vector3=water.center(priority_target)
 				var d:Vector3=at.direction_to(target)
 				f.view_forward=Vector3(d.x,0,d.z).normalized()
 				water.set_ray(at,d)
@@ -119,19 +132,29 @@ func trial(seed_id: int) -> void:
 				if absf(sx)>.22: move_input.append("move_right" if sx>0 else "move_left")
 				if absf(sy)>.22: move_input.append("move_up" if sy>0 else "move_down")
 				for key in move_input: Input.action_press(key)
-				if defensive and f.field.id=="" and not f.evade.busy() and (f.hazards.waves.size() or best<5): f.field.start_jump()
+				if defensive and f.field.id=="" and not f.evade.busy():
+					for wave in f.hazards.waves:
+						var gap:float=spot.distance_to(wave.center)-wave.radius
+						if not wave.resolved and gap>0 and gap<wave.speed*.40: f.field.start_jump()
 				if (best<2.1 or (defensive and incoming())) and frame-evade_frame>=21:
 					if f.evade.begin(f): evade_frame=frame
+				elif defensive and water.ammo>0 and water.ammo<=water.capacity/2 and water.reload_elapsed<0 and best>3 and not water.loaded_e:
+					water.reload(f)
 				elif best<(5.0 if defensive else 3.5) and f.q_cd<=0: water.cast(f,"q")
 				elif water.pulse_left>0 or f.ult>=100: water.cast(f,"r")
 				elif f.e_cd<=0 and best<12:
 					water.set_ray(at,at.direction_to(nearest.body.position))
 					water.cast(f,"e")
-			Input.action_press("fire")
+			if best>6 and weapon in ["S","I","W","L"]:
+				Input.action_press("aim")
+			else: Input.action_release("aim")
+			if water.reload_elapsed<0:
+				Input.action_press("fire")
+			else: Input.action_release("fire")
 		f._physics_process(1.0/30)
 		if frame%120==0: await physics_frame
 	for key in move_input+["fire","aim"]: Input.action_release(key)
-	out.store_line(JSON.stringify({"seed":seed_id,"gun":weapon,"win":won,"time":f.clock,"level":f.level,"kills":f.kills,"boss_ttk":boss_time,"reloads":f.water.complete_reloads,"ultimates":Array(f.water.activations)}))
+	out.store_line(JSON.stringify({"seed":seed_id,"gun":weapon,"win":won,"time":f.clock,"level":f.level,"kills":f.kills,"boss_ttk":boss_time,"build":f.stacks.keys(),"reloads":f.water.complete_reloads,"ultimates":Array(f.water.activations)}))
 	out.flush()
 
 func incoming() -> bool:

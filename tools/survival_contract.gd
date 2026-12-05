@@ -215,7 +215,9 @@ func appendix() -> void:
 				w.mod_times.first=3
 				w.fire(f)
 				var total:float=2*base-m.hp-f.mobs[1].hp
-				check(absf(total-52.6795)<.001,"附录贯流 52.68 实测 %f"%total)
+				# The focused water hammer adds a 30-point burst to each of the two pierced targets.
+				check(absf(total-60.0-52.6795)<.001,"贯流校准与两次水锤实测 %f"%total)
+				check(float(w.damage_totals.get("水锤",0))>=60,"水锤命中两人")
 	start_gun("P")
 	await physics_frame
 	for m in f.mobs: m.body.position=Vector3(14,0,10)

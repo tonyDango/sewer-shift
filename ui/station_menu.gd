@@ -294,8 +294,8 @@ func _restore(name: String) -> void:
 # ---------------------------------------------------------------- quick reference
 
 const KEYS_SHOOTER := [
-	["左键", "射水，按住连发"], ["右键", "开镜；蓄满打出聚焦射击"], ["R", "换水匣"],
-	["Q", "滑行 / 再按回锚"], ["E", "分流闸"], ["X", "分段泄洪 · 可按三次"]]
+	["左键", "按住连发，水枪第五次命中会溅射"], ["右键", "开镜蓄满后，命中会标记敌人"], ["R", "换水匣"],
+	["Q", "冲撞 / 再按折返"], ["E", "轰击准星，打中标记会加快 Q"], ["X", "连续攻击，可升级为自动释放"]]
 const KEYS_RUSH := [
 	["左键", "四段普攻；空中下砸；破势时近身处决"], ["右键", "点按弹刀，按住防御"],
 	["Q / E", "破流钻击 / 翻潮剪"], ["R", "满压大招"], ["中键", "锁定"], ["V", "第一 / 第三人称"]]
@@ -341,7 +341,8 @@ func show_records(origin: String) -> void:
 	var rec: Dictionary = u.records
 	var p: Control = u.panel(u.stage, Rect2(46, 44, 640, 560), "纪录")
 	u.title(p, Rect2(34, 112, 280, 30), "水枪生存", 20, Style.CREAM)
-	u._label(p,Rect2(34,384,552,50),"旧规则　%s　清除 %d　通关 %d"%[u._time(float(rec.get("old_time",0))),int(rec.get("old_kills",0)),int(rec.get("old_wins",0))],15,Style.DIM)
+	u._label(p,Rect2(34,365,560,32),"上版生存　%s　清除 %d　通关 %d"%[u._time(float(rec.get("v2_time",0))),int(rec.get("v2_kills",0)),int(rec.get("v2_wins",0))],15,Style.DIM)
+	u._label(p,Rect2(34,406,552,32),"旧规则　%s　清除 %d　通关 %d"%[u._time(float(rec.get("old_time",0))),int(rec.get("old_kills",0)),int(rec.get("old_wins",0))],15,Style.DIM)
 	var best_rush := float(rec.get("rush7_best", 0.0))
 	_stat(p, 34, 156, "最长坚守", u._time(float(rec.get("time", 0.0))))
 	_stat(p, 34, 222, "单局最多清除", str(int(rec.get("kills", 0))))

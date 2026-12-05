@@ -3,7 +3,7 @@ extends Node3D
 const ICE := Color("#8ae7ff")
 const RAIL := Color("#9af9db")
 const FLAME := Color("#ff7724")
-const ELECTRIC := Color("#e4c4ff")
+const ELECTRIC := Color("#ffdc35")
 var rng := RandomNumberGenerator.new()
 var flame_cloud := MultiMesh.new()
 var embers: Array[Dictionary] = []

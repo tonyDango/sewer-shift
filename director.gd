@@ -281,9 +281,9 @@ func start_run(value: Dictionary, selected_mode: String = "shooter") -> void:
 	rng.seed=run_seed
 	deck_rng.seed=run_seed
 	spawn_serial=0
-	var nozzle_id:=str(value.get("nozzle","W"))
-	if nozzle_id not in WaterBuilds.NOZZLES: nozzle_id="W"
-	stacks[nozzle_id+"0"]=1
+	# A normal sortie starts with the stock water pistol and no drafted cards.
+	var fixture:=str(value.get("nozzle","W")) if practice else ""
+	if fixture in WaterBuilds.NOZZLES: stacks[fixture+"0"]=1
 	water=preload("res://water_combat.gd").new()
 	water.start(self)
 	if practice:
@@ -294,7 +294,7 @@ func start_run(value: Dictionary, selected_mode: String = "shooter") -> void:
 		ult=100
 		return
 	# Start with a visible firing lane and an open side for the first dodge.
-	var opening := [0,0,1,0,3]
+	var opening: Array=[[0,0,1,0,3],[1,0,0,1,0],[0,3,0,1,0]][rng.randi_range(0,2)]
 	var offset := [-0.38,0.03,0.36,1.73,1.95]
 	for i in opening.size():
 		_spawn_at(opening[i],facing.rotated(Vector3.UP,offset[i])*rng.randf_range(8.5,11.0))
@@ -363,6 +363,7 @@ func _offer_if_ready() -> void:
 	var cards: Array
 	if is_shooter():
 		xp_next = SurvivalTide.xp_cost(level)
+		hp=minf(max_hp,hp+max_hp*.16)
 		cards=_deal(false)
 	else:
 		xp_next = floorf(8.0 + level * 4.0 + pow(level, 1.4))
@@ -993,9 +994,14 @@ func skill_evades() -> bool:
 func _take_damage(amount: float, pierce_dodge: bool = false, toward_source := Vector3.ZERO, source=null) -> void:
 	if duel.execution_target != null or invuln > 0 or grace_time > 0 or not running or skill_evades() or (evade.invincible() and not pierce_dodge):
 		return
-	invuln = 0.72
+	invuln = 1.05 if is_shooter() else .72
 	var absorbed := shield
 	if is_shooter():
+		if water.guard_buffer>0 and water.guard_end>clock:
+			var blocked:=minf(water.guard_buffer,amount)
+			water.guard_buffer-=blocked
+			amount-=blocked
+			absorbed=blocked>0 or shield
 		if shield: amount=maxf(0,amount-20)
 		shield=false
 		hp=maxf(0,hp-amount)
@@ -1136,7 +1142,11 @@ func _wants_attack(mob: Mob, distance: float) -> bool:
 	for other in mobs:
 		if other.hp > 0.0 and not other.move.is_empty():
 			busy += 1
-	return busy < (2 if wave == 0 else (3 if wave < 3 else 4))
+	var slots:=2 if wave<2 else 3
+	if hp<max_hp*.35 or tide.active_crown!=null: slots=2
+	# A lingering wave or a volley already in flight still needs a dodge lane.
+	var live_pressure:=mini(2,hazards.waves.size()+hazards.jets.size()+int(shots.size()>=3))
+	return busy+live_pressure<slots
 
 func _begin_enemy_attack(mob: Mob) -> void:
 	mob.body.set_meta("seen_windup",0.0)
@@ -1173,7 +1183,7 @@ func _begin_enemy_attack(mob: Mob) -> void:
 			mob.landing=mob.target-mob.attack_dir*space
 	mob.landing = _bound(mob.landing,LIMIT-mob.size*0.48)
 	mob.body.rotation.y = atan2(mob.attack_dir.x,mob.attack_dir.z)
-	next_enemy_commit = clock + (0.35 if wave == 0 else (0.25 if wave < 3 else 0.19))
+	next_enemy_commit = clock + (.90 if hp<max_hp*.35 else (.67 if wave<2 else .48))
 	_show_enemy_beat(mob)
 	EnemyVisual.pose(mob.body,mob.move,0.0,0,0.0)
 

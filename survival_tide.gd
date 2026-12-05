@@ -22,6 +22,8 @@ const SAFE_DISTANCE := 10.0
 var countdown := 0.0
 var next_body := 0.0
 var packet_index := 0
+var pack_bag: Array = []
+var bag_chapter := -1
 var packet: Array = []
 var cursor := 0
 var primary := -1
@@ -48,6 +50,8 @@ static func xp_cost(level: int) -> float:
 	return floorf(10.0 + 4.6*prior + 1.60*pow(prior,1.25))
 
 func reset() -> void:
+	pack_bag.clear()
+	bag_chapter=-1
 	countdown = 3.0
 	packet = []
 	cursor = 0
@@ -115,18 +119,30 @@ func tick(fight, dt: float) -> void:
 	var chapter: Dictionary = CHAPTERS[fight.wave]
 	var recovering := fmod(fight.clock-float(chapter.at),42.0) >= 32.0
 	var cap := int(chapter.cap) - (4 if recovering else 0)
+	if active_crown != null:
+		cap=mini(cap,9+fight.wave)
 	countdown -= dt
 	if cursor >= packet.size() and countdown <= 0.0:
 		var packs: Array = chapter.packs
-		packet = packs[packet_index%packs.size()]
+		if bag_chapter!=fight.wave or pack_bag.is_empty():
+			bag_chapter=fight.wave
+			pack_bag=range(packs.size())
+			for j in range(pack_bag.size()-1,0,-1):
+				var k:int=fight.rng.randi_range(0,j)
+				var old=pack_bag[k]
+				pack_bag[k]=pack_bag[j]
+				pack_bag[j]=old
+		packet = packs[pack_bag.pop_back()]
+		if fight.hp < fight.max_hp*.32:
+			packet=packet.slice(0,maxi(2,packet.size()-1))
 		primary = _choose_entry(fight,false)
 		flank = _choose_entry(fight,true)
 		split = fight.wave > 0 and packet_index%3 != 0 and not recovering
 		packet_index += 1
 		cursor = 0
 		next_body = 0.0
-		if recovering: packet = packet.slice(0,2)
-		countdown = float(chapter.interval)*(1.55 if recovering else 1.0)
+		if recovering or active_crown != null: packet = packet.slice(0,2)
+		countdown = float(chapter.interval)*(2.0 if active_crown != null else (1.55 if recovering else 1.0))
 	if cursor >= packet.size(): return
 	next_body -= dt
 	if next_body > 0.0: return

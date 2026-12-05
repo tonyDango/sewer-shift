@@ -42,7 +42,7 @@ var state: String = "menu":
 # Automated UI captures run beside a live desktop and must never grab the cursor.
 var free_cursor := OS.get_cmdline_user_args().has("--free-cursor")
 var prefs := {"nozzle":"W","accent": 0, "shake": true, "auto": false, "volume": 0.72, "music_volume": 0.78, "outfit": Catalog.DEFAULT_ID, "first_person": false, "sensitivity": 1.0}
-var records := {"ruleset_version":2,"old_time":0.0,"old_kills":0,"old_wins":0,"time": 0.0, "kills": 0, "wins": 0, "rush_cleared": 0, "rush_best": 0.0, "rush_wins": 0, "rush7_best": 0.0, "rush7_wins": 0}
+var records := {"ruleset_version":3,"v2_time":0.0,"v2_kills":0,"v2_wins":0,"old_time":0.0,"old_kills":0,"old_wins":0,"time": 0.0, "kills": 0, "wins": 0, "rush_cleared": 0, "rush_best": 0.0, "rush_wins": 0, "rush7_best": 0.0, "rush7_wins": 0}
 var camera := Camera3D.new()
 var menu_air: Environment
 var ui = Interface.new()
@@ -145,7 +145,7 @@ func _ready() -> void:
 	ui.mode_changed.connect(_select_mode)
 	ui.start_requested.connect(_prepare_run)
 	ui.redraw_requested.connect(fight.redraw_hand)
-	ui.nozzle_selected.connect(func(id): prefs.nozzle=id; _save(); _prepare_run())
+	ui.nozzle_selected.connect(func(id): prefs.nozzle=id; ui.sheets.prepare(id,_start,true))
 	ui.training_requested.connect(func(): fight.practice=true; _start())
 	ui.restart_requested.connect(_start)
 	ui.pause_requested.connect(_pause)
@@ -218,10 +218,12 @@ func _load_prefs() -> void:
 			prefs[key] = config.get_value("settings", key, prefs[key])
 		for key in records:
 			records[key] = config.get_value("records", key, records[key])
-		if config.get_value("records","ruleset_version",1)!=2:
+		var previous_rules:=int(config.get_value("records","ruleset_version",1))
+		if previous_rules<3:
 			for key in ["time","kills","wins"]:
-				records["old_"+key]=records[key]
+				records[("v2_" if previous_rules==2 else "old_")+key]=records[key]
 				records[key]=0
+			records.ruleset_version=3
 	prefs.nozzle={"bore":"W","ember":"F","frost":"I"}.get(prefs.nozzle,prefs.nozzle)
 	if prefs.nozzle not in ["P","L","F","I","W"]: prefs.nozzle="W"
 	prefs.accent = clampi(int(prefs.accent), 0, 2)
@@ -615,16 +617,18 @@ func _start() -> void:
 	fight.start_run(prefs, mode)
 	_set_layers(fight.hero, BODY_LAYER)
 	_apply_perspective()
-	announced_wave = ""
+	announced_wave = "汛段 1/6 · 支渠渗漏" if mode=="shooter" else ""
 	rumble = 0.0
 	_game_camera(0.0, true)
 	ui.latest = fight.snapshot()
 	ui.show_hud()
+	if mode=="shooter":
+		ui.show_notice("试射 · "+fight.water.Builds.NAMES[fight.water.nozzle] if fight.practice else "基础水枪　·　升级时选择打法")
 
 func _pause() -> void:
 	if fight.practice:
 		_menu()
-		_prepare_run()
+		ui.sheets.prepare(prefs.nozzle,_start,true)
 		return
 	if state != "play":
 		return

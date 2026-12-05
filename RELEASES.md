@@ -24,6 +24,7 @@
 | [v3.2](https://github.com/tonyDango/sewer-shift/releases/tag/v3.2) | 统一鼠标悬停和键盘焦点显示，重绘“回”字。十套服装增加头饰，新制赤峡牛仔套装，收细颈部中段。 | 按本版源码导出 |
 | [v3.3](https://github.com/tonyDango/sewer-shift/releases/tag/v3.3) | 五种出勤喷头、六条通用回路、五张联动件、可试射的准备间、三段泄洪与朝向小地图。生存纪录按规则分栏。 | [公开试玩与测试记录](docs/validation/v3.3/README.md) |
 | [v3.4](https://github.com/tonyDango/sewer-shift/releases/tag/v3.4) | 更衣室十四套专属登场。侦探背身扶帽入袋转身，牛仔骑马甩绳越鞍落地，骑手压弯、消防索降、赤鲤展扇。点布样可重播，旋转和近看可打断。 | 按本版源码导出 · 公开试玩 |
+| [v3.5](https://github.com/tonyDango/sewer-shift/releases/tag/v3.5) | 基础水枪出勤，升级时随机三选一。元素、无元素和混搭都可改造 Q、E、X。加入实体毒胶、附身元素效果、分材质命中音和低血红边。 | [公开试玩与验证](docs/validation/v3.5/README.md) |
 
 ## 两个含有不同构建的版本
 

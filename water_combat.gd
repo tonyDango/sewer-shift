@@ -1,11 +1,10 @@
-extends "res://nozzle_combat.gd"
+extends "res://element_skills.gd"
 
 const Builds=preload("res://water_builds.gd")
 const Rig=preload("res://water_rig.gd")
 const Effects=preload("res://water_fx.gd")
 const SPEC:=Builds.SHOTS
 var rig:=Rig.new()
-var nozzle: String
 var ammo:=24
 var capacity:=24
 var shots_fired:=0
@@ -39,6 +38,9 @@ var preview_marker: MeshInstance3D
 var preview_time:=0.0
 var route_snapshot:=[]
 var last_log_flush:=0.0
+var salvage:=0
+var prepared_focus:=false
+var recoverable:=0.0
 var complete_reloads:=0
 var activations:=PackedFloat32Array()
 var previous_input:=[]
@@ -47,6 +49,7 @@ var stick_epoch:=0
 func start(fight) -> void:
 	f=fight
 	nozzle=Builds.nozzle(f.stacks)
+	if nozzle.is_empty(): nozzle="W"
 	sphere.radius=.18
 	capsule.radius=.30
 	capsule.height=1.65
@@ -62,7 +65,7 @@ func start(fight) -> void:
 	if not f.practice:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://runs"))
 		run_log=FileAccess.open("user://runs/%s-%s.jsonl"%[Time.get_unix_time_from_system(),f.run_seed],FileAccess.WRITE)
-	log_event("start",{"ruleset_version":2,"seed":str(f.run_seed),"nozzle":nozzle})
+	log_event("start",{"ruleset_version":3,"seed":str(f.run_seed),"nozzle":nozzle})
 	suspend()
 
 func suspend() -> void:
@@ -85,6 +88,17 @@ func muzzle() -> Vector3:
 	return end
 
 func grant(_fight,id: String) -> void:
+	if Builds.is_mutation(id): notice(Builds.description(id))
+	if id.ends_with("0") and Builds.route(id) in Builds.NOZZLES:
+		nozzle=Builds.route(id)
+		f.evade.echo.reset()
+		rig.set_nozzle(nozzle)
+		pump_hits=0
+		notice("已装上"+Builds.NAMES[nozzle])
+		ammo=capacity
+		reload_elapsed=-1
+		effective=false
+		focus=0
 	match id:
 		"RA":
 			capacity=24+int(Tuning.RA.extra)
@@ -108,6 +122,30 @@ func active(key: String) -> bool: return float(mod_times.get(key,-1))>f.clock
 
 func pickup(value: int) -> void:
 	log_event("pickup",{"xp":value,"level":f.level,"health":f.hp,"ammo":ammo})
+	salvage+=value
+	if salvage>=18:
+		var kits:=floori(salvage/18.0)
+		if has("GZ"):
+			var launch:Vector3=f.hero.position+Vector3.UP*1.25
+			for m in nearby(launch,12).slice(0,int(f.stacks.GZ)):
+				viz.line(launch,center(m),Visuals.RAIL,.15,.2)
+				damage(m,34,"回收鱼雷",root_id,"W")
+		salvage%=18
+		f.hp=minf(f.max_hp,f.hp+kits*(16 if has("G0") else 11))
+	collected+=value
+	if collected>=6:
+		var batches:=mini(3,collected/6)
+		collected%=6
+		f.q_cd=maxf(0,f.q_cd-.7*batches)
+		charge(1.5*batches,"拾取")
+		if active("recover") and recoverable>0:
+			var heal:=minf(recoverable,8.0*batches if active("rescue_step") else 3.0*batches)
+			f.hp=minf(f.max_hp,f.hp+heal)
+			recoverable-=heal
+		if active("rescue_step") and active("hurt") and not active("rescue_rest"):
+			f.hp=minf(f.max_hp,f.hp+5)
+			mod_times.rescue_rest=f.clock+6
+			notice("冲出去捡经验，恢复生命")
 	if has("GA"):
 		xp_bank+=value
 		var ask:=floori(xp_bank/float(Tuning.GA.xp))
@@ -138,16 +176,30 @@ func injury_details(direction: Vector3,source) -> Dictionary:
 
 func hurt(amount: float,shielded: bool) -> void:
 	interaction=f.clock
-	if amount>0: mod_times.hurt=f.clock+Tuning.HB.window
+	if amount>0:
+		recoverable=minf(f.max_hp*.32,recoverable+amount*.69)
+		mod_times.recover=f.clock+9.0
+		mod_times.hurt=f.clock+Tuning.HB.window
 	if shielded:
+		if has("HZ") and not active("armor_vent"):
+			mod_times.armor_vent=f.clock+3
+			var tier:=int(f.stacks.HZ)
+			var origin:Vector3=f.hero.position+Vector3.UP
+			viz.splash(origin,3+tier,Visuals.RAIL)
+			for m in nearby(origin,3+tier).slice(0,2+tier):
+				damage(m,40,"反冲护甲",root_id,"W")
 		mod_times.shield=f.clock+Tuning.HA.cooldown
 		if has("JF") and not active("apron"):
 			mod_times.apron=f.clock+Tuning.JF.cooldown
 			for m in nearby(f.hero.position+Vector3.UP,Tuning.JF.radius).slice(0,Tuning.JF.limit): heat(m,Tuning.JF.layers,"联动燃烧",root_id)
 
 func perfect() -> void:
+	if reload_elapsed>=0: reload_elapsed=minf(reload_length,reload_elapsed+.5)
 	if f.clock-last_perfect>=5 and pulse_left==0:
 		last_perfect=f.clock
+		if has("MZ"):
+			collect_along(f.hero.position,f.hero.position,4+int(f.stacks.MZ)*2)
+			f.e_cd=maxf(0,f.e_cd-2)
 		charge(3,"完美闪避")
 
 func reload_progress() -> float:
@@ -173,6 +225,14 @@ func finish_reload() -> void:
 	fx.sound("lock")
 	log_event("reload_full",{"effective":effective,"capacity":capacity})
 	if effective:
+		prepared_focus=has("O0")
+		if nozzle=="W": pump_hits=4
+		if recoverable>0 and active("recover"):
+			var mend:=minf(8,recoverable)
+			f.hp=minf(f.max_hp,f.hp+mend)
+			recoverable-=mend
+		loaded_e=true
+		notice("换水成功，下一次 E 更强")
 		mod_times.first=f.clock+Tuning.RB.window
 		mod_times.ratchet=f.clock+Tuning.RK.window
 		if has("HB") and active("hurt") and not active("bandage"):
@@ -196,12 +256,39 @@ func apply_direct(m,shot: Dictionary,base: float,pierce: float) -> void:
 	if until(m,"buoy_mark")>f.clock:
 		damage(m,Tuning.DK.damage,"标线",shot.root)
 		m.body.set_meta("buoy_mark",-10)
+	if shot.focus and has("O0") and m.hp>0: damage(m,34 if precise else 18,"瞄准",shot.root)
 	if precise and has("OK") and not shot.echo:
 		shot.echo=true
 		echoes.append({"a":shot.a,"d":shot.d,"time":f.clock+Tuning.OK.delay,"root":shot.root})
 
+var pump_hits:=0
+
 func qualified(s: Dictionary,m) -> void:
 	direct_pressure(s.cost)
+	if nozzle=="W":
+		pump_hits+=1
+		if pump_hits>=5 or s.focus:
+			pump_hits=0
+			var impact:=center(m)
+			viz.splash(impact,2.9,Visuals.RAIL)
+			for foe in nearby(impact,2.9).slice(0,5):
+				damage(foe,30,"水锤",s.root,"W")
+				if foe.hp>0 and foe.kind!=4:
+					var direction:Vector3=f.hero.position.direction_to(foe.body.position)
+					foe.shove+=Vector3(direction.x,0,direction.z)*5.5
+	if has("RZ") and s.first and not s.get("burst",false):
+		s.burst=true
+		var radius:=2.1+.75*int(f.stacks.RZ)
+		viz.splash(center(m),radius,Visuals.RAIL)
+		for enemy in nearby(center(m),radius).slice(0,5):
+			damage(enemy,32,"爆裂首发",s.root,"W")
+	if has("OZ") and s.focus and not active("lens_reclaim"):
+		mod_times.lens_reclaim=f.clock+2
+		collect_along(m.body.position,m.body.position,2+2*int(f.stacks.OZ))
+		charge(4,"瞄点回收")
+	if s.focus and m.hp>0:
+		m.body.set_meta("scope_mark",f.clock+4)
+		fx.show_mark(m.body,m.size,4)
 	if s.ratchet and has("RK") and not active("rk_cd"):
 		f.e_cd=maxf(0,f.e_cd-Tuning.RK.reduce)
 		mod_times.rk_cd=f.clock+Tuning.RK.cooldown
@@ -242,7 +329,7 @@ func fire(_fight) -> bool:
 			fx.sound("flame")
 		_:
 			var reach:=float(SPEC[nozzle][3])
-			var count: int=(3 if has("WA") else 2) if nozzle=="W" else 1
+			var count: int=(3 if has("WA") else (2 if has("W0") else 1)) if nozzle=="W" else 1
 			hits=line_targets(a,d,reach).slice(0,count)
 			var end:=a+d*ray_length(a,d,reach)
 			if nozzle!="W" and hits.size(): end=a+d*Target.hit_distance(hits[0].body,a,d,.03)
@@ -256,6 +343,7 @@ func fire(_fight) -> bool:
 		var rate:=1.0
 		if nozzle=="W": rate=[1.0,Tuning.WA.second if has("WA") else Tuning.W0.second,Tuning.WA.third][i]
 		apply_direct(m,s,SPEC[nozzle][2],rate)
+		if nozzle=="W": wet(m)
 		if nozzle=="F": heat(m,1,"燃烧",s.root)
 		if nozzle=="I":
 			if until(m,"shell")>=f.clock: shatter(m,d,s.focus,s.root)
@@ -263,12 +351,15 @@ func fire(_fight) -> bool:
 	if hits.size():
 		qualified(s,hits[0])
 		if nozzle=="L":
+			shock(hits[0])
 			electric+=1+int(has("LB2") and s.focus)+int(has("JL") and s.first)
 			if electric>=3:
 				electric-=3
 				fx.sound("arc")
 				chain(hits[0],s.root,false)
 	if nozzle=="W":
+		for rear in hits.slice(1):
+			if rear.hp>0 and rear.kind!=4: rear.shove+=Vector3(d.x,0,d.z).normalized()*3.5
 		if has("WA2") and s.focus and hits.size()>=2: damage(hits[1],Tuning.WA2.damage,"校准",s.root)
 		if has("JW") and hits.size()>=2 and buoy.size() and f.clock>=jw_ready:
 			var end: Vector3=a+d*Target.hit_distance(hits.back().body,a,d,.03)
@@ -303,7 +394,7 @@ func cast(_fight,id: String) -> bool:
 				var input:=Input.get_vector("move_left","move_right","move_up","move_down")
 				var flat: Vector3=f._view_direction()
 				var axis:=flat.cross(Vector3.UP)*input.x-flat*input.y if input.length_squared()>.01 else flat
-				target=here+axis.normalized()*(4.2+float(Tuning.MB.extra) if has("MB") else 4.2)
+				target=here+axis.normalized()*(4.2+(float(Tuning.MB.extra) if has("MB") else 0.0)+(2.4 if has("IQ") or has("MQ") else 0.0))
 			target=f._bound(target,f.LIMIT-.5)
 			target.y=here.y
 			target=grounded_dash(here,target)
@@ -311,14 +402,17 @@ func cast(_fight,id: String) -> bool:
 				notice("回程受阻")
 				return false
 			root_id+=1
+			mod_times.rescue_step=f.clock+2.5
+			dash_victims.clear()
 			dash_from=here
 			dash_to=target
 			dash_duration=.25 if returning else .28
 			dash_elapsed=0
+			f.invuln=maxf(f.invuln,dash_duration)
 			if returning: replace_mark(anchor)
 			else:
 				f.q_cd=8
-				anchor={"at":here,"end":f.clock+2.2,"visual":marker(here+Vector3.UP*.09,.48,Visuals.RAIL)}
+				anchor={"at":here,"end":f.clock+2.2,"visual":viz.field_prop("anchor",here,.5)}
 				if has("FA2"):
 					var burnt:=0
 					for m in nearby(here+Vector3.UP,Tuning.FA2.radius):
@@ -333,55 +427,50 @@ func cast(_fight,id: String) -> bool:
 			fx.sound("dash")
 		"e":
 			if f.e_cd>0: return false
-			var h:=ground_aim(a,d,18)
+			if skill_element("E") in ["R","H"]:
+				root_id+=1
+				field_e(a,d,loaded_e)
+				loaded_e=false
+				f.e_cd=9
+				lock=.22
+				fx.sound("control")
+				log_event("active",{"key":"e","root":root_id})
+				return true
+			var h:=aim_floor(a,d,18)
 			if h.is_empty():
-				notice("闸位受阻")
+				notice("E 需要瞄准敌人或地面")
 				return false
 			f.e_cd=11
 			lock=.20
 			root_id+=1
 			var at: Vector3=h.position
 			replace_mark(gate)
-			gate={"at":at,"end":f.clock+3,"visual":marker(at+Vector3.UP*.06,3.2,Color("#7fcabf"))}
-			if has("D0"):
-				replace_mark(buoy)
-				var point:=at+Vector3.UP
-				buoy={"at":point,"base":at,"end":f.clock+6,"next":f.clock+1,"root":root_id,"count":0,"visual":marker(point,.23,Color("#f4bb74"),true)}
-			var hits:=nearby(at,3.2,[],true).slice(0,6)
-			for i in hits.size():
-				var m=hits[i]
-				damage(m,12,"分流闸",root_id)
-				if m.hp<=0: continue
-				if nozzle=="F": heat(m,1,"闸热",root_id)
-				if nozzle=="L" and i<3: m.body.set_meta("conductor",f.clock+3)
-				if nozzle=="I":
-					if m.kind not in [2,4,6] and until(m,"shell")>=f.clock and not m.body.get_meta("extended_shell",false):
-						m.body.set_meta("shell",until(m,"shell")+.35)
-						m.body.set_meta("extended_shell",true)
-					if i<int(Tuning.IB2.limit) and has("IB2"): cold(m)
-				if m.kind!=4:
-					var target:=at
-					if nozzle=="W":
-						var side:=Vector3(d.x,0,d.z).normalized()
-						target=at+side*(m.body.position-at).dot(side)
-					var before:Vector3=m.body.position
-					var after:=before.move_toward(target,.6 if m.kind in [2,6] else 1.2)
-					m.body.position=before.lerp(after,travel(before+Vector3.UP*.86,after+Vector3.UP*.86,capsule))
+			var radius:=4.65 if loaded_e else 3.55
+			gate={"at":at,"end":f.clock+3,"visual":viz.field_prop("gate",at,radius)}
+			strike_e(at,radius,loaded_e)
+			loaded_e=false
+			deploy_buoy(at)
 			for p in pools:
 				if p.ult or p.at.distance_to(at)>3.2 or not accessible(at,p.at): continue
 				var extra:=1.0 if has("PK") and not p.extended else 0.0
 				p.end=minf(p.limit,p.end+.5+extra)
 				if extra: p.extended=true
-			viz.nova(at,3.2,Visuals.RAIL)
 			fx.sound("control")
 		"r":
+			if Builds.mutation(f.stacks,"X")!="":
+				if not release_storm(a,d): return false
+				lock=.22
+				recoil=1
+				activations.append(f.clock)
+				log_event("active",{"key":"r","root":root_id,"evolved":true})
+				return true
 			if pulse_left==0 and f.ult<100: return false
 			if pulse_left>0 and (f.clock<pulse_next or f.clock>pulse_end): return false
 			var h:={}
 			if nozzle=="P":
-				h=ground_aim(a,d,22)
+				h=aim_floor(a,d,22)
 				if h.is_empty():
-					notice("泄洪落点受阻")
+					notice("X 需要瞄准敌人或地面")
 					return false
 			if pulse_left==0:
 				f.ult=0
@@ -408,7 +497,7 @@ func cast(_fight,id: String) -> bool:
 					viz.flare(a,d,ray_length(a,d,11),deg_to_rad(27.5),true)
 					for m in cone(a,d,11,55,5):
 						damage(m,64,"泄洪",root_id)
-						if has("FK"): heat(m,1,"泄洪余温",root_id)
+						heat(m,3 if has("FK") else 2,"泄洪余温",root_id)
 				_:
 					var ice:=nozzle=="I"
 					var reach:=24.0 if ice else 30.0
@@ -420,7 +509,7 @@ func cast(_fight,id: String) -> bool:
 						damage(m,60 if ice else (88 if i==0 and has("WK") else 70),"泄洪",root_id)
 						if ice and m.hp>0:
 							if until(m,"shell")>=f.clock:
-								if has("IK"): shatter(m,d,false,root_id,true)
+								shatter(m,d,false,root_id,has("IK"))
 							else: cold(m)
 			pulse_left-=1
 		_: return false
@@ -432,6 +521,7 @@ func notice(msg: String) -> void:
 	mod_times.hint=f.clock+1.2
 
 func landed() -> void:
+	dash_trail(dash_from,dash_to,returning)
 	if returning:
 		if has("GB"):
 			for drop in f.drops:
@@ -453,29 +543,15 @@ func landed() -> void:
 		landing=dash_to
 		mod_times.corner=f.clock+Tuning.MK.window
 		if has("PA2"): pool(dash_from,Tuning.PA2.radius,Tuning.PA2.life,false,root_id)
-		if nozzle=="P" and pools.size():
-			var nearest=pools[0]
-			for p in pools:
-				if p.at.distance_to(landing)<nearest.at.distance_to(landing): nearest=p
-			notice("近池 %.1f 秒"%maxf(0,nearest.end-f.clock))
-		if nozzle=="I":
-			for m in nearby(landing+Vector3.UP,30):
-				if until(m,"shell")>f.clock:
-					notice("可碎 %.1f 秒"%(until(m,"shell")-f.clock))
-					break
-		if nozzle=="L":
-			var targets:=nearby(landing+Vector3.UP,8)
-			for first in targets:
-				var next:=nearby(center(first),6.5 if has("LA") else 4.5,[first])
-				if next.size():
-					viz.line(center(first),center(next[0]),Visuals.ELECTRIC,.035,1)
-					break
 
 func finish() -> void:
 	suspend()
 	replace_mark(anchor)
 	replace_mark(gate)
 	replace_mark(buoy)
+	for z in zones: z.visual.queue_free()
+	zones.clear()
+	clear_storm()
 	for area in pools: area.visual.queue_free()
 	for round_data in rounds: round_data.visual.queue_free()
 	pools.clear()
@@ -487,6 +563,7 @@ func finish() -> void:
 
 func tick(_fight,dt: float) -> void:
 	fx.tick(dt)
+	if not active("recover"): recoverable=0
 	viz.tick(dt)
 	if f.clock-last_log_flush>=5:
 		if run_log: run_log.flush()
@@ -518,6 +595,9 @@ func tick(_fight,dt: float) -> void:
 		memory=0
 	elif lock<=0:
 		if aiming:
+			if prepared_focus:
+				focus=1
+				prepared_focus=false
 			focus=minf(1,focus+dt/(float(Tuning.O0.focus) if has("O0") else .95))
 			memory=float(Tuning.OB.memory) if has("OB") else 0.0
 		else:
@@ -543,7 +623,9 @@ func tick(_fight,dt: float) -> void:
 		if dash_elapsed>=0:
 			dash_elapsed+=dt
 			var t:=clampf(dash_elapsed/dash_duration,0,1)
+			var before:Vector3=f.hero.position
 			f.hero.position=dash_from.lerp(dash_to,1-pow(1-t,2))
+			dash_strike(before,f.hero.position,returning)
 			if t>=1:
 				dash_elapsed=-1
 				landed()
@@ -562,6 +644,7 @@ func tick(_fight,dt: float) -> void:
 	if not took and "fire" not in block_inputs and Input.is_action_pressed("fire") and (reload_elapsed<0 or Input.is_action_just_pressed("fire")): fire(f)
 	if reload_elapsed<0 and ammo<SPEC[nozzle][0]: reload(f,false)
 	rig.level(float(ammo)/capacity)
+	if zones.size() or storm.size(): advance_skills(muzzle(),sight(muzzle()))
 	advance_payloads(dt)
 	preview_time-=dt
 	if preview_time<=0:
@@ -581,41 +664,17 @@ func tick(_fight,dt: float) -> void:
 		elif is_instance_valid(preview_marker): preview_marker.hide()
 		for m in f.mobs:
 			if m.hp<=0: continue
-			var bars:=""
-			var tint:=Visuals.ICE
-			if until(m,"warm_until")>=f.clock:
-				bars="Ⅰ".repeat(m.body.get_meta("heat",[]).size())
-				tint=Visuals.FLAME
-			elif until(m,"shell")>=f.clock: bars="◇"
-			elif until(m,"immune")>=f.clock:
-				bars="◇"
-				tint=Color("#989c9a")
-			elif until(m,"cold_until")>=f.clock: bars="−".repeat(int(m.body.get_meta("cold",0)))
-			if bars.is_empty() and not m.body.has_meta("status_cue"): continue
-			var cue:Label3D
-			if m.body.has_meta("status_cue"): cue=m.body.get_meta("status_cue")
-			else:
-				cue=Label3D.new()
-				cue.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-				cue.position=Vector3.UP*(m.size*1.62+.38)
-				cue.font_size=42
-				cue.pixel_size=.009
-				cue.outline_size=6
-				cue.layers=8
-				m.body.add_child(cue)
-				m.body.set_meta("status_cue",cue)
-			cue.visible=not bars.is_empty() and m.move.is_empty()
-			cue.text=bars
-			cue.modulate=tint
+			var frost:=1.0 if until(m,"shell")>f.clock else (float(m.body.get_meta("cold",0))*.32 if until(m,"cold_until")>f.clock else 0.0)
+			viz.show_state(m.body,center(m),m.size,until(m,"warm_until")>f.clock,until(m,"poison")>f.clock,frost,f.clock)
 		if anchor.size() and nozzle=="W": viz.line(anchor.at+Vector3.UP*.10,f.hero.position+Vector3.UP*.10,Visuals.RAIL,.04,.15)
 
 func snapshot() -> Dictionary:
 	var status:=hint if active("hint") else ""
-	if pulse_left: status="泄洪 ×%d　%.1fs"%[pulse_left,maxf(0,pulse_end-f.clock)]
-	elif anchor.size():
-		status="回锚 %.1fs"%maxf(0,anchor.end-f.clock)
-		if nozzle=="F":
-			var heated:=nearby(f.hero.position+Vector3.UP,6).filter(func(m): return until(m,"warm_until")>=f.clock)
-			status+="　热层 %d"%mini(3,heated.size())
-	elif nozzle=="L" and status.is_empty(): status="电容 "+"●".repeat(electric)+"○".repeat(maxi(0,3-electric))
-	return {"ammo":ammo,"capacity":capacity,"reload_progress":reload_progress(),"aiming":aiming,"laser_time":0.0,"laser_duration":4.0,"water_hit":hit_flash,"water_kill":kill_flash,"water_shots":shots_fired,"water_nozzle":nozzle,"water_focus":focus,"water_skill_q":"回锚" if anchor.size() else "回水锚","water_skill_e":"分流闸","water_skill_x":"分段泄洪","water_routes":route_snapshot,"water_status":status,"water_primary":Builds.NAMES.get(nozzle,""),"pulse_left":pulse_left,"anchor_live":not anchor.is_empty(),"rerolls":f.deck.rerolls}
+	if storm.size(): status="X 正在释放"
+	elif pulse_left: status="再按 X　剩 %d 次"%pulse_left
+	elif anchor.size(): status="再按 Q 可返回"
+	elif guard_buffer>0 and f.clock<guard_end: status="护板正在挡伤"
+	elif loaded_e and status.is_empty(): status="下一次 E 已强化"
+	elif nozzle=="W" and pump_hits==4 and status.is_empty(): status="下一枪：水锤"
+	elif nozzle=="L" and status.is_empty(): status="电量 "+"●".repeat(electric)+"○".repeat(maxi(0,3-electric))
+	return {"ammo":ammo,"capacity":capacity,"reload_progress":reload_progress(),"aiming":aiming,"laser_time":0.0,"laser_duration":4.0,"water_hit":hit_flash,"water_kill":kill_flash,"water_shots":shots_fired,"water_nozzle":nozzle,"water_focus":focus,"water_skill_q":"Q","water_skill_e":"E","water_skill_x":"X","water_routes":route_snapshot,"water_status":status,"water_primary":"基础水枪" if Builds.nozzle(f.stacks).is_empty() else Builds.NAMES.get(nozzle,""),"pulse_left":pulse_left,"anchor_live":not anchor.is_empty(),"rerolls":f.deck.rerolls}

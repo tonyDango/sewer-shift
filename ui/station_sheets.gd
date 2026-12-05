@@ -135,11 +135,26 @@ static func links(id: String, stacks: Dictionary) -> Array:
 		if stacks.has(req): out.append([Builds.route(req),Builds.title(req)])
 	return out
 
-func prepare(selected: String,launch: Callable) -> void:
+func prepare(selected: String,launch: Callable,practice_menu:=false) -> void:
 	u._clear("prepare",.74)
-	u.title(u.stage,Rect2(74,55,600,66),"出勤整备",43)
+	if not practice_menu:
+		u.title(u.stage,Rect2(80,68,900,70),"水枪生存",45)
+		u.rule(u.stage,Rect2(80,158,1100,8))
+		var samples:=["R","O","M","D","F","I","P","L"]
+		for i in samples.size():
+			u.route_seal(u.stage,Rect2(140+i*133,221,68,68),samples[i])
+		u._label(u.stage,Rect2(120,343,1040,55),"从基础水枪开始，升级时决定打法",29,Style.CREAM,true,HORIZONTAL_ALIGNMENT_CENTER)
+		u._label(u.stage,Rect2(95,407,1090,42),"练换水、走位、瞄准，或从升级里挑一把元素枪。Q、E、X 都能改造。",21,Style.BONE,false,HORIZONTAL_ALIGNMENT_CENTER)
+		u._label(u.stage,Rect2(95,473,1090,34),"刚受伤时捡经验，或在水量剩一半以内时主动换水，可以抢回部分生命。",17,Style.DIM,false,HORIZONTAL_ALIGNMENT_CENTER)
+		var start:Button=u.button(u.stage,Rect2(888,563,285,68),"开闸出勤",launch,"plate",26)
+		var practice:Button=u.button(u.stage,Rect2(616,574,214,50),"去试射台",prepare.bind(selected,launch,true),"line",20)
+		var back:Button=u.button(u.stage,Rect2(80,574,155,50),"返回",u.menu_requested.emit,"line",20)
+		u.focus_loop([start,practice,back])
+		start.grab_focus()
+		return
+	u.title(u.stage,Rect2(74,55,600,66),"试射台",43)
 	u.rule(u.stage,Rect2(76,135,1125,10))
-	var descriptions:=["在追兵脚下留池，折返时守住路口。","第三次命中放电。把两队怪引到同一条渠。","近身横扫叠热，开镜收束成窄扇。","第三针结壳。留壳换匣，或补一针碎冰。","寻找一条直线，一发打穿前后两体。"]
+	var descriptions:=["在追兵脚下留池，折返时守住路口。","第三次命中放电。把两队怪引到同一条渠。","近身横扫叠热，开镜收束成窄扇。","第三针冻住敌人。趁机换水，或补一针碎冰。","寻找一条直线，一枪打穿前后两个敌人。"]
 	var chosen: Button
 	var buttons:=[]
 	for i in Builds.NOZZLES.size():
@@ -147,13 +162,13 @@ func prepare(selected: String,launch: Callable) -> void:
 		var x:=76+i*230
 		var tint:=RouteSeal.ink(id,true)
 		u.route_seal(u.stage,Rect2(x+48,183,108,108),id)
-		if id==selected: u._label(u.stage,Rect2(x,151,209,26),"已装",16,tint,true,HORIZONTAL_ALIGNMENT_CENTER)
+		if id==selected: u._label(u.stage,Rect2(x,151,209,26),"试射",16,tint,true,HORIZONTAL_ALIGNMENT_CENTER)
 		var b:Button=u.button(u.stage,Rect2(x,310,209,54),Builds.NAMES[id],u.nozzle_selected.emit.bind(id),"plate",21,id==selected)
 		buttons.append(b)
 		if id==selected: chosen=b
 		u.rule(u.stage,Rect2(x+5,386,196,8),true,tint)
 		u._paragraph(u.stage,Rect2(x+5,410,196,104),descriptions[i],18,Style.CREAM)
-	buttons.append(u.button(u.stage,Rect2(76,593,155,50),"返回",u.menu_requested.emit,"line",21))
+	buttons.append(u.button(u.stage,Rect2(76,593,155,50),"返回",prepare.bind(selected,launch),"line",21))
 	buttons.append(u.button(u.stage,Rect2(740,585,190,62),"替身试射",u.training_requested.emit,"line",21))
 	buttons.append(u.button(u.stage,Rect2(960,585,238,62),"开闸出勤",launch,"plate",24))
 	u.focus_loop(buttons)
@@ -164,9 +179,9 @@ func show_upgrades(options: Array) -> void:
 	u.upgrade_keys.clear()
 	cards.clear()
 	var rig: Dictionary = u.latest.get("build", {})
-	var nozzle_pick := options.size() > 0 and str(options[0].get("id", "")).ends_with("_core") and Builds.nozzle(rig).is_empty()
-	u.title(u.stage, Rect2(80, 40, 400, 48), "选一个喷头" if nozzle_pick else "改装", 34)
-	u._label(u.stage, Rect2(80, 88, 600, 24), "本局只能装一种主喷头" if nozzle_pick else "%d 级" % int(u.latest.get("level", 1)), 15, Style.DIM)
+	var undecided: bool = u.mode=="shooter" and Builds.nozzle(rig).is_empty()
+	u.title(u.stage, Rect2(80, 40, 400, 48), "改装", 34)
+	u._label(u.stage, Rect2(80, 88, 600, 24), ("%d 级　·　可以一直使用基础水枪" if undecided else "%d 级") % int(u.latest.get("level", 1)), 15, Style.DIM)
 	if u.mode=="shooter":
 		var n:=int(u.latest.get("rerolls",0))
 		var redraw:Button=u.button(u.stage,Rect2(955,48,240,54),"整手重抽 ×%d"%n,u.redraw_requested.emit,"plate",20)
