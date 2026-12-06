@@ -42,7 +42,7 @@ var state: String = "menu":
 # Automated UI captures run beside a live desktop and must never grab the cursor.
 var free_cursor := OS.get_cmdline_user_args().has("--free-cursor")
 var prefs := {"nozzle":"W","accent": 0, "shake": true, "auto": false, "volume": 0.72, "music_volume": 0.78, "outfit": Catalog.DEFAULT_ID, "first_person": false, "sensitivity": 1.0}
-var records := {"ruleset_version":3,"v2_time":0.0,"v2_kills":0,"v2_wins":0,"old_time":0.0,"old_kills":0,"old_wins":0,"time": 0.0, "kills": 0, "wins": 0, "rush_cleared": 0, "rush_best": 0.0, "rush_wins": 0, "rush7_best": 0.0, "rush7_wins": 0}
+var records := {"ruleset_version":4,"v3_time":0.0,"v3_kills":0,"v3_wins":0,"v2_time":0.0,"v2_kills":0,"v2_wins":0,"old_time":0.0,"old_kills":0,"old_wins":0,"time": 0.0, "kills": 0, "wins": 0, "rush_cleared": 0, "rush_best": 0.0, "rush_wins": 0, "rush7_best": 0.0, "rush7_wins": 0}
 var camera := Camera3D.new()
 var menu_air: Environment
 var ui = Interface.new()
@@ -113,6 +113,7 @@ func _ready() -> void:
 		menu_air.fog_depth_end = 24.0
 		menu_air.fog_light_color = Color("#122c30")
 		menu_air.fog_density = 0.66
+	fight.station=world
 	add_child(fight)
 	fight.add_child(impacts)
 	fight.impacted.connect(impacts.impact)
@@ -219,11 +220,11 @@ func _load_prefs() -> void:
 		for key in records:
 			records[key] = config.get_value("records", key, records[key])
 		var previous_rules:=int(config.get_value("records","ruleset_version",1))
-		if previous_rules<3:
+		if previous_rules<4:
 			for key in ["time","kills","wins"]:
-				records[("v2_" if previous_rules==2 else "old_")+key]=records[key]
+				records[({2:"v2_",3:"v3_"}.get(previous_rules,"old_"))+key]=records[key]
 				records[key]=0
-			records.ruleset_version=3
+			records.ruleset_version=4
 	prefs.nozzle={"bore":"W","ember":"F","frost":"I"}.get(prefs.nozzle,prefs.nozzle)
 	if prefs.nozzle not in ["P","L","F","I","W"]: prefs.nozzle="W"
 	prefs.accent = clampi(int(prefs.accent), 0, 2)
@@ -326,7 +327,7 @@ func _audio() -> void:
 		clips[cue] = load("res://audio/%s.wav" % cue)
 	for cue in ["sludge_inhale","sludge_jet","seismic_windup","seismic_impact"]:
 		clips[cue] = load("res://audio/%s.wav" % cue)
-	for cue in ["xp_pickup","ult_ready","shield_hit","sludge_pop","sludge_burst"]:
+	for cue in ["xp_pickup","ult_ready","shield_hit","sludge_pop","sludge_burst","flood_reversal"]:
 		clips[cue] = load("res://audio/%s.wav" % cue)
 	for i in 3:
 		var droplet := AudioStreamPlayer.new()
@@ -421,6 +422,10 @@ func _tone(cue: String, strength: float = 1.0) -> void:
 	voice.play()
 
 func _feedback(cue: String, power: float) -> void:
+	if cue=="flood_reversal":
+		ui.show_notice("撤离闸反锁！击败最后的吞城总泵",Color("#ffce75"))
+		_tone("flood_reversal",1.0)
+		return
 	if cue == "xp_pickup":
 		xp_note = maxf(xp_note,power)
 		return
@@ -443,7 +448,7 @@ func _feedback(cue: String, power: float) -> void:
 		slip_pulse = 0.23
 		ui.show_notice("完美闪避")
 	if cue == "boss" and state == "play" and mode == "shooter":
-		ui.show_notice("冠冕污王")
+		ui.show_notice(fight.tide.boss_title(),Color("#ffbd6a"))
 	if cue == "guard_break" and state == "play":
 		ui.show_notice("架势崩溃",Color("#f0a648"))
 	elif cue == "block" and state == "play":
@@ -482,6 +487,7 @@ func _play_notices(dt: float) -> void:
 				ready_voice.play()
 
 func _menu() -> void:
+	fight.close_network()
 	wardrobe_entrance.stop()
 	fight.practice=false
 	if mode == "shooter" and is_instance_valid(fight.hero):
@@ -744,7 +750,7 @@ func _footfalls(snap: bool) -> void:
 		stride_distance += minf(0.36,here.distance_to(last_foot))
 		if stride_distance >= 1.34:
 			stride_distance -= 1.34
-			_tone("grate_step" if World.is_grating(here) else "concrete_step",0.36)
+			_tone("grate_step" if (fight.network.grate(here) if fight.network!=null else World.is_grating(here)) else "concrete_step",0.36)
 	last_foot = here
 
 func _frame_guard(first: bool, dt: float) -> void:
@@ -846,6 +852,7 @@ func _game_camera(dt: float, snap: bool = false) -> void:
 			fight.attack_timer > 0.0,fight.link_next,fight.link_at,prepared)
 		fight.guard.first_person(hands)
 	var target_name := str(Fight.EnemyMoves.NAMES[combat_view.aim_kind]) if combat_view.aim_kind >= 0 else ""
+	if mode=="shooter" and Fight.Fauna.SPEC.has(combat_view.aim_breed): target_name=Fight.Fauna.SPEC[combat_view.aim_breed][2]
 	if mode == "boss_rush" and combat_view.aim_hot and fight.rush.index >= 0:
 		target_name = fight.BossDuels.ROSTER[fight.rush.index].name
 	ui.set_aim_state(combat_view.aim_hot,combat_view.rear_danger,target_name)

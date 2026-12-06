@@ -165,11 +165,11 @@ func shatter(m,heading: Vector3,focused: bool,root: int,ult:=false) -> void:
 	fx.sound("shatter")
 	damage(m,Tuning.IK.damage if ult else Tuning.I0.shatter,"泄洪碎冰" if ult else "碎冰",root,"I")
 	if has("IA"):
-		for other in nearby(at,float(Tuning.IK.radius) if has("IK") and m.kind!=4 else float(Tuning.IA.radius),[m]).slice(0,3): damage(other,Tuning.IA.damage,"飞屑",root)
+		for other in nearby(at,float(Tuning.IK.radius) if has("IK") and m.kind!=4 else float(Tuning.IA.radius),[m]).slice(0,3): damage(other,Tuning.IA.damage,"飞屑",root,"I")
 	if focused and has("IA2"):
-		for other in line_targets(at,heading,Tuning.IA2.reach,.12,[m]).slice(0,Tuning.IA2.limit): damage(other,Tuning.IA2.damage,"排屑",root)
+		for other in line_targets(at,heading,Tuning.IA2.reach,.12,[m]).slice(0,Tuning.IA2.limit): damage(other,Tuning.IA2.damage,"排屑",root,"I")
 	if focused and has("JI"):
-		for other in nearby(at,Tuning.JI.range,[m]).slice(0,1): damage(other,Tuning.JI.damage,"联动",root)
+		for other in nearby(at,Tuning.JI.range,[m]).slice(0,1): damage(other,Tuning.JI.damage,"联动",root,"I")
 
 func chain(first,root: int,ultimate: bool) -> void:
 	shock(first)

@@ -632,7 +632,7 @@ func tick(_fight,dt: float) -> void:
 		else:
 			var pace:=4.85*(1.0+(float(Tuning.M0.speed_pct)*.01 if has("M0") else 0.0)+(float(Tuning.GK.speed_pct)*.01 if active("stride") else 0.0))
 			pace*=.85 if reload_elapsed>=0 else ((float(Tuning.MA.ads_pct)*.01 if has("MA") else .62) if aiming else 1.0)
-			f.hero.position=f._bound(f.hero.position+(flat.cross(Vector3.UP)*stick.x-flat*stick.y)*pace*dt,f.LIMIT-.5)
+			f.hero.position=f.walk_step(f.hero.position,f.hero.position+(flat.cross(Vector3.UP)*stick.x-flat*stick.y)*pace*dt,.46)
 		f.facing=flat
 		f.hero.rotation.y=lerp_angle(f.hero.rotation.y,atan2(flat.x,flat.z),1-exp(-25*dt))
 		f._sync_melee_pose()
@@ -677,4 +677,4 @@ func snapshot() -> Dictionary:
 	elif loaded_e and status.is_empty(): status="下一次 E 已强化"
 	elif nozzle=="W" and pump_hits==4 and status.is_empty(): status="下一枪：水锤"
 	elif nozzle=="L" and status.is_empty(): status="电量 "+"●".repeat(electric)+"○".repeat(maxi(0,3-electric))
-	return {"ammo":ammo,"capacity":capacity,"reload_progress":reload_progress(),"aiming":aiming,"laser_time":0.0,"laser_duration":4.0,"water_hit":hit_flash,"water_kill":kill_flash,"water_shots":shots_fired,"water_nozzle":nozzle,"water_focus":focus,"water_skill_q":"Q","water_skill_e":"E","water_skill_x":"X","water_routes":route_snapshot,"water_status":status,"water_primary":"基础水枪" if Builds.nozzle(f.stacks).is_empty() else Builds.NAMES.get(nozzle,""),"pulse_left":pulse_left,"anchor_live":not anchor.is_empty(),"rerolls":f.deck.rerolls}
+	return {"e_cycle":9.0 if skill_element("E") in ["R","H"] else 11.0,"ammo":ammo,"capacity":capacity,"reload_progress":reload_progress(),"aiming":aiming,"laser_time":0.0,"laser_duration":4.0,"water_hit":hit_flash,"water_kill":kill_flash,"water_shots":shots_fired,"water_nozzle":nozzle,"water_focus":focus,"water_skill_q":"Q","water_skill_e":"E","water_skill_x":"X","water_routes":route_snapshot,"water_status":status,"water_primary":"基础水枪" if Builds.nozzle(f.stacks).is_empty() else Builds.NAMES.get(nozzle,""),"pulse_left":pulse_left,"anchor_live":not anchor.is_empty(),"rerolls":f.deck.rerolls}

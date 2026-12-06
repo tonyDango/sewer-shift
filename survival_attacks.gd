@@ -70,6 +70,7 @@ func release(fight,mob,beat: Array,damage: float) -> void:
 	var reach := float(beat[Moves.REACH])
 	if beat[Moves.FORM]==Moves.Form.SHOCKWAVE:
 		var center: Vector3 = mob.body.global_position
+		center.y=0.0
 		var shape := _show(fight,true)
 		shape.position=center+Vector3.UP*0.11
 		var material := shape.material_override as ShaderMaterial
@@ -125,6 +126,9 @@ func tick(fight,dt: float) -> void:
 		var source := Target.mouth(mob.body)
 		var end: Vector3 = mob.origin+heading*float(jet.reach)
 		end.y=float(jet.height)
+		if fight.network!=null:
+			var cover:Dictionary=fight.water.solid(source,end)
+			if not cover.is_empty(): end=cover.position
 		var tip := source.lerp(end,smoothstep(0.0,0.23,t))
 		var tail := source.lerp(end,smoothstep(0.88,1.0,t))
 		var axis := tip-tail

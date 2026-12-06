@@ -157,10 +157,10 @@ func confirm_hit(lethal: bool, sustained: bool,element: String="W") -> void:
 		break_voice.volume_db = -12.0
 		break_voice.pitch_scale = rng.randf_range(0.97,1.025)
 		break_voice.play()
-	if contact_gap>0.0 or (sustained and laser_contact_gap>0.0):
+	if (contact_gap>0.0 and not sustained) or (sustained and laser_contact_gap>0.0):
 		return
-	contact_gap = 0.065
-	laser_contact_gap = 0.15
+	if sustained: laser_contact_gap=.20
+	else: contact_gap=.065
 	var voice := hit_voices[hit_slot]
 	hit_slot = 1-hit_slot
 	hit_variant = 1-hit_variant

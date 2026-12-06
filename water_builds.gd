@@ -254,7 +254,7 @@ static func card(id: String,s: Dictionary) -> Dictionary:
 	if is_mutation(id) and id not in FIELD_MODS:
 		req = "先改造 Q 或 E，达到 6 级" if id.ends_with("X") else ""
 	var tier := "深度改装" if id in MASTERY else (id.right(1)+" · 副元素" if r in NOZZLES and nozzle(s)!="" and r!=nozzle(s) else id.right(1)+" 改造") if is_mutation(id) else "更换喷头" if id.ends_with("0") and r in NOZZLES else "联动" if id in PAIRS else ("补给" if id in SUPPLY else ("终式" if id.ends_with("K") else "部件"))
-	return {"id":id,"title":title(id),"desc":description(id),"params":PARAMS.get(id,{}),"tag":tier,"tier":tier,"route_id":r,"route":NAMES[r],"rank":int(s.get(id,0)),"max_rank":3 if id in MASTERY else 1,"requires":req,"is_owned":s.has(id),"available":legal(id,s,99)}
+	return {"id":id,"title":(id.right(1)+" · "+title(id)) if is_mutation(id) else title(id),"desc":description(id),"params":PARAMS.get(id,{}),"tag":tier,"tier":tier,"route_id":r,"route":NAMES[r],"rank":int(s.get(id,0)),"max_rank":3 if id in MASTERY else 1,"requires":req,"is_owned":s.has(id),"available":legal(id,s,99)}
 
 static func catalog(s: Dictionary,level: int=99) -> Array:
 	var a := []

@@ -13,6 +13,7 @@ var pitch := deg_to_rad(-10.5)
 var follow := Vector3.ZERO
 var aim_hot := false
 var aim_kind := -1
+var aim_breed: int = -1
 var rear_danger := Vector2.ZERO
 var scope_blend := 0.0
 var duel_frame := 0.0
@@ -86,7 +87,11 @@ func update(camera: Camera3D, fight, dt: float, first: bool, shake: float, clock
 	else:
 		var shoulder := lerpf(RIGHT_SHOULDER,0.60,scope_blend)+beam_frame*lerpf(0.69,0.20,scope_blend)
 		var pivot := follow + right*shoulder + Vector3.UP*(0.24*scope_blend+0.12*beam_frame)
-		eye = _clip_arm(pivot, pivot - direction*lerpf(BOOM,1.55,scope_blend) + Vector3.UP*0.20)
+		var desired:=pivot-direction*lerpf(BOOM,1.55,scope_blend)+Vector3.UP*.20
+		if fight.network!=null:
+			var contact:Dictionary=fight.water.solid(pivot,desired)
+			eye=Vector3(contact.position).move_toward(pivot,.20) if not contact.is_empty() else desired
+		else: eye=_clip_arm(pivot,desired)
 		eye.y = maxf(eye.y, 0.95 if Vector2(eye.x,eye.z).length() < 20.6 else 1.43)
 	if not first and not shooting:
 		var near_target := 0.0
@@ -148,6 +153,7 @@ func update(camera: Camera3D, fight, dt: float, first: bool, shake: float, clock
 		var hit: Dictionary = fight.water.trace(fight,eye,direction,fight.water.BASE_RANGE+2.5*fight._rank("nozzle"))
 		aim_hot = hit.mob != null
 		aim_kind = int(hit.mob.kind) if aim_hot else -1
+		aim_breed=int(hit.mob.breed) if aim_hot else -1
 		fight.set_view_aim(flat,hit.end)
 	else:
 		fight.set_view_aim(flat,Vector3(aim.x,0,aim.z))

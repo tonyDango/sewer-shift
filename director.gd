@@ -61,7 +61,30 @@ const XP_BASE := [2.0, 2.0, 7.0, 4.0, 60.0, 4.0, 6.0, 5.0]
 const BODY_SIZE := [0.47, 0.38, 0.79, 0.52, 1.15, 0.53, 0.74, 0.58]
 const DAMAGE_BASE := [11.0, 9.0, 22.0, 12.0, 29.0, 14.0, 19.0, 15.0]
 
+const Fauna=preload("res://sewer_fauna.gd")
+const Network=preload("res://sewer_network.gd")
+var pressure_weapons:=preload("res://pressure_weapons.gd").new()
+var station
+var network: Network
+var overtime:=false
+
+func close_network() -> void:
+	if is_instance_valid(network):
+		remove_child(network)
+		network.queue_free()
+		network=null
+	if station!=null: station.use_network(false)
+
+func walk_step(from:Vector3,to:Vector3,radius:float) -> Vector3:
+	return network.slide(from,to,radius) if network!=null else _bound(to,LIMIT-radius)
+
 class Mob:
+	var breed: int
+	var nav_update:=0.0
+	var occluded:=false
+	var detour:=Vector3.ZERO
+	var altitude:=0.0
+	var takeoff_at:=-10.0
 	var body: Node3D
 	var kind: int
 	var hp: float
@@ -211,6 +234,8 @@ func start_run(value: Dictionary, selected_mode: String = "shooter") -> void:
 	locked_mob = null
 	water.stop()
 	hazards.reset()
+	close_network()
+	pressure_weapons.reset()
 	mode = "boss_rush" if selected_mode == "boss_rush" else "shooter"
 	rush.reset()
 	duel.reset()
@@ -281,6 +306,13 @@ func start_run(value: Dictionary, selected_mode: String = "shooter") -> void:
 	rng.seed=run_seed
 	deck_rng.seed=run_seed
 	spawn_serial=0
+	overtime=false
+	if is_shooter() and not practice and station!=null:
+		station.use_network(true)
+		network=Network.new()
+		network.configure(station,run_seed)
+		add_child(network)
+		network.stream(hero.position)
 	# A normal sortie starts with the stock water pistol and no drafted cards.
 	var fixture:=str(value.get("nozzle","W")) if practice else ""
 	if fixture in WaterBuilds.NOZZLES: stacks[fixture+"0"]=1
@@ -316,13 +348,17 @@ func snapshot() -> Dictionary:
 		"build":stacks.duplicate(),"charged":capacitor_ready}
 	if is_shooter():
 		out.merge(water.snapshot(),true)
+		out.overtime=overtime
+		out.boss_name=tide.boss_title()
+		out.district=network.district(hero.position) if network!=null else ""
+		out.boss_stage=tide.crown_slot
 		var contacts:=[]
 		var flat:=Vector3(sin(hero.rotation.y),0,cos(hero.rotation.y))
 		var right:=flat.cross(Vector3.UP)
 		for m in mobs:
 			if m.hp<=0: continue
 			var relative:=m.body.position-hero.position
-			contacts.append([Vector2(relative.dot(right),-relative.dot(flat)),m.kind])
+			contacts.append([Vector2(relative.dot(right),-relative.dot(flat)),m.kind,m.altitude>0.01])
 		out.radar=contacts
 	else:
 		out.merge(rush.describe(self),true)
@@ -356,7 +392,7 @@ func choose_upgrade(id: String) -> void:
 	_offer_if_ready()
 
 func _offer_if_ready() -> void:
-	if xp < xp_next or not running or skill_id == "r":
+	if xp < xp_next or not running or skill_id == "r" or (is_shooter() and tide.final_down):
 		return
 	xp -= xp_next
 	level += 1
@@ -422,10 +458,14 @@ func _physics_process(dt: float) -> void:
 	clock += dt
 	phase += dt
 	wave = SurvivalTide.chapter_at(clock) if is_shooter() else 0
-	if is_shooter() and not practice and clock >= DURATION:
-		clock = DURATION
-		_end(true)
-		return
+	if network!=null: network.stream(hero.position)
+	if is_shooter() and not practice:
+		if tide.final_down:
+			_end(true)
+			return
+		if clock>=DURATION and not overtime:
+			overtime=true
+			feedback.emit("flood_reversal",1.0)
 	invuln = maxf(0,invuln-dt)
 	grace_time = maxf(0,grace_time-dt)
 	q_cd = maxf(0,q_cd-dt)
@@ -441,6 +481,9 @@ func _physics_process(dt: float) -> void:
 	evade.tick(self,dt)
 	if is_shooter():
 		water.tick(self,dt)
+		if tide.final_down:
+			_end(true)
+			return
 	else:
 		guard.tick(self,dt)
 		_advance_attack(dt)
@@ -453,6 +496,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if is_shooter():
 		hazards.tick(self,dt)
+		if running: pressure_weapons.tick(self,dt)
 		if not running: return
 	_tick_shots(dt)
 	if not running:
@@ -648,7 +692,7 @@ func _sync_melee_pose() -> void:
 	hero.set_meta("linked_start",linked_start)
 
 func _bound(pos: Vector3, radius: float) -> Vector3:
-	return Vector3(pos.x,0,pos.z).limit_length(radius)
+	return Vector3(pos.x,0,pos.z) if network!=null else Vector3(pos.x,0,pos.z).limit_length(radius)
 
 const REACHES := [2.65, 2.70, 3.14, 2.90]
 const HALF_ANGLES := [69.0, 63.0, 19.0, 83.0]
@@ -823,7 +867,8 @@ func _finish_mob(mob: Mob, hit_dir: Vector3, charge: bool, heavy_strike: bool) -
 		return
 	if charge:
 		_gain_pressure(18.0 if mob.kind == 4 else 1.6)
-	_drop(mob.body.position,XP_BASE[mob.kind])
+	_drop(Vector3(mob.body.position.x,0,mob.body.position.z),XP_BASE[mob.kind])
+	if mob.breed==Fauna.HEART: tide.final_down=true
 	if mob.kind == 4:
 		hp = minf(max_hp,hp+30)
 		_arc(mob.body.position,Vector3.FORWARD,3,180,Color("#ffb369"),0.6,0.5)
@@ -1028,16 +1073,24 @@ func _tick_spawning(dt: float) -> void:
 		return
 	tide.tick(self,dt)
 
-func _spawn_at(kind: int, pos: Vector3) -> Mob:
+func _spawn_at(breed: int, pos: Vector3) -> Mob:
 	var mob := Mob.new()
+	var spec:Array=Fauna.SPEC.get(breed,[])
+	var kind:=int(spec[0]) if not spec.is_empty() else breed
+	mob.breed=breed
 	mob.kind = kind
 	mob.phase = rng.randf_range(0,TAU)
-	mob.speed = SPEED_BASE[kind] * rng.randf_range(0.94,1.06) * (1.0+clock/DURATION*0.20)
+	mob.speed = SPEED_BASE[kind] * rng.randf_range(0.94,1.06) * (1.0+minf(1.0,clock/DURATION)*0.20)
 	mob.size = BODY_SIZE[kind]
 	mob.timer = rng.randf_range(0.7,1.8)
-	mob.body = Cast.make_enemy(kind)
+	mob.body = Cast.make_enemy(int(spec[1]) if not spec.is_empty() else kind)
 	if is_shooter():
 		mob.life = SurvivalTide.spawn_health(kind, clock / DURATION)
+		if not spec.is_empty():
+			mob.life*=float(spec[3])
+			mob.speed*=float(spec[4])
+			mob.altitude=float(spec[5])
+			Fauna.decorate(mob,breed)
 		mob.hp = mob.life
 		mob.size = SurvivalTarget.fit(mob.body,kind)
 		spawn_serial+=1
@@ -1051,7 +1104,8 @@ func _spawn_at(kind: int, pos: Vector3) -> Mob:
 	for visual: VisualInstance3D in mob.body.find_children("*","VisualInstance3D",true,false):
 		visual.layers = 8
 	arena_content.add_child(mob.body)
-	mob.body.position = _bound(pos,LIMIT-mob.size*0.5)
+	mob.body.position = network.clearance(pos,mob.size*.72) if network!=null else _bound(pos,LIMIT-mob.size*0.5)
+	Fauna.fly(mob,clock)
 	mobs.append(mob)
 	return mob
 
@@ -1071,9 +1125,28 @@ func _tick_mobs(dt: float) -> void:
 			mobs.remove_at(i)
 			if not is_shooter(): rush.cleared_boss(self)
 			continue
+		var previous:=mob.body.position
 		var delta := hero.position-mob.body.position
+		if is_shooter(): delta.y=0
 		var distance := delta.length()
+		if network!=null and distance>54:
+			EnemyWarning.clear(mob.body)
+			if mob.kind!=4:
+				mob.body.queue_free()
+				mobs.remove_at(i)
+				continue
+			mob.move={}
+			mob.shove=Vector3.ZERO
+			mob.body.position=network.clearance(hero.position+_view_direction()*18.,mob.size)
+			mob.timer=2.0
+			Fauna.fly(mob,clock)
+			continue
 		var direction := delta / maxf(distance,0.001)
+		if network!=null and clock>=mob.nav_update and mob.move.is_empty():
+			mob.nav_update=clock+.24+mob.phase*.025
+			var enemy_eye:=mob.body.position+Vector3.UP*1.1
+			mob.occluded=not water.solid(enemy_eye,hero.position+Vector3.UP*1.1).is_empty()
+			if mob.occluded: mob.detour=network.detour(mob.body.position,hero.position)
 		mob.timer -= dt
 		if not is_shooter() and (duel.tick_opponent(self,mob,dt) or rush.observe(self,mob,dt)):
 			continue
@@ -1093,6 +1166,7 @@ func _tick_mobs(dt: float) -> void:
 			_begin_enemy_attack(mob)
 		else:
 			var velocity := EnemyMoves.approach(mob.kind,distance,phase+mob.phase,direction,mob.timer>0.0) if is_shooter() else rush.approach(mob,direction,distance)
+			if network!=null and mob.occluded: velocity=mob.detour
 			mob.body.position += (velocity*mob.speed+_separate(mob,grid))*dt*(water.slow(mob) if is_shooter() else 1.0)
 			mob.body.rotation.y = lerp_angle(mob.body.rotation.y,atan2(direction.x,direction.z),minf(1.0,7.0*dt))
 			mob.anim_clock -= dt
@@ -1109,7 +1183,15 @@ func _tick_mobs(dt: float) -> void:
 					if away.length_squared()<0.00001: away=-mob.attack_dir
 					mob.body.position=mob.body.position.move_toward(hero.position+away.normalized()*clearance,4.2*dt)
 		mob.shove = mob.shove.move_toward(Vector3.ZERO,20.0*dt)
+		if network!=null:
+			var wanted:=mob.body.position
+			var moved:=network.slide(previous,wanted,minf(1.12,mob.size*.53))
+			if moved.is_equal_approx(previous) and wanted.distance_squared_to(previous)>.00001 and mob.move.is_empty():
+				var tangent:=Vector3(-direction.z,0,direction.x)*(1 if int(mob.body.get_meta("spawn_id"))%2 else -1)
+				moved=network.slide(previous,previous+tangent*mob.speed*dt,.57)
+			mob.body.position=moved
 		mob.body.position = _bound(mob.body.position,LIMIT-mob.size*0.48)
+		if mob.altitude>0.0: Fauna.fly(mob,clock)
 
 func _separate(mob: Mob, grid: Dictionary) -> Vector3:
 	var p := mob.body.position
@@ -1132,7 +1214,7 @@ func _separate(mob: Mob, grid: Dictionary) -> Vector3:
 func _wants_attack(mob: Mob, distance: float) -> bool:
 	if not is_shooter():
 		return rush.ready(mob,distance)
-	if mob.timer > 0.0 or distance > float(EnemyMoves.START_RANGE[mob.kind]):
+	if mob.occluded or mob.timer > 0.0 or distance > (float(Fauna.SPEC[mob.breed][6]) if Fauna.SPEC.has(mob.breed) else float(EnemyMoves.START_RANGE[mob.kind])):
 		return false
 	if mob.kind == 4:
 		return true
@@ -1151,11 +1233,12 @@ func _wants_attack(mob: Mob, distance: float) -> bool:
 func _begin_enemy_attack(mob: Mob) -> void:
 	mob.body.set_meta("seen_windup",0.0)
 	mob.origin = mob.body.position
+	if is_shooter(): mob.origin.y=0
 	mob.target = hero.position
 	var distance := mob.origin.distance_to(mob.target)
 	mob.attack_dir = mob.origin.direction_to(mob.target) if distance > 0.002 else Vector3.FORWARD
 	if is_shooter():
-		mob.move = EnemyMoves.choose(mob.kind,mob.pattern,distance,mob.hp<mob.life*0.5,wave)
+		mob.move = Fauna.select(mob.breed,mob.pattern,mob.hp<mob.life*.5 or overtime) if Fauna.SPEC.has(mob.breed) else EnemyMoves.choose(mob.kind,mob.pattern,distance,mob.hp<mob.life*0.5,wave)
 	else:
 		mob.move = rush.commit(distance)
 	mob.pattern += 1
@@ -1222,6 +1305,7 @@ func _advance_enemy(mob: Mob, dt: float) -> void:
 		var start := 0.30 if mob.move.style == "vault" else 0.63
 		var travel := smoothstep(start,1.0,clampf(mob.attack_elapsed/first,0.0,1.0))
 		mob.body.position = mob.origin.lerp(mob.landing,travel)
+		if mob.altitude>0: Fauna.fly(mob,clock)
 	else:
 		rush.advance_step(self,mob)
 	while mob.beat_index < beats.size() and mob.attack_elapsed+0.00001 >= float(beats[mob.beat_index][EnemyMoves.AT]):
@@ -1235,6 +1319,7 @@ func _advance_enemy(mob: Mob, dt: float) -> void:
 			_show_enemy_beat(mob)
 		if parried: return
 	if mob.attack_elapsed >= float(beats[-1][EnemyMoves.AT])+float(mob.move.rest):
+		if mob.altitude>0 and mob.move.style=="vault": mob.takeoff_at=clock+1.25
 		mob.timer = float(mob.move.wait)
 		mob.move = {}
 		mob.tell = 0.0
@@ -1305,7 +1390,8 @@ func stagger(mob: Mob, seconds: float) -> void:
 func _enemy_contact(mob: Mob, beat: Array) -> bool:
 	var shape := int(beat[EnemyMoves.FORM])
 	var power := float(beat[EnemyMoves.POWER])
-	var damage: float = DAMAGE_BASE[mob.kind]*(1.0+clock/DURATION*0.28)*power
+	var damage: float = DAMAGE_BASE[mob.kind]*(1.0+minf(1.0,clock/DURATION)*0.28)*power
+	if is_shooter() and pressure_weapons.launch(self,mob,beat,damage): return false
 	if not is_shooter():
 		damage = float(BossDuels.ROSTER[rush.index].power) * power
 		EnemyVisual.pose(mob.body,mob.move,float(beat[EnemyMoves.AT]),mob.beat_index,0.0)
@@ -1326,6 +1412,7 @@ func _enemy_contact(mob: Mob, beat: Array) -> bool:
 		for step in [-1.0,0.0,1.0]:
 			_spawn_shot(p,dir.rotated(Vector3.UP,float(beat[EnemyMoves.WIDTH])*step),float(beat[EnemyMoves.REACH]),damage,mob)
 		return false
+	if network!=null and not water.solid(mob.body.position+Vector3.UP,hero.position+Vector3.UP).is_empty(): return false
 	var connects := _enemy_reaches(mob,beat)
 	var blue := not is_shooter() and int(beat[EnemyMoves.GUARD])==EnemyMoves.Guard.EVADE
 	var perfect := false
@@ -1388,12 +1475,14 @@ func _tick_shots(dt: float) -> void:
 		var previous := body.position
 		body.position += (shot.velocity as Vector3)*dt
 		shot.life -= dt
+		var obstruction:Dictionary=water.solid(previous,body.position) if network!=null else {}
+		if not obstruction.is_empty(): body.position=obstruction.position
 		var hit := _shot_passes(previous,body.position,hero.position,jump_height())
 		if evade.perfect_open() and (hit or _shot_passes(previous,body.position,evade.origin,0.0)):
 			evade.perfect(self)
 		if hit:
 			_take_damage(float(shot.damage),false,-Vector3(shot.velocity),shot.get("owner"))
-		if hit or float(shot.life) <= 0 or body.position.y<0.08 or body.position.length_squared() > (LIMIT+1.0)*(LIMIT+1.0):
+		if hit or float(shot.life) <= 0 or body.position.y<0.08 or not obstruction.is_empty() or body.position.distance_squared_to(hero.position)>2500:
 			body.queue_free()
 			shots.remove_at(i)
 		if not running:
@@ -1436,6 +1525,10 @@ func _tick_drops(dt: float) -> void:
 	for i in range(drops.size()-1,-1,-1):
 		var drop := drops[i]
 		var body: Node3D = drop.body
+		if network!=null and body.position.distance_squared_to(aim)>78*78:
+			body.queue_free()
+			drops.remove_at(i)
+			continue
 		var distance := body.position.distance_squared_to(aim)
 		if distance <= radius*radius and (not is_shooter() or water.accessible(hero.position,Vector3(body.position.x,drop.floor_y,body.position.z))):
 			drop.magnet = true

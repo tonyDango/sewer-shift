@@ -62,7 +62,7 @@ func trial(seed_id: int) -> void:
 	var frame:=0
 	var move_input:=[]
 	var evade_frame:=-1000
-	while game.state!="result":
+	while game.state!="result" and f.clock<1050.0:
 		frame+=1
 		if not f.running:
 			if f.chosen_ids.is_empty(): break
@@ -113,7 +113,7 @@ func trial(seed_id: int) -> void:
 				water.set_ray(at,d)
 				# Keep a tangential route around the arena, bending toward reachable XP.
 				var spot:Vector3=f.hero.position
-				var radial:=Vector3(spot.x,0,spot.z)
+				var radial:=spot-Vector3(crown.body.position.x,0,crown.body.position.z) if crown!=null else Vector3(spot.x-f.clock*.06,0,spot.z)
 				var move:=radial.cross(Vector3.UP).normalized() if radial.length()>1 else Vector3.RIGHT
 				move-=radial.normalized()*clampf((radial.length()-14)*.3,-.4,2)
 				if best<4: move-=(nearest.body.position-spot).normalized()
@@ -173,7 +173,8 @@ func escape_route(preferred:Vector3,spot:Vector3) -> Vector3:
 	for i in 16:
 		var dir:=Vector3.FORWARD.rotated(Vector3.UP,i*TAU/16.0)
 		var next:=spot+dir*5
-		var score:=dir.dot(preferred.normalized())*.5-maxf(0,next.length()-19.0)*2.0
+		var score:=dir.dot(preferred.normalized())*.5
+		if f.network!=null and (f.network.obstacle(next,.58) or f.network.obstacle(spot+dir*2.3,.58)): score-=16.0
 		for m in f.mobs:
 			if m.hp<=0: continue
 			var nearest:=Geometry3D.get_closest_point_to_segment(m.body.position,spot+dir,next)

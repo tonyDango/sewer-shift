@@ -750,3 +750,10 @@ func _utility_access() -> void:
 		_tube(Vector3(x,y,.74),Vector3(-5.14,y,.74),.063,enamel,wall)
 	# Small valve tags are legible at walking distance without competing with attack tells.
 	_label("进水  DN450",Vector3(9.02,3.44,.363),.006,Color("#c7b99b"),Vector3.ZERO,wall)
+
+func use_network(enabled:bool) -> void:
+	# Keep the global environment and daylight, retire the old room and its colliders.
+	for child in get_children():
+		if child is WorldEnvironment or child is DirectionalLight3D: continue
+		if child is Node3D: child.visible=not enabled
+		if child is StaticBody3D: child.collision_layer=0 if enabled else 128

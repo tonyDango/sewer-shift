@@ -5,6 +5,7 @@ const RAIL := Color("#9af9db")
 const FLAME := Color("#ff7724")
 const ELECTRIC := Color("#ffdc35")
 var rng := RandomNumberGenerator.new()
+var batch := MultiMeshInstance3D.new()
 var flame_cloud := MultiMesh.new()
 var embers: Array[Dictionary] = []
 var streaks: Array[Dictionary] = []
@@ -44,9 +45,7 @@ func _ready() -> void:
 	var quad := QuadMesh.new()
 	quad.size=Vector2.ONE
 	flame_cloud.mesh=quad
-	var batch := MultiMeshInstance3D.new()
 	batch.multimesh=flame_cloud
-	batch.custom_aabb=AABB(Vector3(-32,-3,-32),Vector3(64,18,64))
 	var mat := ShaderMaterial.new()
 	mat.shader=preload("res://nozzle_fire.gdshader")
 	batch.material_override=mat
@@ -201,13 +200,17 @@ func tick(dt: float) -> void:
 			embers.remove_at(i)
 			continue
 		e.at+=e.v*dt
+	var bounds:=AABB()
 	for i in embers.size():
 		var e:=embers[i]
 		var f:float=e.left/e.life
 		var r:float=e.r*(1.28-0.28*f)
 		var tint:Color=e.c
 		tint.a=minf(1.0,f*2.2)
+		var area:=AABB(e.at-Vector3.ONE*r,Vector3.ONE*r*2.0)
+		bounds=area if i==0 else bounds.merge(area)
 		flame_cloud.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3(r,r,1)),e.at))
 		flame_cloud.set_instance_color(i,tint)
 		flame_cloud.set_instance_custom_data(i,e.tile)
+	batch.custom_aabb=bounds
 	flame_cloud.visible_instance_count=embers.size()

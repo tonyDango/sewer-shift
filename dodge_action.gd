@@ -76,11 +76,13 @@ func tick(fight, dt: float) -> void:
 		begin(fight)
 	if not busy():
 		return
+	var previous:=phase()
 	elapsed = minf(DURATION,elapsed+dt)
 	var t := phase()
 	# Fast weight transfer followed by a shorter braking step.
 	var advance := 1.0-pow(1.0-t,2.7)
-	fight.hero.position = fight._bound(origin+direction*TRAVEL*advance,fight.LIMIT-0.5)
+	var wanted:Vector3=fight.hero.position+direction*TRAVEL*(advance-(1.0-pow(1.0-previous,2.7))) if fight.network!=null else origin+direction*TRAVEL*advance
+	fight.hero.position = fight.walk_step(fight.hero.position,wanted,.46)
 	fight.hero.set_meta("dodge_phase",t)
 	fight.hero.set_meta("dodge_axis",local_axis)
 	fight._sync_melee_pose()

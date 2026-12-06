@@ -20,5 +20,7 @@ func _draw() -> void:
 		var p: Vector2=c+(Vector2(contact[0])/RANGE).limit_length(1)*(r-5)
 		if contact[1]==4:
 			draw_colored_polygon(PackedVector2Array([p+Vector2.UP*4,p+Vector2.RIGHT*4,p+Vector2.DOWN*4,p+Vector2.LEFT*4]),Color("#ffca67"))
+		elif contact.size()>2 and contact[2]:
+			draw_polyline(PackedVector2Array([p+Vector2(-3,2),p+Vector2(0,-2),p+Vector2(3,2)]),Color("#a9f7f4"),1.8,true)
 		else: draw_circle(p,2.2,Color("#ff9776"),true,-1,true)
 	draw_colored_polygon(PackedVector2Array([c+Vector2(0,-6),c+Vector2(4.5,4.5),c+Vector2(0,2.5),c+Vector2(-4.5,4.5)]),Color("#e7ffe9"))

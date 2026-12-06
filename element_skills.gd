@@ -16,7 +16,9 @@ func skill_element(slot: String) -> String:
 func aim_floor(a: Vector3,d: Vector3,reach: float) -> Dictionary:
 	var shot := trace(f,a,d,reach,.16)
 	if shot.mob!=null:
-		var under := surface(shot.mob.body.position+Vector3.UP*.32)
+		var feet:Vector3=shot.mob.body.position
+		feet.y=0
+		var under := surface(feet+Vector3.UP*.32)
 		if under.size(): return under
 	return ground_aim(a,d,reach)
 

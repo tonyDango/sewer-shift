@@ -46,5 +46,5 @@ func run():
 			if frame%3000==0: print("WAVE ",id," ",f.clock)
 		Input.action_release("fire")
 		print("COMPLETE ",id," clock=",f.clock," kills=",f.kills," waves=",f.wave+1," state=",game.state)
-		if f.clock<719.99: quit(1);return
+		if f.clock<719.99 and not f.tide.final_down: quit(1);return
 	quit()

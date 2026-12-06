@@ -40,6 +40,7 @@ func show_pause() -> void:
 	else:
 		var remain := maxf(0.0, float(u.latest.get("duration", 720.0)) - float(u.latest.get("time", 0.0)))
 		summary = "剩 %s　清除 %d　%d 级" % [u._time(remain), int(u.latest.get("kills", 0)), int(u.latest.get("level", 1))]
+		if u.latest.get("overtime",false): summary="撤离闸已锁　·　击败吞城总泵"
 	u._label(p, Rect2(34, 100, 352, 26), summary, 15, Style.DIM)
 	var items: Array = []
 	var resume: Button = u.button(p, Rect2(34, 148, 352, 46), "继续", func(): u.resume_requested.emit(), "line", 21)
@@ -143,9 +144,9 @@ func prepare(selected: String,launch: Callable,practice_menu:=false) -> void:
 		var samples:=["R","O","M","D","F","I","P","L"]
 		for i in samples.size():
 			u.route_seal(u.stage,Rect2(140+i*133,221,68,68),samples[i])
-		u._label(u.stage,Rect2(120,343,1040,55),"从基础水枪开始，升级时决定打法",29,Style.CREAM,true,HORIZONTAL_ALIGNMENT_CENTER)
-		u._label(u.stage,Rect2(95,407,1090,42),"练换水、走位、瞄准，或从升级里挑一把元素枪。Q、E、X 都能改造。",21,Style.BONE,false,HORIZONTAL_ALIGNMENT_CENTER)
-		u._label(u.stage,Rect2(95,473,1090,34),"刚受伤时捡经验，或在水量剩一半以内时主动换水，可以抢回部分生命。",17,Style.DIM,false,HORIZONTAL_ALIGNMENT_CENTER)
+		u._label(u.stage,Rect2(120,343,1040,55),"穿过渠网，击败镇守三道闸门的首领",29,Style.CREAM,true,HORIZONTAL_ALIGNMENT_CENTER)
+		u._label(u.stage,Rect2(95,407,1090,42),"从基础水枪开始。升级时可改造水枪、Q、E 和 X。",21,Style.BONE,false,HORIZONTAL_ALIGNMENT_CENTER)
+		u._label(u.stage,Rect2(95,473,1090,34),"雷达上，圆点是地面追兵，折角是飞行怪，金色菱形是首领。",17,Style.DIM,false,HORIZONTAL_ALIGNMENT_CENTER)
 		var start:Button=u.button(u.stage,Rect2(888,563,285,68),"开闸出勤",launch,"plate",26)
 		var practice:Button=u.button(u.stage,Rect2(616,574,214,50),"去试射台",prepare.bind(selected,launch,true),"line",20)
 		var back:Button=u.button(u.stage,Rect2(80,574,155,50),"返回",u.menu_requested.emit,"line",20)
@@ -282,7 +283,7 @@ func show_result(won: bool, s: Dictionary) -> void:
 	if rush:
 		headline = "七战全破" if won else "止步第%s战" % u.ordinal(maxi(1, int(s.get("boss_index", 1))))
 	else:
-		headline = "守住了" if won else "失守"
+		headline = "总泵停转" if won else "失守"
 	u.title(p, Rect2(34, 28, 552, 70), headline, 52, Style.CREAM if won else Style.BONE)
 	var time_value: String = u._time(float(s.get("time", 0)))
 	u._label(p, Rect2(34, 112, 200, 22), "用时" if rush else "坚守", 14, Style.DIM)
@@ -313,7 +314,7 @@ func show_result(won: bool, s: Dictionary) -> void:
 			var b := float(records.get("rush7_best", 0.0))
 			line = "纪录　最多击破 %d　七战最快 %s　全破 %d 次" % [int(records.get("rush_cleared", 0)), u._time(b) if b > 0.0 else "—", int(records.get("rush7_wins", 0))]
 		else:
-			line = "纪录　最长 %s　最多清除 %d　守满 %d 次" % [u._time(float(records.get("time", 0))), int(records.get("kills", 0)), int(records.get("wins", 0))]
+			line = "纪录　最长 %s　最多清除 %d　击破总泵 %d 次" % [u._time(float(records.get("time", 0))), int(records.get("kills", 0)), int(records.get("wins", 0))]
 		u._label(p, Rect2(34, 404, 552, 24), line, 14, Style.DIM)
 	if not rush:
 		_loadout(p, Rect2(34, 446, 552, 30))

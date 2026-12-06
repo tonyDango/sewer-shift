@@ -36,6 +36,7 @@ static func hit_distance(body: Node3D, origin: Vector3, heading: Vector3, paddin
 	# puppet (vaults, shockwave windups) never invalidates this test.
 	var factor := float(body.get_meta("size"))
 	var reach := factor*(2.85 if body.has_meta("boots") else 1.65)+padding
+	if body.has_meta("pressure_rig"): reach=maxf(reach,factor*3.1+padding)
 	var flat := Vector2(heading.x,heading.z)
 	var offset := Vector2(body.global_position.x-origin.x,body.global_position.z-origin.z)
 	var along := maxf(0.0,offset.dot(flat)/maxf(flat.length_squared(),0.000001))

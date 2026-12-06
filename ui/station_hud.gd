@@ -534,6 +534,15 @@ func show_hud() -> void:
 		update_hud(u.latest)
 
 func _shooter_layout(w: Dictionary) -> void:
+	var shutter:=ColorRect.new()
+	shutter.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var shader:=ShaderMaterial.new()
+	shader.shader=preload("res://ui/backflow.gdshader")
+	shutter.material=shader
+	u._place(shutter,u.stage,Rect2(0,0,1280,720))
+	u.stage.move_child(shutter,0)
+	shutter.hide()
+	w.shutter=shutter
 	var housing:=_group(Rect2(1110,22,138,138),Vector2(1,-1))
 	var radar:=preload("res://ui/survival_radar.gd").new()
 	radar.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -550,7 +559,7 @@ func _shooter_layout(w: Dictionary) -> void:
 	w.wave = _text(clock, Rect2(0, 36, 300, 22), "", 14, Style.DIM, "", HORIZONTAL_ALIGNMENT_CENTER)
 	var boss := _group(Rect2(430, 84, 420, 40), Vector2(0, -1))
 	w.boss = boss
-	w.boss_title = _text(boss, Rect2(0, 0, 420, 22), "冠冕污王", 16, Style.CREAM, "title", HORIZONTAL_ALIGNMENT_CENTER)
+	w.boss_title = _text(boss, Rect2(0, 0, 420, 22), "", 16, Style.CREAM, "title", HORIZONTAL_ALIGNMENT_CENTER)
 	w.boss_fill = _bar(boss, Rect2(0, 26, 420, 6), Style.BOSS_LIFE, false, 4)
 	boss.hide()
 	var mods := _group(Rect2(36, 608, 600, 26), Vector2(-1, 1))
@@ -620,7 +629,7 @@ func update_hud(s: Dictionary) -> void:
 	for i in 2:
 		var remaining := maxf(0, float(s.get("q_cd" if i == 0 else "e_cd", 0.0)))
 		if not rush and i==0 and s.get("anchor_live",false): remaining=0
-		w.slots[i + 1].set_state(1.0 - remaining / (10.0 if rush else (8.0 if i==0 else 11.0)) if remaining > 0.02 else 1.0, remaining, false)
+		w.slots[i + 1].set_state(1.0 - remaining / (10.0 if rush else (8.0 if i==0 else float(s.get("e_cycle",11.0)))) if remaining > 0.02 else 1.0, remaining, false)
 	var pressure := float(s.get("ult", 0.0))
 	var meter := active_laser / laser_duration if active_laser > 0.0 else pressure / 100.0
 	if int(s.get("pulse_left",0))>0: meter=float(s.pulse_left)/3
@@ -645,6 +654,16 @@ func _update_shooter(s: Dictionary, w: Dictionary, active_laser: float) -> void:
 	var chapter := wave.get_slice("·", 1).strip_edges() if wave.contains("·") else wave
 	var stage_no := wave.get_slice(" ", 1).get_slice("·", 0).strip_edges() if wave.begins_with("汛段") else ""
 	w.wave.text = ("%s  %s　清除 %d" % [stage_no, chapter, int(s.get("kills", 0))]).strip_edges()
+	var elapsed:=float(s.get("time",0))-float(s.get("duration",720))
+	var locked:=bool(s.get("overtime",false))
+	w.shutter.visible=locked and elapsed<2.65
+	if w.shutter.visible: w.shutter.material.set_shader_parameter("elapsed",elapsed)
+	if locked:
+		w.clock.text="封闸  +"+u._time(maxf(0,elapsed))
+		w.wave.text="击败%s" % str(s.get("boss_name","吞城总泵")) if s.get("boss_name","")!="" else "清除拦路首领，击败吞城总泵"
+	elif s.get("district","")!="":
+		w.wave.text="%s · %s" % [s.district,chapter]
+	w.boss_title.text="第 %d 闸　%s" % [int(s.get("boss_stage",0)),str(s.get("boss_name",""))]
 	w.level.text = "%d 级" % int(s.get("level", 1))
 	var xp := float(s.get("xp", 0.0))
 	var target := maxf(1, float(s.get("xp_next", 8.0)))

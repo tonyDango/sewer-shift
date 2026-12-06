@@ -233,7 +233,7 @@ func show_menu(settings: Dictionary = {}) -> void:
 	board.name = "DiversionSign"
 	board.seed_value = 23
 	u._place(board, stage, Rect2(46, 438, 520, 182))
-	var shooter := _branch(board, Rect2(150, 22, 350, 66), "shooter", "水枪生存", "12 分钟")
+	var shooter := _branch(board, Rect2(150, 22, 350, 66), "shooter", "水枪生存", "无限渠网")
 	shooter.name = "ShooterMode"
 	var rush := _branch(board, Rect2(150, 94, 350, 66), "boss_rush", "首领连战", "%d 场" % u.DuelBook.ROSTER.size())
 	rush.name = "BossRushMode"
@@ -341,12 +341,13 @@ func show_records(origin: String) -> void:
 	var rec: Dictionary = u.records
 	var p: Control = u.panel(u.stage, Rect2(46, 44, 640, 560), "纪录")
 	u.title(p, Rect2(34, 112, 280, 30), "水枪生存", 20, Style.CREAM)
-	u._label(p,Rect2(34,365,560,32),"上版生存　%s　清除 %d　通关 %d"%[u._time(float(rec.get("v2_time",0))),int(rec.get("v2_kills",0)),int(rec.get("v2_wins",0))],15,Style.DIM)
+	u._label(p,Rect2(34,332,560,32),"十二分钟生存　%s　清除 %d　通关 %d"%[u._time(float(rec.get("v3_time",0))),int(rec.get("v3_kills",0)),int(rec.get("v3_wins",0))],15,Style.DIM)
+	u._label(p,Rect2(34,365,560,32),"早期生存　%s　清除 %d　通关 %d"%[u._time(float(rec.get("v2_time",0))),int(rec.get("v2_kills",0)),int(rec.get("v2_wins",0))],15,Style.DIM)
 	u._label(p,Rect2(34,406,552,32),"旧规则　%s　清除 %d　通关 %d"%[u._time(float(rec.get("old_time",0))),int(rec.get("old_kills",0)),int(rec.get("old_wins",0))],15,Style.DIM)
 	var best_rush := float(rec.get("rush7_best", 0.0))
 	_stat(p, 34, 156, "最长坚守", u._time(float(rec.get("time", 0.0))))
 	_stat(p, 34, 222, "单局最多清除", str(int(rec.get("kills", 0))))
-	_stat(p, 34, 288, "守满十二分钟", "%d 次" % int(rec.get("wins", 0)))
+	_stat(p, 34, 288, "击破总泵", "%d 次" % int(rec.get("wins", 0)))
 	u.title(p, Rect2(340, 112, 280, 30), "首领连战", 20, Style.CREAM)
 	_stat(p, 340, 156, "最多击破", "%d / %d" % [int(rec.get("rush_cleared", 0)), u.DuelBook.ROSTER.size()])
 	_stat(p, 340, 222, "七战最快", u._time(best_rush) if best_rush > 0.0 else "—")
