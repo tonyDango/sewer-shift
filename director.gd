@@ -84,6 +84,9 @@ class Mob:
 	var occluded:=false
 	var detour:=Vector3.ZERO
 	var altitude:=0.0
+	var lift:=0.0
+	var vortex_until:=-1.0
+	var vortex_center:=Vector3.ZERO
 	var takeoff_at:=-10.0
 	var body: Node3D
 	var kind: int
@@ -227,7 +230,7 @@ func _lock_direction(mob: Mob) -> Vector3:
 
 func upgrade_title(id: String) -> String:
 	if is_shooter():
-		return WaterBuilds.title(id)
+		return str(water.works.Relic.data(id)[0]) if id.begins_with("boss_") else WaterBuilds.title(id)
 	return str(UPGRADE_DATA[id][0]) if UPGRADE_DATA.has(id) else id
 
 func start_run(value: Dictionary, selected_mode: String = "shooter") -> void:
@@ -326,8 +329,8 @@ func start_run(value: Dictionary, selected_mode: String = "shooter") -> void:
 		ult=100
 		return
 	# Start with a visible firing lane and an open side for the first dodge.
-	var opening: Array=[[0,0,1,0,3],[1,0,0,1,0],[0,3,0,1,0]][rng.randi_range(0,2)]
-	var offset := [-0.38,0.03,0.36,1.73,1.95]
+	var opening: Array=[[0,0,1],[1,0,0],[0,1,0]][rng.randi_range(0,2)]
+	var offset := [-0.48,0.12,0.68]
 	for i in opening.size():
 		_spawn_at(opening[i],facing.rotated(Vector3.UP,offset[i])*rng.randf_range(8.5,11.0))
 
@@ -373,6 +376,12 @@ func choose_upgrade(id: String) -> void:
 	if running or not chosen_ids.has(id):
 		return
 	chosen_ids.clear()
+	if is_shooter() and id.begins_with("boss_"):
+		water.works.relic.choose(id)
+		running=true
+		grace_time=.35
+		_offer_if_ready()
+		return
 	if not is_shooter() or not id.begins_with("supply_"):
 		stacks[id] = _rank(id) + 1
 	if is_shooter():
@@ -392,6 +401,13 @@ func choose_upgrade(id: String) -> void:
 	_offer_if_ready()
 
 func _offer_if_ready() -> void:
+	if is_shooter() and running and water.works.relic.queue>0 and not tide.final_down:
+		var offers:Array=water.works.relic.hand(deck_rng)
+		for c in offers: chosen_ids.append(c.id)
+		running=false
+		water.suspend()
+		upgrades_offered.emit(offers)
+		return
 	if xp < xp_next or not running or skill_id == "r" or (is_shooter() and tide.final_down):
 		return
 	xp -= xp_next
@@ -399,7 +415,6 @@ func _offer_if_ready() -> void:
 	var cards: Array
 	if is_shooter():
 		xp_next = SurvivalTide.xp_cost(level)
-		hp=minf(max_hp,hp+max_hp*.16)
 		cards=_deal(false)
 	else:
 		xp_next = floorf(8.0 + level * 4.0 + pow(level, 1.4))
@@ -417,7 +432,7 @@ func _deal(redraw: bool) -> Array:
 	return ids.map(func(id): return WaterBuilds.card(id,stacks))
 
 func redraw_hand() -> void:
-	if running or not is_shooter() or chosen_ids.is_empty() or deck.rerolls<=0: return
+	if running or not is_shooter() or chosen_ids.is_empty() or deck.rerolls<=0 or water.works.relic.queue>0: return
 	var cards:=_deal(true)
 	chosen_ids.clear()
 	for c in cards: chosen_ids.append(c.id)
@@ -869,8 +884,8 @@ func _finish_mob(mob: Mob, hit_dir: Vector3, charge: bool, heavy_strike: bool) -
 		_gain_pressure(18.0 if mob.kind == 4 else 1.6)
 	_drop(Vector3(mob.body.position.x,0,mob.body.position.z),XP_BASE[mob.kind])
 	if mob.breed==Fauna.HEART: tide.final_down=true
+	elif mob.breed in [Fauna.WARDEN,Fauna.RAY]: water.works.relic.queue+=1
 	if mob.kind == 4:
-		hp = minf(max_hp,hp+30)
 		_arc(mob.body.position,Vector3.FORWARD,3,180,Color("#ffb369"),0.6,0.5)
 	if heavy_strike and burst_available:
 		burst_available = false
@@ -1092,7 +1107,7 @@ func _spawn_at(breed: int, pos: Vector3) -> Mob:
 			mob.altitude=float(spec[5])
 			Fauna.decorate(mob,breed)
 		mob.hp = mob.life
-		mob.size = SurvivalTarget.fit(mob.body,kind)
+		mob.size = SurvivalTarget.fit(mob.body,kind,.88 if mob.altitude>0 else 1.0)
 		spawn_serial+=1
 		mob.body.set_meta("spawn_id",spawn_serial)
 		var spot:=Marker3D.new()
@@ -1137,7 +1152,7 @@ func _tick_mobs(dt: float) -> void:
 				continue
 			mob.move={}
 			mob.shove=Vector3.ZERO
-			mob.body.position=network.clearance(hero.position+_view_direction()*18.,mob.size)
+			mob.body.position=network.clearance(hero.position+_view_direction().rotated(Vector3.UP,1.1 if mob.pattern%2 else -1.1)*34.,mob.size)
 			mob.timer=2.0
 			Fauna.fly(mob,clock)
 			continue
@@ -1192,6 +1207,17 @@ func _tick_mobs(dt: float) -> void:
 			mob.body.position=moved
 		mob.body.position = _bound(mob.body.position,LIMIT-mob.size*0.48)
 		if mob.altitude>0.0: Fauna.fly(mob,clock)
+		if clock<mob.vortex_until:
+			var angle:float=clock*1.65+mob.phase
+			var orbit:=Vector3(cos(angle),0,sin(angle))*(2.9+.45*sin(mob.phase))
+			var feet:=Vector3(mob.body.position.x,0,mob.body.position.z)
+			var dest:=feet.move_toward(mob.vortex_center+orbit,dt*(2.2 if mob.kind==4 else 10.5))
+			var safe:=walk_step(feet,dest,.58)
+			mob.body.position.x=safe.x
+			mob.body.position.z=safe.z
+			mob.lift=move_toward(mob.lift,1.05 if mob.kind==4 else 3.15+.76*sin(angle+mob.phase),dt*8.)
+		else: mob.lift=move_toward(mob.lift,0.,dt*3.3)
+		mob.body.position.y+=mob.lift
 
 func _separate(mob: Mob, grid: Dictionary) -> Vector3:
 	var p := mob.body.position

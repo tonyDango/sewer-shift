@@ -543,6 +543,7 @@ func _shooter_layout(w: Dictionary) -> void:
 	u.stage.move_child(shutter,0)
 	shutter.hide()
 	w.shutter=shutter
+	w.relic_info=_text(u.stage,Rect2(875,575,335,32),"",18,Style.BRASS,"title",HORIZONTAL_ALIGNMENT_RIGHT)
 	var housing:=_group(Rect2(1110,22,138,138),Vector2(1,-1))
 	var radar:=preload("res://ui/survival_radar.gd").new()
 	radar.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -622,8 +623,8 @@ func update_hud(s: Dictionary) -> void:
 	w.shield_tag.visible = shield
 	w.health.set_value(share, Color("#c99387") if share < 0.3 else Style.VITAL)
 	var rush: bool = u.mode == "boss_rush"
-	var active_laser := float(s.get("laser_time", 0.0))
-	var laser_duration := maxf(0.01, float(s.get("laser_duration", 6.0)))
+	var active_laser := float(s.get("x_time", 0.0))
+	var laser_duration := maxf(0.01, float(s.get("x_duration", 6.0)))
 	var cd := float(s.get("dodge_cd", 0.0))
 	w.slots[0].set_state(1.0 - clampf(cd / 1.2, 0.0, 1.0) if cd > 0.03 else 1.0, cd, false)
 	for i in 2:
@@ -632,20 +633,19 @@ func update_hud(s: Dictionary) -> void:
 		w.slots[i + 1].set_state(1.0 - remaining / (10.0 if rush else (8.0 if i==0 else float(s.get("e_cycle",11.0)))) if remaining > 0.02 else 1.0, remaining, false)
 	var pressure := float(s.get("ult", 0.0))
 	var meter := active_laser / laser_duration if active_laser > 0.0 else pressure / 100.0
-	if int(s.get("pulse_left",0))>0: meter=float(s.pulse_left)/3
-	w.slots[3].set_state(meter, 0.0, pressure >= 99.99 or active_laser > 0.0 or int(s.get("pulse_left",0))>0)
+	w.slots[3].set_state(meter, 0.0, pressure >= 99.99 or active_laser > 0.0)
 	if rush:
 		_update_rush(s, w)
 	else:
-		_update_shooter(s, w, active_laser)
+		_update_shooter(s, w)
 
-func _update_shooter(s: Dictionary, w: Dictionary, active_laser: float) -> void:
+func _update_shooter(s: Dictionary, w: Dictionary) -> void:
 	for i in 4:
 		w.slots[i].key=(["B","LB","RB","Y"] if u.gamepad else ["Shift","Q","E","X"])[i]
-	if int(s.get("pulse_left",0))>0:
-		w.ready_label.text="×%d"%s.pulse_left
-		w.ready_label.modulate.a=1
-	elif ready_time<=0: w.ready_label.text=""
+	if ready_time<=0: w.ready_label.text=""
+	var relic:String=s.get("relic","")
+	var cd:=ceili(float(s.get("relic_cd",0)))
+	w.relic_info.text=("%s　%s　%s"%["十字键上" if u.gamepad else "R",preload("res://flood_relic.gd").FORMS[relic][0],"%d 秒"%cd if cd>0 else "就绪"]) if relic!="" else ""
 	w.radar.contacts=s.get("radar",[])
 	w.radar.queue_redraw()
 	var remain := maxf(0, float(s.get("duration", 720.0)) - float(s.get("time", 0)))
@@ -699,7 +699,7 @@ func _update_shooter(s: Dictionary, w: Dictionary, active_laser: float) -> void:
 	sight.ammo = int(s.get("ammo", 24))
 	sight.capacity = maxi(1, int(s.get("capacity", 24)))
 	sight.reload = float(s.get("reload_progress", -1.0))
-	sight.endless = active_laser > 0.0
+	sight.endless = s.get("spraying_beam", false)
 	sight.queue_redraw()
 	var boss_max := float(s.get("boss_max", 0.0))
 	var boss_hp := float(s.get("boss_hp", 0.0))

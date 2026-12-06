@@ -33,7 +33,8 @@ func stream(pos: Vector3) -> void:
 			for z in range(-2,3):
 				var next:=cell+Vector2i(x,z)
 				if sectors.has(next): continue
-				if absi(x)<=1 and absi(z)<=1: _load_sector(next)
+				var delta:=Vector2(absf(pos.x-next.x*SPAN),absf(pos.z-next.y*SPAN))-Vector2.ONE*SPAN*.5
+				if delta.max(Vector2.ZERO).length()<=59.0: _load_sector(next)
 				else: waiting.append(next)
 	if not waiting.is_empty(): _load_sector(waiting.pop_front())
 

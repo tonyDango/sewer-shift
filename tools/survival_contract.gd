@@ -73,18 +73,20 @@ func run() -> void:
 		check(w.ammo==24-int(w.SPEC[id][0]),"单发耗水 "+id)
 		f.ult=100
 		w.set_ray(muzzle,muzzle.direction_to(Vector3(0,0,-6)))
-		for i in 3:
-			check(w.cast(f,"r"),"第 %d 脉冲 "%(i+1)+id)
-			f.clock+=.46
-			w.lock=0
-		check(w.pulse_left==0 and f.ult==0,"三次泄洪耗压")
+		check(w.cast(f,"r"),"持续水柱 "+id)
+		for i in 100:
+			f.clock+=.055
+			w.advance_skills(muzzle,w.sight(muzzle),.055)
+		check(not w.works.has_source("X") and f.ult==0,"水柱收招")
+		w.lock=0
 		check(w.cast(f,"e"),"分流闸 "+id)
 		w.lock=0
 		check(w.cast(f,"q"),"首按滑行")
 		w.dash_elapsed=-1
 		f.hero.position=w.dash_to
 		w.landed()
-		check(w.cast(f,"q"),"回锚")
+		f.view_forward=-f.view_forward
+		check(w.cast(f,"q"),"二段冲刺可重新选方向")
 		w.dash_elapsed=-1
 		w.ammo=12
 		check(w.reload(f) and w.effective,"有效半匣手换")
@@ -113,8 +115,9 @@ func run() -> void:
 	w.grant(f,"H0")
 	f.stacks.HA=1
 	w.grant(f,"HA")
+	var before_hit:float=f.hp
 	f._take_damage(29)
-	check(f.hp==135 and not f.shield,"29伤害穿20盾")
+	check(f.hp==before_hit-9 and not f.shield,"29伤害穿20盾")
 	await appendix()
 	f.practice=false
 	game._menu()

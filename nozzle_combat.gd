@@ -10,7 +10,6 @@ var viz: Node3D
 var pools := []
 var rounds := []
 var echoes := []
-var gate := {}
 var buoy := {}
 var root_id := 0
 var shot_events := []
@@ -21,7 +20,6 @@ var last_perfect := -10.0
 var tick_index := 0
 var hit_flash := 0.0
 var kill_flash := 0.0
-var pulse_left := 0
 var electric := 0
 var jw_ready := 0.0
 
@@ -35,7 +33,7 @@ func log_event(event: String,fields: Dictionary) -> void:
 		run_log.store_line(JSON.stringify(fields))
 
 func charge(amount: float,reason: String) -> void:
-	if pulse_left>0 or f.clock<no_charge_until or f.ult>=100: return
+	if f.clock<no_charge_until or f.ult>=100: return
 	var before: float=f.ult
 	f.ult=minf(100,f.ult+amount)
 	if reason!="交战": log_event("pressure",{"from":reason,"delta":f.ult-before})
@@ -46,7 +44,7 @@ func direct_pressure(cost: int) -> void:
 	var used := 0.0
 	for e in shot_events: used+=e[1]
 	var add := clampf(.35*cost,0,2-used)
-	if pulse_left==0 and add>0:
+	if add>0:
 		shot_events.append([f.clock,add])
 		charge(add,"主射")
 
@@ -183,8 +181,8 @@ func chain(first,root: int,ultimate: bool) -> void:
 		var candidates:=nearby(at,radius+(1.5 if i==0 and not ultimate else 0.0),visited)
 		if i==0 and not ultimate:
 			candidates=candidates.filter(func(m): return center(m).distance_to(at)<=radius or until(m,"conductor")>=f.clock)
-		if candidates.is_empty() and not ultimate and not relayed and has("LA2") and gate.size():
-			var relay: Vector3=gate.at+Vector3.UP*.8
+		if candidates.is_empty() and not ultimate and not relayed and has("LA2"):
+			var relay: Vector3=f.hero.position+Vector3.UP*1.4
 			if relay.distance_to(at)<=5 and solid(at,relay).is_empty():
 				candidates=nearby(relay,5,visited)
 				if candidates.size():
@@ -206,8 +204,6 @@ func chain(first,root: int,ultimate: bool) -> void:
 func slow(m) -> float:
 	var amount:=.2 if until(m,"sticky")>=f.clock else 0.0
 	if until(m,"cold_until")>f.clock: amount=maxf(amount,.15*int(m.body.get_meta("cold",0)))
-	if gate.size() and m.body.position.distance_to(gate.at)<=3.2 and accessible(m.body.position,gate.at):
-		amount=maxf(amount,.25)
 	return 1.0-minf(amount,.15 if m.kind==4 else (.30 if m.kind in [2,6] else .45))
 
 func advance_payloads(dt: float) -> void:
@@ -256,7 +252,6 @@ func advance_payloads(dt: float) -> void:
 		if p.end+.00001<f.clock:
 			p.visual.queue_free()
 			pools.erase(p)
-	if gate.size() and gate.end<f.clock: replace_mark(gate)
 	if buoy.size():
 		if buoy.next<=f.clock+.00001 and buoy.next<=buoy.end+.00001:
 			buoy.next+=.65

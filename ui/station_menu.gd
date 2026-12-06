@@ -294,8 +294,8 @@ func _restore(name: String) -> void:
 # ---------------------------------------------------------------- quick reference
 
 const KEYS_SHOOTER := [
-	["左键", "按住连发，水枪第五次命中会溅射"], ["右键", "开镜蓄满后，命中会标记敌人"], ["R", "换水匣"],
-	["Q", "冲撞 / 再按折返"], ["E", "轰击准星，打中标记会加快 Q"], ["X", "连续攻击，可升级为自动释放"]]
+	["左键", "按住连发，水枪第五次命中会溅射"], ["右键", "开镜蓄满后，命中会标记敌人"], ["F / R", "换水匣 / 首领遗物"],
+	["Q", "二段冲刺，可转向"], ["E", "轰击准星，打中标记会加快 Q"], ["X", "持续水柱，三次同系升级触发异变"]]
 const KEYS_RUSH := [
 	["左键", "四段普攻；空中下砸；破势时近身处决"], ["右键", "点按弹刀，按住防御"],
 	["Q / E", "破流钻击 / 翻潮剪"], ["R", "满压大招"], ["中键", "锁定"], ["V", "第一 / 第三人称"]]
@@ -454,6 +454,9 @@ func show_settings(origin: String, focus_target: String = "") -> void:
 	controls.append(_slider(p, 151, "鼠标灵敏度", "sensitivity", 0.45, 2.0, 0.05))
 	controls.append(_slider(p, 269, "主音量", "volume", 0.0, 1.0, 0.01))
 	controls.append(_slider(p, 380, "配乐音量", "music_volume", 0.0, 1.0, 0.01))
+	var graphics:Button=u.button(p,Rect2(32,488,200,48),"画面设置",show_display,"plate",21)
+	graphics.name="Graphics"
+	controls.append(graphics)
 	var back: Button = u.button(p, Rect2(764, 495, 150, 44), "完成", u._return_from_sheet, "plate", 22)
 	back.name = "ReturnFromSettings"
 	controls.append(back)
@@ -462,3 +465,35 @@ func show_settings(origin: String, focus_target: String = "") -> void:
 		controls[clampi(int(u.config.accent), 0, 2)].grab_focus()
 	else:
 		_restore(focus_target)
+
+func show_display(focus_target:String="") -> void:
+	u._clear("settings",.45 if u.return_page=="pause" else 0.)
+	var p:Control=u.panel(u.stage,Rect2(200,98,880,506),"画面设置")
+	u.title(p,Rect2(40,112,215,44),"显示模式",25,Style.CREAM)
+	var controls:Array=[]
+	for i in 2:
+		var full:=i==1
+		var key:="DisplayMode%d"%i
+		var button:Button=u.button(p,Rect2(270+i*200,110,180,48),"全屏" if full else "窗口",_display_pref.bind("fullscreen",full,key),"tab",21,bool(u.config.get("fullscreen",false))==full)
+		button.name=key
+		controls.append(button)
+	u.title(p,Rect2(40,196,250,40),"渲染分辨率" if u.config.get("fullscreen",false) else "窗口分辨率",24,Style.CREAM)
+	for i in 4:
+		var key:="Resolution%d"%i
+		var button:Button=u.button(p,Rect2(265+(i%2)*222,197+floori(i/2.)*65,202,50),["1280 × 720","1600 × 900","1920 × 1080","2560 × 1440"][i],_display_pref.bind("resolution",i,key),"tab",19,int(u.config.get("resolution",-1))==i)
+		button.name=key
+		controls.append(button)
+	if DisplayServer.get_name()!="headless":
+		var win:=p.get_window()
+		var pixels:=Vector2i(Vector2(win.size)*win.scaling_3d_scale)
+		u.title(p,Rect2(265,326,435,44),"当前画面　%d × %d"%[pixels.x,pixels.y],20,Style.CREAM)
+	var back:Button=u.button(p,Rect2(605,397,200,48),"完成",show_settings.bind(u.return_page,"Graphics"),"plate",21)
+	controls.append(back)
+	u.focus_loop(controls)
+	if focus_target=="": controls[int(bool(u.config.get("fullscreen",false)))].grab_focus()
+	else: _restore(focus_target)
+
+func _display_pref(key:String,value,focus_target:String) -> void:
+	u.config[key]=value
+	u.settings_changed.emit(u.config.duplicate(true))
+	show_display(focus_target)

@@ -55,7 +55,7 @@ func update(camera: Camera3D, fight, dt: float, first: bool, shake: float, clock
 	var shooting: bool = fight.is_shooter()
 	var scoped := 1.0 if shooting and fight.water.aiming else 0.0
 	scope_blend = scoped if snap else lerpf(scope_blend,scoped,1.0-exp(-14.0*dt))
-	var beam_wanted := 1.0 if shooting and fight.water.laser_time>0.0 else 0.0
+	var beam_wanted := 1.0 if shooting and fight.water.spraying_beam() else 0.0
 	beam_frame = beam_wanted if snap else lerpf(beam_frame,beam_wanted,1.0-exp(-9.0*dt))
 	if shooting:
 		first = false

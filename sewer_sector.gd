@@ -3,6 +3,7 @@ extends "res://world.gd"
 const SPAN := 32.0
 const SIGNS := ["沉砂池","增压泵房","滤芯回廊","溢流井","排风机房","回水闸"]
 const PAINT := ["#dfad55","#eb8156","#70b49f","#78b6d0","#c6ab64","#b38ab3"]
+var gallery_offset:int
 var layout_seed: int
 var address := Vector2i.ZERO
 var room_kind: int
@@ -11,6 +12,7 @@ var obstacle_tops: Array[float] = []
 var blueprint: Array[Vector3] = []
 
 func setup(source,cell: Vector2i,run_seed: int) -> void:
+	gallery_offset=posmod(run_seed,3)
 	address=cell
 	layout_seed=hash(Vector3i(cell.x,run_seed,cell.y))
 	position=Vector3(cell.x*SPAN,0,cell.y*SPAN)
@@ -48,27 +50,27 @@ func _ready() -> void:
 	# Arched brick portals carry the ceiling and a continuous run of pipe.
 	for side in [-1,1]:
 		var col:=Vector3(side*13.5,0,-13.5)
-		_block(col,Vector2(1.05,1.05),8.65,brick)
+		_block(col,Vector2(1.05,1.05),14.5,brick)
 	for i in 11:
 		var a:=float(i)*PI/11
 		var b:=float(i+1)*PI/11
-		var p:=Vector3(cos(a)*13.5,6.6+sin(a)*3.25,-13.5)
-		var q:=Vector3(cos(b)*13.5,6.6+sin(b)*3.25,-13.5)
+		var p:=Vector3(cos(a)*13.5,14.5+sin(a)*5.3,-13.5)
+		var q:=Vector3(cos(b)*13.5,14.5+sin(b)*5.3,-13.5)
 		_flatbar(p,q,.71,.93,brick_vault)
-	_stock("cube",brick_vault,Vector3(0,10.75,0),Vector3(SPAN,.5,SPAN))
+	_stock("cube",brick_vault,Vector3(0,20.6,0),Vector3(SPAN,.5,SPAN))
 	for x in [-13.5,-12.6,12.4]:
 		var d:=.65 if x>0 else .41
-		_tube(Vector3(x,6.3,-16),Vector3(x,6.3,16),d,iron)
+		_tube(Vector3(x,12.7,-16),Vector3(x,12.7,16),d,iron)
 		for z in [-11,0,11]:
-			_tube(Vector3(x,6.3,z-.08),Vector3(x,6.3,z+.08),d+.09,enamel)
+			_tube(Vector3(x,12.7,z-.08),Vector3(x,12.7,z+.08),d+.09,enamel)
 	for z in [-11,8]:
-		_stock("cube",iron,Vector3(0,7.1,z),Vector3(6,.28,.54))
-		_at("cube",light_color,Vector3(0,6.91,z),Vector3(4.4,.14,.33),Vector3.ZERO,Transform3D.IDENTITY,2.3)
+		_stock("cube",iron,Vector3(0,13.35,z),Vector3(6,.28,.54))
+		_at("cube",light_color,Vector3(0,13.16,z),Vector3(4.4,.14,.33),Vector3.ZERO,Transform3D.IDENTITY,2.3)
 	_stock("cube",iron,Vector3(-3.6,4.65,-13.5),Vector3(4.3,1.36,.17))
-	_flatbar(Vector3(-5.2,5.25,-13.5),Vector3(-5.2,9.2,-13.5),.07,.07,iron)
+	_flatbar(Vector3(-5.2,5.25,-13.5),Vector3(-5.2,16.6,-13.5),.07,.07,iron)
 	_label("%s\n%d / %d"%[SIGNS[room_kind],address.x,address.y],Vector3(-3.6,4.63,-13.34),.012,light_color)
 	_omni(Vector3(-1.9,5.8,-10),light_color.lightened(.13),1.55,12.)
-	_gallery(turns,light_color)
+	if posmod(address.x+2*address.y+gallery_offset,3)==0: _gallery(turns,light_color)
 	_flush()
 
 func _block(base: Vector3,size_xz: Vector2,height: float,material: Material) -> void:

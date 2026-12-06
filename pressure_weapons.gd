@@ -2,12 +2,14 @@ extends RefCounted
 const Cast=preload("res://cast.gd")
 const Moves=preload("res://enemy_moves.gd")
 var pending: Array[Dictionary]=[]
+var tethers:Array[Dictionary]=[]
 const AMBER:=Color("#ffb944")
 const ACID:=Color("#c1dd4b")
 const MED:=Color("#7ce9bc")
 
 func reset() -> void:
 	pending.clear()
+	tethers.clear()
 
 func launch(f,m,beat:Array,power:float) -> bool:
 	match str(m.move.get("tech","")):
@@ -22,6 +24,19 @@ func launch(f,m,beat:Array,power:float) -> bool:
 				if tech=="mine": place=aim.lerp(m.origin,.35)
 				if f.network!=null: place=f.network.clearance(place,.7)
 				_drop(f,m,place,tech=="mine",power,.13*i)
+			return true
+		"comb":
+			var dir:Vector3=m.attack_dir
+			var side:=dir.cross(Vector3.UP)
+			for j in 4:
+				var mouth:Vector3=f.water.center(m)+side*(j*1.9-3.3+m.beat_index*.83)
+				var tip:=mouth+dir*14.
+				tip.y=.98
+				f.water.viz.line(mouth,tip,AMBER,.064,.34)
+				f._spawn_shot(mouth,mouth.direction_to(tip),8.5,power,m)
+			return true
+		"leech":
+			tethers.append({"m":m,"next":0.0,"age":0.0,"start":f.hero.position,"power":power})
 			return true
 		"heal":
 			var best=null
@@ -80,6 +95,26 @@ func _drop(f,m,at:Vector3,mine:bool,power:float,delay:float) -> void:
 	pending.append({"owner":m,"at":at,"start":start,"marker":marker,"shell":shell,"age":-delay,"flight":1.12,"mine":mine,"radius":radius,"power":power,"fuse":-1.0})
 
 func tick(f,dt:float) -> void:
+	for t in tethers.duplicate():
+		var m=t.m
+		t.age+=dt
+		t.next-=dt
+		if m.hp<=0 or not is_instance_valid(m.body) or m.stun>0 or f.hero.position.distance_to(t.start)>3.4 or f.evade.invincible():
+			tethers.erase(t)
+			continue
+		var eye:Vector3=f.water.center(m)
+		var victim:Vector3=f.hero.position+Vector3.UP*1.2
+		if not f.water.solid(eye,victim).is_empty():
+			tethers.erase(t)
+			continue
+		if t.next<=0:
+			t.next=.13
+			f.water.viz.line(eye,victim,MED,.05+.07*t.age,.16)
+		if t.age>=1.05:
+			var before:float=f.hp
+			f._take_damage(t.power,false,eye-victim,m)
+			m.hp=minf(m.life,m.hp+maxf(0.,before-f.hp)*2.)
+			tethers.erase(t)
 	for i in range(pending.size()-1,-1,-1):
 		var bomb:=pending[i]
 		bomb.age+=dt

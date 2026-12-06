@@ -13,19 +13,23 @@ const KITE=15
 const WARDEN=16
 const RAY=17
 const HEART=18
+const DREDGER=19
+const SIREN=20
 const BOSSES=[WARDEN,RAY,HEART]
 # Fighting body, model, name, vitality multiplier, movement multiplier, hover height, attack reach.
 const SPEC={
+	DREDGER:[6,6,"拖链疏浚车",1.28,.84,0.,16.],
+	SIREN:[3,0,"虹吸水母",1.64,.9,4.85,14.5],
 	CRAB:[2,0,"滤壳横蟹",.68,1.35,0.,7.8],
-	GNAT:[1,1,"铜翅针蝇",1.45,1.05,1.55,10.5],
-	MOTH:[3,3,"孢灯夜蛾",1.15,.95,2.75,14.0],
+	GNAT:[1,1,"铜翅针蝇",1.45,1.05,3.65,10.5],
+	MOTH:[3,3,"孢灯夜蛾",1.15,.95,5.05,14.0],
 	MINER:[5,0,"浮雷工螺",1.18,.9,0.,9.0],
 	EEL:[1,1,"刮泥鳗",2.1,1.15,0.,7.3],
 	MEDIC:[3,0,"补液灯笼",1.2,.86,0.,12.0],
 	HOWITZER:[6,6,"砂砾炮背",1.16,.83,0.,15.0],
-	KITE:[7,3,"巡风锯鳐",1.1,1.1,2.1,12.5],
+	KITE:[7,3,"巡风锯鳐",1.1,1.1,4.3,12.5],
 	WARDEN:[4,2,"铸闸蟹将",.83,1.04,0.,12.0],
-	RAY:[4,3,"逆风灯鳐",.92,1.29,3.05,16.0],
+	RAY:[4,3,"逆风灯鳐",.92,1.29,5.9,16.0],
 	HEART:[4,4,"吞城总泵",1.25,1.09,0.,16.0]
 }
 const C=Moves.Form.CONE
@@ -38,6 +42,8 @@ const J=Moves.Form.STREAM
 # The same wind-up always leads to the same attack. Crossfire, mines and shells
 # are independent hazards left in the arena after their owner recovers.
 const MOVES={
+	"comb":["交错清障","bore",2.6,.8,[[.97,F,11.,.2,.91,Moves.Guard.BASIC],[1.67,F,11.,.2,.88,Moves.Guard.BASIC]],"comb"],
+	"leech":["回流脐带","spit",3.,.8,[[1.15,B,12.,0.,.89,Moves.Guard.BASIC]],"leech"],
 	"claws":["闸钳双扣","cut",1.7,.55,[[.67,C,2.6,82,.82,Moves.Guard.BASIC],[1.17,C,3.1,88,.92,Moves.Guard.BASIC]]],
 	"sideslip":["侧行封路","dash",1.8,.5,[[.76,D,2.1,1.05,1.0,Moves.Guard.BASIC]]],
 	"sting":["折翼点射","spit",2.1,.45,[[.66,B,10.,0.,.73,Moves.Guard.BASIC],[1.04,B,11.,0.,.62,Moves.Guard.BASIC]]],
@@ -63,6 +69,7 @@ const MOVES={
 	"last":["过载三震","stamp",2.8,.94,[[.81,S,9.,5.3,.82,Moves.Guard.BASIC],[1.78,S,11.,7.3,.82,Moves.Guard.BASIC],[2.97,S,15.,8.3,1.03,Moves.Guard.BASIC]]],
 }
 const SETS={
+	DREDGER:["comb","quake"], SIREN:["leech","wing"],
 	CRAB:["claws","sideslip"], GNAT:["sting","dive"], MOTH:["spores","fan"], MINER:["mine","sideslip"], EEL:["eel","claws"],
 	MEDIC:["heal","fan"], HOWITZER:["shell","fan"], KITE:["wing","dive","sting"],
 	WARDEN:["tram","press","quake","claws"], RAY:["refract","bombard","plunge","wing"],
@@ -87,24 +94,31 @@ static func decorate(m,breed:int) -> void:
 	var kit:=Node3D.new()
 	p.add_child(kit)
 	kit.scale=Vector3.ONE*scale_factor
-	if float(SPEC[breed][5])>0:
+	if breed==DREDGER:
+		for side in [-1,1]:
+			Cast._orb(kit,steel,Vector3(side*.57,.24,0),Vector3(.48,.44,1.25))
+			for j in 5:
+				Cast._rod(kit,gold,Vector3(side*.73,.13,j*.22-.5),Vector3(side*.73,.4,j*.22-.5),.09)
+		Cast._rod(kit,steel,Vector3(-.92,.54,.68),Vector3(.92,.54,.68),.44)
+		for j in range(-3,4): Cast._part(kit,Cast._shape("cone"),gold,Vector3(j*.23,.36,.8),Vector3(.21,.58,.28),Vector3(.72,0,0))
+	elif breed==SIREN:
+		Cast._orb(kit,Color("#789bcb"),Vector3(0,1.12,0),Vector3(1.7,.71,1.43))
+		var tendrils:Array=[]
+		for j in 8:
+			var a:=j*TAU/8.
+			var joint:=Node3D.new()
+			kit.add_child(joint)
+			joint.position=Vector3(.64*cos(a),.8,.54*sin(a))
+			for k in 4:
+				Cast._rod(joint,Color("#79c7bd"),Vector3(.08*sin(k+a),-k*.24,0),Vector3(.08*sin(k+1+a),-(k+1)*.24,0),.095-.013*k)
+			tendrils.append(joint)
+		m.body.set_meta("tendrils",tendrils)
+	elif float(SPEC[breed][5])>0:
 		for s in [-1,1]:
 			var hinge:=Node3D.new()
 			kit.add_child(hinge)
 			hinge.position=Vector3(s*.42,.74,0)
-			var leaf:=aqua if breed in [RAY,KITE] else (Color("#e2ba77") if breed==GNAT else Color("#b79ee5"))
-			for j in (3 if breed in [RAY,MOTH] else 2):
-				var span:=1.00-j*.15
-				Cast._orb(hinge,leaf,Vector3(s*span*.57,0,-j*.30),Vector3(span*1.36,.085,.43+j*.08),Vector3(0,s*(.09+j*.14),s*.17))
-				Cast._rod(hinge,steel,Vector3.ZERO,Vector3(s*span,.13,-j*.31),.065)
-			if breed==RAY:
-				# A banked manta fin stays visible to a shooter looking up from the floor.
-				for j in 4:
-					var reach:=1.32-j*.21
-					var rib:=Vector3(s*reach,.30-j*.18,-.14-j*.28)
-					Cast._rod(hinge,gold,Vector3(0,.02,-.08),rib,.072)
-					Cast._orb(hinge,aqua,rib,Vector3(.12,.15,.13))
-				Cast._orb(hinge,steel,Vector3(s*.61,-.07,-.48),Vector3(1.57,.17,.77),Vector3(-.14,s*.39,s*.34))
+			preload("res://canal_wings.gd").mount(hinge,breed,s)
 			wings.append(hinge)
 		m.body.set_meta("flight_wings",wings)
 		Cast._rod(kit,gold,Vector3(0,.73,-.34),Vector3(0,.8,-1.18 if breed!=RAY else -1.90),.12)
@@ -155,6 +169,9 @@ static func fly(m,clock_time:float) -> void:
 	elif clock_time<m.takeoff_at+.80: glide=lerpf(.09,glide,smoothstep(m.takeoff_at,m.takeoff_at+.80,clock_time))
 	if m.stun>0.0: glide=minf(glide,.48)
 	m.body.position.y=glide
+	if m.breed==SIREN:
+		var tendrils:Array=m.body.get_meta("tendrils",[])
+		for j in tendrils.size(): tendrils[j].rotation.z=.28*sin(clock_time*3.2+j*.8)
 	var wings:Array=m.body.get_meta("flight_wings",[])
 	for i in wings.size():
-		wings[i].rotation.z=(1 if i==0 else -1)*sin(clock_time*(5.4 if m.kind==4 else 10.3)+m.phase)*.42
+		wings[i].rotation.z=(1 if i==0 else -1)*sin(clock_time*({GNAT:19.,MOTH:8.,KITE:4.8,RAY:3.2}.get(m.breed,6.) as float)+m.phase)*(.26 if m.breed in [RAY,KITE] else .65)

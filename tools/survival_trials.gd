@@ -141,7 +141,8 @@ func trial(seed_id: int) -> void:
 				elif defensive and water.ammo>0 and water.ammo<=water.capacity/2 and water.reload_elapsed<0 and best>3 and not water.loaded_e:
 					water.reload(f)
 				elif best<(5.0 if defensive else 3.5) and f.q_cd<=0: water.cast(f,"q")
-				elif water.pulse_left>0 or f.ult>=100: water.cast(f,"r")
+				elif water.works.relic.form!="" and water.works.relic.ready_at<=f.clock and (crown!=null or best<8): water.cast(f,"special")
+				elif f.ult>=100: water.cast(f,"r")
 				elif f.e_cd<=0 and best<12:
 					water.set_ray(at,at.direction_to(nearest.body.position))
 					water.cast(f,"e")
@@ -154,7 +155,7 @@ func trial(seed_id: int) -> void:
 		f._physics_process(1.0/30)
 		if frame%120==0: await physics_frame
 	for key in move_input+["fire","aim"]: Input.action_release(key)
-	out.store_line(JSON.stringify({"seed":seed_id,"gun":weapon,"win":won,"time":f.clock,"level":f.level,"kills":f.kills,"boss_ttk":boss_time,"build":f.stacks.keys(),"reloads":f.water.complete_reloads,"ultimates":Array(f.water.activations)}))
+	out.store_line(JSON.stringify({"seed":seed_id,"gun":weapon,"win":won,"time":f.clock,"level":f.level,"kills":f.kills,"relic":f.water.works.relic.form,"relic_mod":f.water.works.relic.part,"boss_ttk":boss_time,"build":f.stacks.keys(),"reloads":f.water.complete_reloads,"ultimates":Array(f.water.activations)}))
 	out.flush()
 
 func incoming() -> bool:

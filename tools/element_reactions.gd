@@ -50,7 +50,7 @@ func step(dt: float) -> void:
 	w.lock=maxf(0,w.lock-dt)
 	w.viz.tick(dt)
 	w.fx.tick(dt)
-	w.advance_skills(w.muzzle(),w.sight(w.muzzle()))
+	w.advance_skills(w.muzzle(),w.sight(w.muzzle()),dt)
 	w.advance_payloads(dt)
 
 func measure(id: String,evolved: bool) -> void:
@@ -68,12 +68,12 @@ func measure(id: String,evolved: bool) -> void:
 	w.dash_elapsed=-1
 	f.hero.position=w.dash_to
 	w.landed()
-	if evolved and id in ["P","F"]: check(w.pools.size()+w.zones.size()>0,id+" Q trail")
+	if evolved and id=="P": check(w.works.has_source("Q") and w.pools.size()>0,"Q releases an independently moving carrier")
 	if evolved and id=="I": check(w.until(victim,"shell")>f.clock,"I Q freeze")
 	f.hero.position=start
 	w.set_ray(w.muzzle(),w.muzzle().direction_to(w.center(victim)))
 	check(w.cast(f,"e"),id+" E aim at enemy")
-	if evolved and id!="F": check(not w.zones.is_empty(),id+" E hazard")
+	if evolved and id in ["W","P"]: check(w.works.has_source("E"),id+" E has a moving attack")
 	for j in 36: step(.055)
 	var e:=amount()-q
 	check(e>0,id+" E damages enemies")
@@ -82,14 +82,10 @@ func measure(id: String,evolved: bool) -> void:
 	w.lock=0
 	w.set_ray(w.muzzle(),w.muzzle().direction_to(w.center(victim)))
 	check(w.cast(f,"r"),id+" X starts")
-	if evolved:
-		check(w.storm.size()>0 and w.pulse_left==0,id+" X changes input")
-		for j in 42: step(.06)
-		check(w.storm.is_empty(),id+" X ends")
-	else:
-		for j in 2:
-			step(.48)
-			check(w.cast(f,"r"),id+" X followup")
+	check(w.works.has_source("X"),id+" X active")
+	var box_water:int=w.ammo
+	for j in 100: step(.06)
+	check(not w.works.has_source("X") and w.ammo==box_water,id+" X ends without consuming water")
 	var x:=amount()-before
 	check(x>0,id+" X deals damage")
 	results[id+("+" if evolved else "")]=[roundi(q),roundi(e),roundi(x)]
@@ -238,9 +234,9 @@ func run() -> void:
 	check(w.cast(f,"e") and w.ammo>10,"Physical E hits and reloads")
 	w.lock=0
 	f.ult=100
-	check(w.cast(f,"r") and w.storm.drones.size()==2,"Physical X deploys two moving allies")
-	for n in 9: step(.34)
-	check(w.storm.is_empty() and w.damage_totals.has("护航"),"Physical X attacks and cleans up")
+	check(w.cast(f,"r") and w.works.active.back().art.moving.size()==2,"Physical X deploys two moving allies")
+	for n in 19: step(.34)
+	check(not w.works.has_source("X") and w.damage_totals.has("X"),"Physical X attacks and cleans up")
 	for id in Builds.MASTERY:
 		var path:={id.left(1)+"K":1}
 		for tier in 3:
@@ -250,7 +246,7 @@ func run() -> void:
 	begin("W")
 	for id in ["GZ","HZ","MZ","RZ","OZ","DZ","D0"]: f.stacks[id]=2 if id!="D0" else 1
 	w.salvage=0
-	w.pickup(18)
+	w.pickup(36)
 	check(w.damage_totals.has("回收鱼雷"),"XP launches water torpedoes")
 	w.hurt(0,true)
 	check(w.damage_totals.has("反冲护甲"),"Guard fires back")

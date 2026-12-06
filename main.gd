@@ -41,9 +41,11 @@ var state: String = "menu":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if value == "play" and not free_cursor else Input.MOUSE_MODE_VISIBLE
 # Automated UI captures run beside a live desktop and must never grab the cursor.
 var free_cursor := OS.get_cmdline_user_args().has("--free-cursor")
-var prefs := {"nozzle":"W","accent": 0, "shake": true, "auto": false, "volume": 0.72, "music_volume": 0.78, "outfit": Catalog.DEFAULT_ID, "first_person": false, "sensitivity": 1.0}
+const DISPLAY_SIZES:=[Vector2i(1280,720),Vector2i(1600,900),Vector2i(1920,1080),Vector2i(2560,1440)]
+var prefs := {"resolution":-1,"fullscreen":false,"nozzle":"W","accent": 0, "shake": true, "auto": false, "volume": 0.72, "music_volume": 0.78, "outfit": Catalog.DEFAULT_ID, "first_person": false, "sensitivity": 1.0}
 var records := {"ruleset_version":4,"v3_time":0.0,"v3_kills":0,"v3_wins":0,"v2_time":0.0,"v2_kills":0,"v2_wins":0,"old_time":0.0,"old_kills":0,"old_wins":0,"time": 0.0, "kills": 0, "wins": 0, "rush_cleared": 0, "rush_best": 0.0, "rush_wins": 0, "rush7_best": 0.0, "rush7_wins": 0}
 var camera := Camera3D.new()
+var sewer_air:Environment
 var menu_air: Environment
 var ui = Interface.new()
 var fight = Fight.new()
@@ -98,6 +100,7 @@ var ready_pending := false
 func _ready() -> void:
 	DisplayServer.window_set_min_size(Vector2i(800, 450))
 	_load_prefs()
+	_apply_display()
 	_bind_controls()
 	var world := World.new()
 	add_child(world)
@@ -106,6 +109,10 @@ func _ready() -> void:
 			inlet_marks.append(mark)
 	var station_env := world.get_world_3d().environment
 	if station_env:
+		sewer_air=station_env.duplicate()
+		sewer_air.fog_depth_begin=23.0
+		sewer_air.fog_depth_end=45.0
+		sewer_air.fog_density=1.0
 		menu_air = station_env.duplicate()
 		menu_air.fog_enabled = true
 		menu_air.fog_mode = Environment.FOG_MODE_DEPTH
@@ -168,7 +175,7 @@ func _bind_controls() -> void:
 	var keys := {"move_left":[KEY_A,KEY_LEFT],"move_right":[KEY_D,KEY_RIGHT],
 		"move_up":[KEY_W,KEY_UP],"move_down":[KEY_S,KEY_DOWN],
 		"light":[KEY_J],"jump":[KEY_SPACE],"dodge":[KEY_SHIFT],
-		"parry":[],"target_lock":[],"fire":[],"aim":[],"reload":[KEY_R],"shoot_ultimate":[KEY_X],"skill_q":[KEY_Q],"skill_e":[KEY_E],"ultimate":[KEY_R]}
+		"parry":[],"target_lock":[],"fire":[],"aim":[],"reload":[KEY_F],"special":[KEY_R],"shoot_ultimate":[KEY_X],"skill_q":[KEY_Q],"skill_e":[KEY_E],"ultimate":[KEY_R]}
 	for action in keys:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
@@ -182,7 +189,7 @@ func _bind_controls() -> void:
 		click.button_index = entry[1]
 		InputMap.action_add_event(entry[0],click)
 
-	for pair in [["jump",JOY_BUTTON_A],["dodge",JOY_BUTTON_B],["reload",JOY_BUTTON_X],["shoot_ultimate",JOY_BUTTON_Y],["skill_q",JOY_BUTTON_LEFT_SHOULDER],["skill_e",JOY_BUTTON_RIGHT_SHOULDER]]:
+	for pair in [["jump",JOY_BUTTON_A],["dodge",JOY_BUTTON_B],["reload",JOY_BUTTON_X],["special",JOY_BUTTON_DPAD_UP],["shoot_ultimate",JOY_BUTTON_Y],["skill_q",JOY_BUTTON_LEFT_SHOULDER],["skill_e",JOY_BUTTON_RIGHT_SHOULDER]]:
 		var button:=InputEventJoypadButton.new()
 		button.button_index=pair[1]
 		InputMap.action_add_event(pair[0],button)
@@ -265,11 +272,31 @@ func _equip_outfit(id: String) -> void:
 	_set_layers(hands, HANDS_LAYER)
 	_save()
 
+func _apply_display() -> void:
+	if DisplayServer.get_name()=="headless": return
+	var window:=get_window()
+	var index:=clampi(int(prefs.resolution),-1,DISPLAY_SIZES.size()-1)
+	var screen:=DisplayServer.screen_get_size(window.current_screen)
+	if prefs.fullscreen:
+		window.mode=Window.MODE_FULLSCREEN
+		window.scaling_3d_scale=clampf(float(DISPLAY_SIZES[index].y)/maxi(1,screen.y),.25,2.) if index>=0 else 1.
+	else:
+		if window.mode!=Window.MODE_WINDOWED: window.mode=Window.MODE_WINDOWED
+		window.scaling_3d_scale=1.
+		if index>=0:
+			var area:=DisplayServer.screen_get_usable_rect(window.current_screen)
+			var chosen:Vector2i=DISPLAY_SIZES[index]
+			var factor:=minf(1.,minf(float(area.size.x)/chosen.x,float(area.size.y-36)/chosen.y))
+			window.size=Vector2i(Vector2(chosen)*factor)
+			window.position=area.position+(area.size-window.size)/2
+
 func _settings(value: Dictionary) -> void:
+	var display_changed:bool=value.get("resolution",prefs.resolution)!=prefs.resolution or value.get("fullscreen",prefs.fullscreen)!=prefs.fullscreen
 	var previous_first := bool(prefs.first_person)
 	for key in prefs:
 		if value.has(key):
 			prefs[key] = value[key]
+	if display_changed: _apply_display()
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(prefs.volume), 0.0001)))
 	soundtrack.set_level(prefs.music_volume)
 	Cast.set_accent(mannequin, PALETTE[int(prefs.accent)])
@@ -500,6 +527,7 @@ func _menu() -> void:
 	slip_pulse = 0.0
 	guard_frame = 0.0
 	hands.visible = false
+	camera.far=140.0
 	camera.cull_mask = 1
 	camera.near = 0.10
 	camera.environment = menu_air
@@ -608,7 +636,8 @@ func _start() -> void:
 	slip_pulse = 0.0
 	guard_frame = 0.0
 	state = "play"
-	camera.environment = null
+	camera.environment = sewer_air if mode=="shooter" and not fight.practice else null
+	camera.far=48.0 if mode=="shooter" and not fight.practice else 140.0
 	_tone("click")
 	display_set.visible = false
 	for mark in inlet_marks:
@@ -814,6 +843,13 @@ func _game_camera(dt: float, snap: bool = false) -> void:
 			camera.fov += (2.6 if first else 3.8)*sin(PI*fight.evade.phase())
 		if slip_pulse>0.0:
 			camera.fov += 1.8*slip_pulse/0.23
+	if camera.environment==sewer_air and sewer_air!=null:
+		var view_size:=camera.get_viewport().get_visible_rect().size
+		var half_width:=tan(deg_to_rad(camera.fov*.5))*view_size.aspect()
+		var depth:=minf(45.,54./sqrt(1.+half_width*half_width))
+		sewer_air.fog_depth_end=depth
+		sewer_air.fog_depth_begin=depth*.51
+		camera.far=depth+3.
 	var progress: float = fight.skill_progress()
 	portrait_light.visible = burst and progress < 0.52
 	if burst:

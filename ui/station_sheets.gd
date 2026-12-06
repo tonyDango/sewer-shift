@@ -145,7 +145,7 @@ func prepare(selected: String,launch: Callable,practice_menu:=false) -> void:
 		for i in samples.size():
 			u.route_seal(u.stage,Rect2(140+i*133,221,68,68),samples[i])
 		u._label(u.stage,Rect2(120,343,1040,55),"穿过渠网，击败镇守三道闸门的首领",29,Style.CREAM,true,HORIZONTAL_ALIGNMENT_CENTER)
-		u._label(u.stage,Rect2(95,407,1090,42),"从基础水枪开始。升级时可改造水枪、Q、E 和 X。",21,Style.BONE,false,HORIZONTAL_ALIGNMENT_CENTER)
+		u._label(u.stage,Rect2(95,407,1090,42),"同系改装集齐三次，X 发生异变。击败第一位首领，自选 R。",21,Style.BONE,false,HORIZONTAL_ALIGNMENT_CENTER)
 		u._label(u.stage,Rect2(95,473,1090,34),"雷达上，圆点是地面追兵，折角是飞行怪，金色菱形是首领。",17,Style.DIM,false,HORIZONTAL_ALIGNMENT_CENTER)
 		var start:Button=u.button(u.stage,Rect2(888,563,285,68),"开闸出勤",launch,"plate",26)
 		var practice:Button=u.button(u.stage,Rect2(616,574,214,50),"去试射台",prepare.bind(selected,launch,true),"line",20)
@@ -180,10 +180,10 @@ func show_upgrades(options: Array) -> void:
 	u.upgrade_keys.clear()
 	cards.clear()
 	var rig: Dictionary = u.latest.get("build", {})
-	var undecided: bool = u.mode=="shooter" and Builds.nozzle(rig).is_empty()
-	u.title(u.stage, Rect2(80, 40, 400, 48), "改装", 34)
-	u._label(u.stage, Rect2(80, 88, 600, 24), ("%d 级　·　可以一直使用基础水枪" if undecided else "%d 级") % int(u.latest.get("level", 1)), 15, Style.DIM)
-	if u.mode=="shooter":
+	var boss_reward:=not options.is_empty() and str(options[0].id).begins_with("boss_")
+	u.title(u.stage, Rect2(80, 40, 400, 48), ("首领遗物" if u.latest.get("relic","")=="" else "遗物改装") if boss_reward else "改装", 34)
+	u._label(u.stage, Rect2(80, 88, 600, 24), ("选择 R 的效果" if u.latest.get("relic","")=="" else "为本局的 R 选择一项改造") if boss_reward else (Builds.protocol_text(rig,Builds.nozzle(rig)) if u.mode=="shooter" else "%d 级"%int(u.latest.get("level",1))), 15, Style.DIM)
+	if u.mode=="shooter" and not boss_reward:
 		var n:=int(u.latest.get("rerolls",0))
 		var redraw:Button=u.button(u.stage,Rect2(955,48,240,54),"整手重抽 ×%d"%n,u.redraw_requested.emit,"plate",20)
 		redraw.disabled=n==0
@@ -225,6 +225,7 @@ func _card_face(card: Control, o: Dictionary, rig: Dictionary, index: int) -> vo
 	mark.rotation = 0.18
 	u.route_seal(card, Rect2(18, 16, 78, 78), route)
 	var path_name: String = RouteSeal.NAMES.get(route, str(o.get("route", "")))
+	if str(o.id).begins_with("boss_"): path_name="遗物改装" if u.latest.get("relic","")!="" else "首领遗物"
 	u.title(card, Rect2(106, 22, 180, 38), path_name, 28, Style.INK)
 	var tier := str(o.get("tier", o.get("tag", "")))
 	if int(o.get("max_rank", 1)) > 1:
@@ -239,7 +240,7 @@ func _card_face(card: Control, o: Dictionary, rig: Dictionary, index: int) -> vo
 	if found.is_empty():
 		var needs := str(o.get("requires", ""))
 		if route != "service" and not needs.is_empty() and not needs.begins_with("本局只"):
-			u._label(card, Rect2(26, y, 300, 22), "前置", 13, Style.FAINT)
+			u._label(card, Rect2(26, y, 300, 22), "首领奖励" if str(o.id).begins_with("boss_") else "改装条件", 13, Style.FAINT)
 			u._paragraph(card, Rect2(26, y + 24, 300, 60), needs, 15, Style.DIM)
 		return
 	u._label(card, Rect2(26, y, 300, 22), ("Lv8 · 前置已装" if str(o.id).ends_with("K") else "前置已装"), 13, Style.FAINT)
