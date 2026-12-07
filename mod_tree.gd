@@ -172,6 +172,13 @@ const RECIPES := {
 		["极距重炮", "far", "hammer", "bore", "pressure"],
 		["逆光校射", "evade", "lens", "mirror"],
 	],
+	"V": [
+		["掠水钩","evade","tow"],["抢拍装填","evade","feed"],["薄冰脱壳","evade","mirror"],
+		["侧步取样","evade","siphon"],["切镜踏板","scope","step"],["反冲鞋钉","turn","hammer"],
+		["逆流拖网","evade","tow","frost"],["残像蓄电","evade","coil","charge"],["擦肩协射","evade","drone","lens"],
+		["泄压滑轨","reload","step","stride"],["借力回身","turn","mirror","feed"],["险中抽薪","low","step","guard"],
+		["风暴留影","evade","storm"],["溅潮双刃","evade","crosswake"],["冰镜舞步","evade","iceguard"]
+	],
 	"D": [
 		["补水发条", "reload", "drone"],
 		["拾荒发条", "pick", "feed"],
@@ -204,7 +211,7 @@ const EVENTS := {
 	"e":["使用 E 时",1,2,1,"D"], "x":["释放 X 时",2,4,3,"G"],
 	"reload":["半箱以下、仍有水时主动换好水",2,4,2,"R"], "empty":["打空水箱并完成换水时",3,3,3,"R"],
 	"pick":["每吸收 12 点经验",1,3,1,"G"], "scope":["准星蓄满后命中时",2,3,2,"O"],
-	"evade":["完美闪避时",4,4,5,"M"], "hurt":["实际掉血时",4,2,5,"H"],
+	"evade":["完美闪避时",4,4,5,"V"], "hurt":["实际掉血时",4,2,5,"H"],
 	"close":["五米内射中敌人时",3,2,2,"H"], "far":["十米外射中敌人时",2,3,2,"O"],
 	"last":["用水箱的最后一发命中时",3,4,3,"R"], "low":["生命低于四成时射中敌人",5,3,6,"H"]
 }

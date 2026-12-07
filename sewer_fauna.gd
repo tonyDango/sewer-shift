@@ -94,6 +94,7 @@ static func decorate(m,breed:int) -> void:
 	var kit:=Node3D.new()
 	p.add_child(kit)
 	kit.scale=Vector3.ONE*scale_factor
+	if float(SPEC[breed][5])>0: preload("res://fauna_shell.gd").mount(kit,breed)
 	if breed==DREDGER:
 		for side in [-1,1]:
 			Cast._orb(kit,steel,Vector3(side*.57,.24,0),Vector3(.48,.44,1.25))
@@ -127,12 +128,7 @@ static func decorate(m,breed:int) -> void:
 				Cast._rod(kit,steel,Vector3(s*.21,.95,.10),Vector3(s*.39,1.43,.45),.055)
 				Cast._orb(kit,Color("#ffc64f"),Vector3(s*.39,1.43,.45),Vector3.ONE*.25)
 	elif breed in [WARDEN,CRAB]:
-		for s in [-1,1]:
-			Cast._rod(kit,steel,Vector3(s*.38,.6,0),Vector3(s*.94,.49,.18),.21)
-			for j in [-1,1]: Cast._orb(kit,gold,Vector3(s*(1.03+j*.13),.58,.43),Vector3(.25,.28,.68),Vector3(0,s*j*.33,0))
-			for j in 3:
-				Cast._rod(kit,steel,Vector3(s*.42,.32,-j*.19),Vector3(s*.95,.15,-j*.27),.10)
-		Cast._orb(kit,steel,Vector3(0,.86,-.22),Vector3(1.44,.52,.83))
+		preload("res://fauna_shell.gd").mount(kit,breed)
 	elif breed in [MOTH,MINER,MEDIC,HOWITZER,HEART]:
 		var glow:=aqua if breed==MEDIC else crimson if breed==HEART else gold
 		for s in [-1,1]:
@@ -167,8 +163,12 @@ static func fly(m,clock_time:float) -> void:
 		var t:=float(m.attack_elapsed)/float(m.move.beats[0][0])
 		glide=lerpf(glide,.09,smoothstep(.42,1,t))
 	elif clock_time<m.takeoff_at+.80: glide=lerpf(.09,glide,smoothstep(m.takeoff_at,m.takeoff_at+.80,clock_time))
-	if m.stun>0.0: glide=minf(glide,.48)
-	m.body.position.y=glide
+	if m.flight_y<0.: m.flight_y=glide
+	elif m.stun<=0. and float(m.body.get_meta("shell",-1.))<=clock_time:
+		var dt:=clampf(clock_time-m.flight_stamp,0.,.1)
+		m.flight_y=move_toward(m.flight_y,glide,dt*(14. if glide<m.flight_y else 6.))
+	m.flight_stamp=clock_time
+	m.body.position.y=m.flight_y
 	if m.breed==SIREN:
 		var tendrils:Array=m.body.get_meta("tendrils",[])
 		for j in tendrils.size(): tendrils[j].rotation.z=.28*sin(clock_time*3.2+j*.8)

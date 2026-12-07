@@ -137,6 +137,16 @@ static func _swirl() -> Mesh:
 				var i := row*SIDES + side
 				var j := row*SIDES + (side+1)%SIDES
 				idx.append_array(PackedInt32Array([i,j,i+SIDES,j,j+SIDES,i+SIDES]))
+	# Turn the open lower ring inward so even a camera directly below sees a closed belly.
+	var rim:=pts.size()
+	for side in SIDES:
+		pts.append(_swirl_at(0.,TAU*side/SIDES))
+		norms.append(Vector3.DOWN)
+	var bottom:=pts.size()
+	pts.append(Vector3(0,.035,0))
+	norms.append(Vector3.DOWN)
+	for side in SIDES:
+		idx.append_array(PackedInt32Array([bottom,rim+(side+1)%SIDES,rim+side]))
 	var data := []
 	data.resize(Mesh.ARRAY_MAX)
 	data[Mesh.ARRAY_VERTEX] = pts

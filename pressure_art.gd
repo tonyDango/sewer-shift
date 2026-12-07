@@ -1,4 +1,5 @@
 extends Node3D
+const Flow=preload("res://pressure_surface.gd")
 const Cast=preload("res://cast.gd")
 static var ribbons:Dictionary={}
 static var spray_shader:Shader
@@ -66,6 +67,17 @@ func configure(id:String,tint:Color) -> void:
 	color=tint
 	match id:
 		"cyclone","PX","LX":
+			var form:="funnel" if id=="cyclone" else "eddy"
+			var mantle:=Cast._part(self,Flow.shape(form),tint,Vector3.ZERO)
+			mantle.material_override=Flow.paint(form,tint)
+			mantle.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if id=="cyclone":
+				for j in 14:
+					var t:=(j+.5)/14.
+					var angle:=j*2.4-t*5.
+					var r:=.6+3.*pow(t,1.45)
+					var spray:=Cast._part(mantle,Flow.shape("shard"),tint.lightened(.46),Vector3(cos(angle)*r,t*6.4,sin(angle)*r),Vector3(.12+t*.2,.29+t*.4,.09+t*.2))
+					spray.rotation=Vector3(.85,-angle,.8)
 			for j in 4:
 				var part:=Cast._part(self,ribbon(1.35,id=="cyclone"),tint.lerp(Color.WHITE,.14*j),Vector3.ZERO)
 				part.material_override=flowing_skin(tint.lightened(j*.08))
@@ -79,16 +91,30 @@ func configure(id:String,tint:Color) -> void:
 					Cast._orb(self,tint.lightened(.27),Vector3(.57*cos(theta),.3+fmod(j*.27,1.),.53*sin(theta)),Vector3(.36,.32,.37))
 		"serpent":
 			for j in 10:
-				var r:=1.05-.075*j
-				moving.append(Cast._orb(self,tint.lightened(.22 if j%2==0 else 0.),Vector3(0,0,-j*.65),Vector3(r,r*.74,1.15)))
+				var r:=.58-.043*j
+				var ring:=Cast._part(self,Flow.shape("scale"),tint,Vector3(0,0,-j*.59),Vector3(r,r,.62))
+				ring.material_override=Flow.paint("shard",tint.lerp(Color("#69bbad"),.27))
+				moving.append(ring)
+				if j in [1,3,5,7]:
+					var crest:=Cast._part(ring,Flow.shape("flame"),Color("#d4d69b"),Vector3(0,.70,-.10),Vector3(.38,.90,.35))
+					crest.rotation.x=-.53
 			var head:=moving[0]
+			Cast._part(head,Flow.shape("scale"),tint.lightened(.22),Vector3(0,-.12,.77),Vector3(.78,.60,.90))
 			for side in [-1,1]:
-				Cast._orb(head,Color("#fff49b"),Vector3(side*.39,.23,.32),Vector3(.18,.14,.14))
-				Cast._rod(head,Color("#d0c18b"),Vector3(side*.23,.23,.03),Vector3(side*.5,.63,-.33),.095)
+				Cast._orb(head,Color("#fff49b"),Vector3(side*.61,.32,.75),Vector3(.23,.22,.28))
+				Cast._orb(head,Color("#232d27"),Vector3(side*.71,.33,.81),Vector3(.075,.19,.12))
+				var horn:=Cast._part(head,Flow.shape("shard"),Color("#d6bd86"),Vector3(side*.50,.84,-.16),Vector3(.32,1.2,.35))
+				horn.rotation=Vector3(-.64,0,-.27*side)
 		"bell":
-			var bell:=Cast._part(self,Cast._shape("cone"),Color("#c3a359"),Vector3.UP*1.32,Vector3(2.2,2.45,2.2))
-			Cast._rod(bell,tint,Vector3(0,-.49,0),Vector3(0,-.38,0),1.13)
-			Cast._orb(self,Color("#eacb75"),Vector3.UP*.19,Vector3.ONE*.6)
+			var bronze:=Color("#bda263")
+			var bell:=Cast._part(self,Flow.shape("bell"),bronze,Vector3.UP*1.1,Vector3(1.22,1.07,1.22))
+			Cast._orb(bell,bronze,Vector3.UP*1.23,Vector3(.68,.26,.68))
+			for j in 10:
+				var a:=j*TAU/10.
+				var motif:=Cast._part(bell,Flow.shape("shard"),Color("#466b68"),Vector3(.50*cos(a),.05,.50*sin(a)),Vector3(.12,.54,.12))
+				motif.rotation.y=-a
+			Cast._rod(bell,Color("#4e4033"),Vector3(0,-.72,0),Vector3(0,.87,0),.08)
+			Cast._orb(bell,tint,Vector3.DOWN*.85,Vector3(.37,.45,.37))
 		"rails","DX","IX","FX","furnace":
 			var n:=2 if id in ["rails","DX"] else 6
 			for j in n:
@@ -108,9 +134,12 @@ func configure(id:String,tint:Color) -> void:
 						Cast._rod(hinge,tint,Vector3(0,y-.04,0),Vector3(0,y+.04,0),.66)
 					Cast._orb(hinge,Color("#fff4c2"),Vector3.UP*.86,Vector3.ONE*.54)
 				else:
-					var shard:=Cast._part(hinge,Cast._shape("cone"),tint,Vector3.ZERO,Vector3(.38,1.7,.38))
-					shard.rotation.z=.45
-					Cast._orb(hinge,tint.lightened(.4),Vector3(0,.65,0),Vector3.ONE*.28)
+					var form:="shard" if id=="IX" else "flame"
+					for k in 3:
+						var at:=Vector3(.20*(k-1),.17 if k==1 else -.17,.12*cos(k*2.))
+						var shard:=Cast._part(hinge,Flow.shape(form),tint,at,Vector3(.6,2.0,.58)*(1. if k==1 else .6))
+						shard.material_override=Flow.paint(form,tint.lightened(.16*k))
+						shard.rotation.z=.5*(k-1)+.2
 				moving.append(hinge)
 		"WX","WE":
 			var wall:=Cast._part(self,breaker(),tint,Vector3.ZERO,Vector3.ONE*(1.1 if id=="WX" else .71))

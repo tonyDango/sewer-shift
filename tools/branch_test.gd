@@ -19,6 +19,7 @@ func check(ok:bool,message:String) -> void:
 func decks() -> void:
 	var rng:=RandomNumberGenerator.new()
 	var hands:=0
+	var without_successor:=0
 	for route:String in Builds.ROUTES:
 		var branches:={}
 		for id:String in Graph.nodes:
@@ -26,33 +27,39 @@ func decks() -> void:
 			if n.route!=route: continue
 			check(not Builds.legal(id,{},30),"No unopened branch offered")
 			for p:String in n.parents:
-				check(Builds.legal(id,{p:1},8),"Each incoming edge unlocks "+id)
+				var installed:={route+"0":1}
+				installed[p]=1
+				check(Builds.legal(id,installed,8),"Each incoming edge unlocks "+id)
 			if n.layer==2: branches[id]=false
 		branches[route+"A"]=false
 		branches[route+"B"]=false
 		check(branches.size()==8,"Eight second-layer branches")
-		for seed_id in 75:
+		for seed_id in 100:
 			rng.seed=1000*seed_id+route.unicode_at(0)
 			var deck:=Builds.new()
 			var stacks:={route+"0":1}
-			deck.last_pick=route+"0"
+			var last_pick:=route+"0"
 			for level in range(2,20):
 				var previous:=[]
 				for deal in (2 if level==4 else 1):
 					var choices:=deck.draw(stacks,level,rng,.32 if level==10 else .82,previous,level*32.)
 					hands+=1
 					check(choices.size()==3 and choices[0]!=choices[1] and choices[1]!=choices[2] and choices[0]!=choices[2],"Three distinct choices")
-					var next:=Builds.children(deck.last_pick).filter(func(k):return Builds.legal(k,stacks,level))
-					check(next.is_empty() or choices.any(func(k): return k in next),"Open successors stay represented")
+					var next:=Builds.children(last_pick).filter(func(k):return Builds.legal(k,stacks,level))
+					if not next.is_empty() and not choices.any(func(k): return k in next): without_successor+=1
+					var categories:={}
+					for item:String in choices: categories[Builds.route(item)]=true
+					check(categories.size()==choices.size(),"Routes distinct within the hand")
 					for id:String in choices:
 						check(Builds.legal(id,stacks,level),"A dealt card can be installed")
-						if level==2 and id in branches: branches[id]=true
+						if id in branches: branches[id]=true
 					previous=choices
 				var picked:String=previous[rng.randi_range(0,2)]
 				if picked not in Builds.SUPPLY:
 					stacks[picked]=int(stacks.get(picked,0))+1
-					deck.last_pick=picked
+					last_pick=picked
 		check(false not in branches.values(),"All eight branches can appear for "+route)
+	check(without_successor>100,"A successor is never reserved a slot")
 	var ratios:=[]
 	for phase in 3:
 		var v:=Graph.value(5.,6.,5.,1.3,5.,3.,phase)
@@ -85,10 +92,10 @@ func capture(label:String) -> void:
 
 func flow() -> void:
 	begin()
-	check(game.ui.widgets.mutation_text.text.contains("0 / 3"),"Neutral mutation progress at bottom left")
+	check(not game.ui.widgets.dial.visible and not game.ui.widgets.slots[4].visible,"New run hides locked gauges")
 	offer("F0")
 	offer("F:c")
-	check(game.ui.widgets.mutation_text.text.contains("2 / 3"),"Two selected nodes shown during play")
+	check(game.ui.widgets.dial.visible and game.ui.widgets.dial.count==2,"Two selected nodes shown during play")
 	await capture("hud")
 	game.ui.notebook.open("pause","shooter")
 	var chart=game.ui.stage.find_child("Branch_F_c",true,false)
@@ -102,14 +109,14 @@ func flow() -> void:
 	f._offer_if_ready()
 	check(game.state=="upgrade","Natural XP threshold opens the draft")
 	await capture("draft")
-	var next:String=""
-	for id:String in f.chosen_ids:
-		if Builds.route(id)=="F" and id not in Builds.PAIRS: next=id
-	check(next!="","New branch appears in the actual XP hand")
-	if next=="": return
+	game._upgrade(f.chosen_ids[0])
+	for id in ["F:d","F:e","F:f","F:g"]:
+		if Builds.mutation_points(f.stacks,"F")>=4: break
+		if not f.stacks.has(id): offer(id)
+	check(game.state=="play" and not f.stacks.has("FX"),"Four parts leave X unchanged")
 	f.xp=f.xp_next+1
-	game._upgrade(next)
-	check(game.state=="mutation" and game.ui.page=="mutation" and not f.running and f.pending_mutation=="FX","Third pick pauses for X")
+	offer("F:h")
+	check(game.state=="mutation" and game.ui.page=="mutation" and not f.running and f.pending_mutation=="FX","Fifth part pauses for X")
 	var clock_before:float=f.clock
 	f._physics_process(.2)
 	check(is_equal_approx(clock_before,f.clock),"Combat clock frozen")
@@ -120,7 +127,7 @@ func flow() -> void:
 	game.ui.stage.find_child("AcceptMutation",true,false).pressed.emit()
 	check(game.state=="upgrade" and f.chosen_ids.size()==3,"Banked XP opens after accepting")
 	game._upgrade(f.chosen_ids[0])
-	check(game.state=="play" and game.ui.widgets.mutation_text.text.contains(Builds.title("FX")),"HUD names the active form")
+	check(game.state=="play" and game.ui.widgets.dial.complete,"HUD names the active form")
 	f.ult=100
 	w.lock=0
 	check(w.cast(f,"r") and w.works.active.back().id=="FX","Acknowledged mutation is the actual X")
@@ -129,8 +136,7 @@ func flow() -> void:
 	begin()
 	offer("O0")
 	offer("OX")
-	check(game.state=="mutation" and f.pending_mutation=="OX","Alternative X slot has its own explanation")
-	check(game.ui.handle_escape() and game.state=="play","Escape acknowledges once")
+	check(game.state=="play" and not game.ui.widgets.dial.visible,"Support optics leave the element dial free")
 	begin()
 	check(f.pending_mutation=="" and w.branches.by_event.is_empty(),"Fresh run has no old branches")
 

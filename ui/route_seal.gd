@@ -5,10 +5,10 @@ extends Control
 #   贯流 perforated nozzle in a long hexagon, 焰炬 forked flame tongue in a
 #   shield, 霜针 crystalline needle tip in a diamond, 冲泵 piston head in a
 #   chamfered square, 凝网 three-node net in a hexagon, 潜望 lens in a circle.
-const INKS := {"P":Color("#46792f"),"L":Color("#7d631e"),"H":Color("#964d46"),"G":Color("#347c62"),"R":Color("#77633a"),"W":Color("#1d6a76"), "F":Color("#a2461c"), "I":Color("#2e5f95"), "M":Color("#8a5d12"), "D":Color("#5f4588"), "O":Color("#4f6a1f"), "service":Color("#5e5a4a"), "plunger":Color("#7a4a3a")}
-const ENAMELS := {"P":Color("#a4de6b"),"L":Color("#ffe06b"),"H":Color("#f7a694"),"G":Color("#85dbb3"),"R":Color("#e3c586"),"W":Color("#6fd9e8"), "F":Color("#ff9550"), "I":Color("#b4dcff"), "M":Color("#f2c15a"), "D":Color("#c9a8ff"), "O":Color("#c4e47c"), "service":Color("#e3d8bb"), "plunger":Color("#f0bf9c")}
-const NAMES := {"P":"绿泥抛投","L":"跨渠电极","F":"热洗扇","I":"冻铆针","W":"贯流水枪","R":"换匣","H":"护具","G":"拾取","M":"机动","O":"瞄具","D":"维修浮标","service":"补给","plunger":"双搋"}
-const ACTIONS := {"P":"投掷毒胶","L":"三发放电","H":"破盾修补","G":"折返捡经验","R":"换水首发","W":"穿透", "M":"冲撞折返", "D":"检修射线", "F":"点燃", "I":"冻结碎冰", "O":"聚焦狙击", "service":"补给", "plunger":"近战"}
+const INKS := {"V":Color("#416d77"),"P":Color("#46792f"),"L":Color("#7d631e"),"H":Color("#964d46"),"G":Color("#347c62"),"R":Color("#77633a"),"W":Color("#1d6a76"), "F":Color("#a2461c"), "I":Color("#2e5f95"), "M":Color("#8a5d12"), "D":Color("#5f4588"), "O":Color("#4f6a1f"), "service":Color("#5e5a4a"), "plunger":Color("#7a4a3a")}
+const ENAMELS := {"V":Color("#87e3eb"),"P":Color("#a4de6b"),"L":Color("#ffe06b"),"H":Color("#f7a694"),"G":Color("#85dbb3"),"R":Color("#e3c586"),"W":Color("#6fd9e8"), "F":Color("#ff9550"), "I":Color("#b4dcff"), "M":Color("#f2c15a"), "D":Color("#c9a8ff"), "O":Color("#c4e47c"), "service":Color("#e3d8bb"), "plunger":Color("#f0bf9c")}
+const NAMES := {"V":"掠影","P":"绿泥抛投","L":"跨渠电极","F":"热洗扇","I":"冻铆针","W":"贯流水枪","R":"换匣","H":"护具","G":"拾取","M":"机动","O":"瞄具","D":"维修浮标","service":"补给","plunger":"双搋"}
+const ACTIONS := {"V":"完美闪避","P":"投掷毒胶","L":"三发放电","H":"破盾修补","G":"折返捡经验","R":"换水首发","W":"穿透", "M":"冲撞折返", "D":"检修射线", "F":"点燃", "I":"冻结碎冰", "O":"聚焦狙击", "service":"补给", "plunger":"近战"}
 
 var route := ""
 var on_dark := true
@@ -73,6 +73,9 @@ func _draw() -> void:
 	draw_polyline(ring, accent, 3.2, true)
 	var a := accent
 	match route:
+		"V":
+			for j in 3:
+				_l([Vector2(8+j*8,16),Vector2(15+j*8,22),Vector2(9+j*8,32)],a,2.6)
 		"P":
 			_l([Vector2(24,9),Vector2(15,25),Vector2(15,31),Vector2(20,36),Vector2(28,36),Vector2(33,31),Vector2(33,25),Vector2(24,9)],a,3)
 			draw_circle(Vector2(21,29),2,a)

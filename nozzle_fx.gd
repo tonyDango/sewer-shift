@@ -1,4 +1,5 @@
 extends Node3D
+const Flow=preload("res://pressure_surface.gd")
 
 const ICE := Color("#8ae7ff")
 const RAIL := Color("#9af9db")
@@ -76,7 +77,8 @@ func _visual(shape: Mesh,tint: Color,life: float) -> MeshInstance3D:
 func line(a: Vector3,b: Vector3,tint: Color=RAIL,width:=0.065,life:=0.13) -> void:
 	var v:=b-a
 	if v.length_squared()<0.0001: return
-	var mesh:=_visual(line_shape,tint,life)
+	var mesh:=_visual(Flow.shape("jet") if width>=.22 else line_shape,tint,life)
+	if width>=.22: mesh.material_override=Flow.paint("jet",tint)
 	mesh.position=(a+b)*0.5
 	mesh.quaternion=Quaternion(Vector3.UP,v.normalized())
 	mesh.scale=Vector3(width,v.length(),width)
@@ -89,7 +91,8 @@ func needle(a: Vector3,b: Vector3,large: bool) -> void:
 	var count:=clampi(ceili(length/3.0),1,6)
 	for i in count:
 		var f:=float(i+1)/count
-		var n:=_visual(ice_shape,Color("#dcffff") if i%2==0 else ICE,0.19)
+		var n:=_visual(Flow.shape("shard"),ICE,.19)
+		n.material_override=Flow.paint("shard",ICE)
 		n.position=a.lerp(b,f)
 		n.quaternion=Quaternion(Vector3.UP,a.direction_to(b))
 		var width:=0.23 if large else 0.14
@@ -157,7 +160,8 @@ func break_shell(body: Node3D) -> void:
 	crystals.erase(key)
 
 func nova(at: Vector3,radius: float,tint: Color) -> void:
-	var n:=_visual(ring_shape,tint,0.30)
+	var n:=_visual(Flow.shape("surge"),tint,.30)
+	n.material_override=Flow.paint("surge",tint)
 	n.position=at
 	streaks.back().ring=true
 	streaks.back().width=radius

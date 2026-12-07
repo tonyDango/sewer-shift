@@ -124,15 +124,15 @@ func protocols() -> void:
 	start_run()
 	for school:String in Builds.NOZZLES:
 		fight.stacks.clear()
-		for suffix in ["0","A","B"]:
+		for suffix in ["0","A","B",":c",":d"]:
 			var id:=school+str(suffix)
 			check(Builds.legal(id,fight.stacks,7),"Legal route toward protocol "+id)
 			fight.running=false
 			fight.chosen_ids.assign([id])
 			fight.choose_upgrade(id)
 			if game.state=="mutation": game._close_mutation()
-			check((Builds.mutation(fight.stacks,"X")==school)==(suffix=="B"),"Grant protocol exactly on third pick "+id)
-		check(Builds.mutation_points(fight.stacks,school)==3,"Free X does not count as a purchase")
+			check((Builds.mutation(fight.stacks,"X")==school)==(suffix==":d"),"Grant mutation exactly on fifth pick "+id)
+		check(Builds.mutation_points(fight.stacks,school)==5,"Free X does not count as a purchase")
 
 func weapons() -> void:
 	start_run()

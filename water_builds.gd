@@ -2,19 +2,20 @@ extends RefCounted
 
 const Branches=preload("res://mod_tree.gd")
 const FIELD_MODS := {"MQ":"M0","RE":"R0","HE":"H0","OX":"O0","DX":"D0"}
-const MASTERY := ["RZ","MZ","HZ","GZ","OZ","DZ"]
+const MASTERY := ["RZ","MZ","HZ","GZ","OZ","DZ","VZ"]
 const DATA := {
 	"RZ":["爆裂首发","趁水箱用掉一半、还有水时换水。换好后立刻打中的第一枪会在敌人身边爆开，升阶会溅到更远的敌人。",""],
 	"MZ":["滑步牵引","完美闪避会卷回身边的经验，并让 E 更快恢复。升阶会拉到更远的经验。",""],
 	"HZ":["反冲护甲","护盾挡下攻击时射出一圈水弹。升阶后能打到更多、更远的追兵。",""],
 	"GZ":["回收鱼雷","每收够一批经验，背包就会向附近敌人发射追踪水弹。每升一阶，多追一个目标。",""],
+	"VZ":["逆潮千叠","完美闪避的水锤会震出冰片，向附近不同敌人射出。每次升阶多追击一个目标。",""],
 	"OZ":["瞄点回收","等准星收紧再打中敌人，会吸来它周围的经验，并给 X 充能。升阶扩大吸取范围。",""],
 	"DZ":["跨接浮标","浮标每打两枪，水流就会弹向旁边的敌人。每升一阶，多弹一个目标。",""],
 	"MQ":["冲锋绞盘","Q 冲得更远，把路边经验拉过来。再按一次可改方向，撞退追兵并补水。","Q"],
 	"RE":["霰射回装","E 改为朝准星打出一排水弹。打到的敌人越多，补回的水越多。一排打中三个，还能更快再用 Q。","E"],
-	"HE":["急救护板","E 改为从身边震开敌人，并架起一块临时护板替你挡伤。适合被围住时用。","E"],
-	"OX":["校准光泵","X 持续喷出穿透水刀，开镜追住弱点会大幅增伤。选择后占用 X 异变位。","X"],
-	"DX":["双机护航","按一次 X，两个小浮标跟着你移动，轮流射击。开镜时优先打你瞄着的敌人。选择后占用 X 异变位。","X"],
+	"HE":["急救护板","释放 E 时，从身边震开敌人，并架起一块临时护板替你挡伤。适合被围住时用。","E"],
+	"OX":["校准光泵","X 持续喷出穿透水刀，开镜追住弱点会大幅增伤。可与其他 X 改装同时发动。","X"],
+	"DX":["双机护航","按一次 X，两个小浮标跟着你移动，轮流射击。开镜时优先打你瞄着的敌人。可与其他 X 改装同时发动。","X"],
 	"PQ": ["寄生脱壳","Q 留下毒胶，落地时放出一团会追赶敌人、传染邻近目标的活孢子。", "Q"],
 	"PE": ["寄生传递","释放会寻找宿主的毒囊。它在敌群间游走，把毒传给身边的追兵。", "E"],
 	"PX": ["游疫母囊","母囊追着敌群游动，在宿主间传毒，并沿途滴落实体毒胶。", "X"],
@@ -60,10 +61,10 @@ const DATA := {
 	"WA2": ["回线标尺", "等准星收紧再开枪，一发打穿两个敌人时，后面那个会多挨一下。", "WA"],
 	"WB2": ["分流叉管", "每开四枪，就有两股水流朝斜前方分开，打到两侧的敌人。", "WB"],
 	"WK": ["贯井总管","巨浪的攻击范围扩大，打到的第一个敌人还会多挨一次冲击。", "见第 5 页"],
-	"R0": ["快拆锁", "换水明显变快。水箱用掉一半后，趁还有水时按 F，可强化下一次 E。", "任一喷头"],
+	"R0": ["快拆锁", "换水明显变快。水箱用掉一半后，趁还有水时按 R，可强化下一次 E。", "任一喷头"],
 	"RA": ["副水胆", "水箱装得更多，拿到这个部件时也会立刻补一点水。", "R0"],
-	"RB": ["首发蓄水", "水箱用掉一半后，趁还有水时按 F。换好后尽快开枪，第一枪更重。", "R0"],
-	"RK": ["回转棘爪", "趁水量剩一半以内、还没打空时按 F，换好后的第一枪命中会让 E 更快恢复。", "RA、RB"],
+	"RB": ["首发蓄水", "水箱用掉一半后，趁还有水时按 R。换好后尽快开枪，第一枪更重。", "R0"],
+	"RK": ["回转棘爪", "趁水量剩一半以内、还没打空时按 R，换好后的第一枪命中会让 E 更快恢复。", "RA、RB"],
 	"M0": ["防滑胶底", "跑得更快，开镜和换水时也能更快挪开。", "任一喷头"],
 	"MA": ["随动肩托", "开镜走路时能更快横移，更容易边瞄边躲。", "M0"],
 	"MB": ["侧冲垫圈", "Q 能冲得更远，适合穿过怪群捡经验。", "M0"],
@@ -85,10 +86,14 @@ const DATA := {
 	"DB": ["止逆滤芯", "站在自己的浮标旁开始换水，速度会更快。", "D0"],
 	"DK": ["检修标线", "浮标会给反复打中的敌人做标记。你再开枪打它，就能引爆标记。", "DA、DB"],
 	"JP": ["取样管", "第二段 Q经过自己的毒胶时，让途中一摊毒胶爆开，伤到里面的敌人。", "PB＋GB"],
-	"JL": ["换相触点", "趁水箱用掉一半、还有水时按 F。换好后的第一枪命中，多攒一格电。", "LB＋RB"],
+	"JL": ["换相触点", "趁水箱用掉一半、还有水时按 R。换好后的第一枪命中，多攒一格电。", "LB＋RB"],
 	"JF": ["耐热围裙", "护盾被打破时，身边的敌人会一起着火。", "FA＋HA"],
 	"JI": ["折光校镜", "等准星收紧再击碎冰壳，一块冰片会弹向附近的另一个敌人。", "IA＋OA"],
 	"JW": ["并流浮尺", "让贯穿两人的水柱经过自己的浮标，最后一个敌人会多挨一下。", "WA＋DA"],
+	"V0":["掠影踏板","完美闪避时，残影会炸出水锤，震伤并打断身边的追兵。",""],
+	"VA":["偷换水匣","完美闪避补回四格水，下次开镜立即蓄满。","V0"],
+	"VB":["逆步钩索","完美闪避后，残影会把附近的普通敌人拉回爆心，同时吸回经验。","V0"],
+	"VK":["潮刃返身","完美闪避会向两侧发出折返的交叉水浪，穿过追兵后回到身边。","VA、VB"],
 	"supply_med": ["急救", "立即回复一大截生命。", ""],
 	"supply_service": ["整备", "立刻补满水箱，并给 X 充一点能量。", ""],
 	"supply_cool": ["冷却液", "让 Q 和 E 更快恢复。", ""],
@@ -120,7 +125,7 @@ const PARAMS := {
 	"IK": {"damage":28,"radius":3.4},
 	"W0": {"second":0.7},
 	"WA": {"second":0.9,"third":0.55},
-	"WB": {"speed_pct":18,"damage_cost_pct":8},
+	"WB": {"speed_pct":28,"damage_cost_pct":8},
 	"WA2": {"damage":8},
 	"WB2": {"every":4,"angle":12,"reach":9,"damage":5},
 	"WK": {"width":1.4,"limit":6,"first_bonus":18},
@@ -157,17 +162,15 @@ const PARAMS := {
 	"supply_service": {"pressure":12},
 	"supply_cool": {"seconds":3},
 }
-const SHOTS:={"P":[4,.400,25,18],"L":[1,.160,12,24],"F":[2,.180,12,8],"I":[1,.200,13,28],"W":[1,.128,11,30]}
+const SHOTS:={"P":[4,.52,38,18],"L":[1,.31,19,24],"F":[2,.29,18,8],"I":[1,.38,24,28],"W":[1,.31,18,30]}
+const BASE_INTERVAL:=.40
 const NOZZLES := ["P","L","F","I","W"]
-const ROUTES := ["P","L","F","I","W","R","M","H","G","O","D"]
-const UNIVERSAL := ["R","M","H","G","O","D"]
-const NAMES := {"P":"绿泥抛投","L":"跨渠电极","F":"热洗扇","I":"冻铆针","W":"贯流水枪","R":"换匣","M":"机动","H":"护具","G":"拾取","O":"瞄具","D":"维修浮标","service":"补给"}
+const ROUTES := ["P","L","F","I","W","R","M","H","G","O","D","V"]
+const UNIVERSAL := ["R","M","H","G","O","D","V"]
+const NAMES := {"P":"绿泥抛投","L":"跨渠电极","F":"热洗扇","I":"冻铆针","W":"贯流水枪","R":"换匣","M":"机动","H":"护具","G":"拾取","O":"瞄具","D":"维修浮标","V":"掠影","service":"补给"}
 const PAIRS := {"JP":["PB","GB"],"JL":["LB","RB"],"JF":["FA","HA"],"JI":["IA","OA"],"JW":["WA","DA"]}
 const SUPPLY := ["supply_med","supply_service","supply_cool"]
 var rerolls := 2
-var pinned := []
-var last_pick := ""
-var last_aid := -3
 
 static func route(id: String) -> String:
 	return "service" if id in SUPPLY else (id.right(1) if id in PAIRS else id.left(1))
@@ -192,17 +195,17 @@ static func points(r: String,s: Dictionary) -> int:
 		if str(id).begins_with(r): n+=int(s[id])
 	return n
 
-const MUTATION_COST:=3
+const MUTATION_COST:=5
 static func mutation_points(s:Dictionary,school:String) -> int:
 	var n:=0
 	for id:String in s:
-		if route(id)==school and id not in PAIRS and id!=school+"X": n+=int(s[id])
+		if route(id)==school and id!=school+"X": n+=int(s[id])
 	return n
 
 static func mutation_text(s:Dictionary,school:String) -> String:
-	var chosen:=mutation(s,"X")
+	var chosen:=element_x(s)
 	if chosen!="": return "X 已异变　"+title(chosen+"X")
-	if school not in NOZZLES: return "X 异变　0 / 3　·　选择元素改装"
+	if school not in NOZZLES: return "X 异变　0 / 5　·　选择元素改装"
 	return "X 异变 · %s  %d / %d　·　%s" % [NAMES[school],mini(MUTATION_COST,mutation_points(s,school)),MUTATION_COST,title(school+"X")]
 
 static func is_mutation(id: String) -> bool:
@@ -212,6 +215,10 @@ static func mutation(s: Dictionary,slot: String) -> String:
 	for route_id: String in ROUTES:
 		if s.has(route_id+slot): return route_id
 	return ""
+
+static func element_x(s:Dictionary) -> String:
+	var r:=nozzle(s)
+	return r if r!="" and s.has(r+"X") else ""
 
 static func needs(id: String) -> Array:
 	if id in Branches.nodes: return Branches.nodes[id].parents
@@ -236,7 +243,7 @@ static func legal(id: String,s: Dictionary,lv: int) -> bool:
 	if id in SUPPLY: return true
 	if id not in DATA and id not in Branches.nodes: return false
 	if id in Branches.nodes:
-		if s.has(id): return false
+		if s.has(id) or (route(id) in NOZZLES and route(id)!=nozzle(s)): return false
 		for parent:String in Branches.nodes[id].parents:
 			if s.has(parent): return true
 		return false
@@ -248,39 +255,34 @@ static func legal(id: String,s: Dictionary,lv: int) -> bool:
 		return gun.is_empty()
 	if is_mutation(id):
 		var slot:=id.right(1)
-		if not mutation(s,slot).is_empty(): return false
 		if id in FIELD_MODS:
 			return s.has(FIELD_MODS[id]) and lv>=(5 if slot=="X" else 3)
-		if gun.is_empty(): return false
-		if slot=="X":
-			return false # Elemental X is awarded when its protocol is complete.
-		if not needs(id).any(func(parent): return s.has(parent)): return false
-		if r==gun: return lv>=3
-		if lv<4: return false
-		var other:=mutation(s,"Q" if slot=="E" else "E")
-		return other.is_empty() or other==gun or other in UNIVERSAL
+		return slot!="X" and r==gun and lv>=3 and needs(id).any(func(parent): return s.has(parent))
 	if r in NOZZLES and r!=gun: return false
 	for req in needs(id):
 		if not s.has(req): return false
-	if id in PAIRS:
-		for j in PAIRS:
-			if s.has(j): return false
-	if id.ends_with("0"):
-		return r in UNIVERSAL and UNIVERSAL.filter(func(t): return s.has(t+"0")).size()<3
+	if id.ends_with("0"): return r in UNIVERSAL
 	if id.ends_with("K"):
 		if r in NOZZLES: return lv>=10 and points(r,s)>=4 and (s.has(r+"A2") or s.has(r+"B2") or s.keys().any(func(k): return k in Branches.nodes and route(k)==r and Branches.nodes[k].layer>=3))
 		return lv>=8
 	return true
 
+static func layer(id:String) -> int:
+	if id in Branches.nodes: return Branches.nodes[id].layer
+	if id in MASTERY or id.ends_with("K") or id.begins_with("boss_"): return 4
+	if id.ends_with("2") or id in PAIRS or is_mutation(id): return 3
+	if id.ends_with("A") or id.ends_with("B"): return 2
+	return 1
+
 static func card(id: String,s: Dictionary) -> Dictionary:
 	var r := route(id)
 	var req := (" 或 ".join(needs(id).map(func(k): return title(k))) if id in Branches.nodes else " ＋ ".join(needs(id).map(func(k): return title(k))))
 	if id.ends_with("K"):
-		req = ("10 级，装三件本流派部件，含一件进阶部件" if r in NOZZLES else "Lv8 · "+req)
+		req = ("10 级，装四件本流派部件，含一件进阶部件" if r in NOZZLES else "Lv8 · "+req)
 	if is_mutation(id) and id not in FIELD_MODS:
-		req = "获得三次同系改装，自动异变" if id.ends_with("X") else "任选一件　"+"、".join(needs(id).map(func(k): return title(k)))
-	if r in NOZZLES and mutation(s,"X")=="": req=(req+"　" if req!="" else "")+mutation_text(s,r)
-	var tier := ("第 %d 层"%Branches.nodes[id].layer) if id in Branches.nodes else "深度改装" if id in MASTERY else (id.right(1)+" · 副元素" if r in NOZZLES and nozzle(s)!="" and r!=nozzle(s) else id.right(1)+" 改造") if is_mutation(id) else "更换喷头" if id.ends_with("0") and r in NOZZLES else "联动" if id in PAIRS else ("补给" if id in SUPPLY else ("终式" if id.ends_with("K") else "部件"))
+		req = "获得五次同系改装，自动异变" if id.ends_with("X") else "任选一件　"+"、".join(needs(id).map(func(k): return title(k)))
+	if r in NOZZLES and element_x(s)=="": req=(req+"　" if req!="" else "")+mutation_text(s,r)
+	var tier := ("第 %d 层"%Branches.nodes[id].layer) if id in Branches.nodes else "深度改装" if id in MASTERY else (id.right(1)+" 改造") if is_mutation(id) else "更换喷头" if id.ends_with("0") and r in NOZZLES else "联动" if id in PAIRS else ("补给" if id in SUPPLY else ("终式" if id.ends_with("K") else "部件"))
 	return {"id":id,"title":(id.right(1)+" · "+title(id)) if is_mutation(id) else title(id),"desc":description(id),"params":PARAMS.get(id,{}),"tag":tier,"tier":tier,"route_id":r,"route":NAMES[r],"rank":int(s.get(id,0)),"max_rank":3 if id in MASTERY else 1,"requires":req,"is_owned":s.has(id),"available":legal(id,s,99)}
 
 static func catalog(s: Dictionary,level: int=99) -> Array:
@@ -322,51 +324,52 @@ static func draw_score(id:String,stacks:Dictionary,phase:int,health:float) -> fl
 		return Branches.value(6.,synergy,4.,profile[1],profile[2]+1.,profile[3],phase)
 	return Branches.value(5.,synergy,3.,profile[1],profile[2],profile[3],phase)
 
-func draw(s:Dictionary,lv:int,rng:RandomNumberGenerator,health:float,previous:Array=[],seconds:float=-1.) -> Array:
-	if not previous.is_empty() and rerolls<=0: return previous.duplicate()
-	var phase:=0
-	if seconds>=480. or lv>=13: phase=2
-	elif seconds>=240. or lv>=7: phase=1
-	var options:Array=[]
-	for id:String in DATA.keys()+Branches.nodes.keys():
-		if legal(id,s,lv): options.append(id)
-	var hand:Array=[]
-	if previous.is_empty():
-		pinned.clear()
-		if health<.35 and lv-last_aid>=3:
-			pinned.append("supply_med")
-			last_aid=lv
-	else: rerolls-=1
-	hand.append_array(pinned)
-	var next:Array=[]
-	if last_pick!="":
-		for id in options:
-			if last_pick in needs(id): next.append(id)
-	if not next.is_empty(): _take(hand,next,previous,s,rng,phase,health)
-	elif nozzle(s)=="":
-		_take(hand,options.filter(func(id): return id.ends_with("0") and route(id) in NOZZLES),previous,s,rng,phase,health)
-	var current:=options.filter(func(id): return id not in SUPPLY and not id.ends_with("0"))
-	if not current.is_empty() and hand.size()<2: _take(hand,current,previous,s,rng,phase,health)
-	while hand.size()<3:
-		var pool:=options
-		if hand.size()==2 and nozzle(s)=="" and not hand.any(func(id): return route(id) not in NOZZLES):
-			pool=options.filter(func(id): return route(id) not in NOZZLES)
-		_take(hand,pool,previous,s,rng,phase,health)
-	# Keep slots varied without using the global RNG, including on deterministic replays.
-	for i in range(hand.size()-1,0,-1):
-		var j:=rng.randi_range(0,i)
-		var swap=hand[i]
-		hand[i]=hand[j]
-		hand[j]=swap
-	return hand
+static func useful_supply(id:String,health:float,state:Dictionary) -> bool:
+	match id:
+		"supply_med": return health<.60
+		"supply_service":
+			var reload_left:float=state.get("reload_left",-1.)
+			var missing:float=state.get("missing_water",0.)
+			var worth_refilling:=missing>=ceilf(float(state.get("capacity",24))*.25) and (reload_left<0. or reload_left>=.40)
+			return worth_refilling or state.get("pressure_room",0.)>=PARAMS.supply_service.pressure
+		"supply_cool":
+			return minf(state.get("q",0.),PARAMS.supply_cool.seconds)+minf(state.get("e",0.),PARAMS.supply_cool.seconds)>=2.
+	return true
 
-func _take(hand:Array,pool:Array,prior:Array,s:Dictionary,rng:RandomNumberGenerator,phase:int,health:float) -> void:
-	var eligible:=pool.filter(func(id): return id not in hand)
-	if eligible.is_empty(): return
-	var fresh:=eligible.filter(func(id): return id not in prior)
-	if fresh.size(): eligible=fresh
-	var weights:=PackedFloat32Array()
-	for id:String in eligible:
-		var score:=draw_score(id,s,phase,health)
-		weights.append(exp(clampf((score-10.)/5.,-2.,3.)))
-	hand.append(eligible[rng.rand_weighted(weights)])
+func draw(s:Dictionary,lv:int,rng:RandomNumberGenerator,health:float,previous:Array=[],seconds:float=-1.,state:Dictionary={}) -> Array:
+	if not previous.is_empty() and rerolls<=0: return previous.duplicate()
+	if not previous.is_empty(): rerolls-=1
+	var phase:=2 if seconds>=480. or lv>=13 else (1 if seconds>=240. or lv>=7 else 0)
+	var pools:={}
+	for id:String in DATA.keys()+Branches.nodes.keys():
+		if not legal(id,s,lv) or not useful_supply(id,health,state): continue
+		var r:=route(id)
+		if not pools.has(r): pools[r]=[]
+		pools[r].append(id)
+	var hand:=[]
+	var ranks:={}
+	for id:String in s:
+		var r:=route(id)
+		ranks[r]=int(ranks.get(r,0))+int(s[id])
+	while hand.size()<3 and not pools.is_empty():
+		var routes_left:=pools.keys()
+		if hand.size()==2 and nozzle(s)=="" and hand.all(func(k): return route(k) in NOZZLES):
+			var neutral:=routes_left.filter(func(k): return k not in NOZZLES)
+			if not neutral.is_empty(): routes_left=neutral
+		var weights:=PackedFloat32Array()
+		for r:String in routes_left:
+			var w:=1.+.55*minf(7.,float(ranks.get(r,0)))
+			if r in NOZZLES and nozzle(s)=="": w=1.35
+			if r=="service": w=1.50 if health<.40 else .58
+			if not previous.is_empty() and pools[r].all(func(k): return k in previous): w*=.15
+			weights.append(w)
+		var selected:String=routes_left[rng.rand_weighted(weights)]
+		var items:Array=pools[selected]
+		var fresh:=items.filter(func(id): return id not in previous)
+		if not fresh.is_empty(): items=fresh
+		weights.clear()
+		for id:String in items:
+			weights.append(exp(clampf((draw_score(id,s,phase,health)-10.)/5.,-2.,3.)))
+		hand.append(items[rng.rand_weighted(weights)])
+		pools.erase(selected)
+	return hand

@@ -229,13 +229,22 @@ func body_splash(at: Vector3, normal: Vector3, lethal: bool) -> void:
 		_drop(at+normal*0.023,outward*rng.randf_range(2.4,4.9),rng.randf_range(0.040,0.089),tint,rng.randf_range(0.11,0.25))
 
 func pulse(a: Vector3,b: Vector3,foam := false) -> void:
-	var jet := _mesh(self,pulse_shape,foam_mat if foam else water_mat)
+	var flow:=preload("res://pressure_surface.gd")
+	var jet:=_mesh(self,flow.shape("jet"),flow.paint("jet",PALE if foam else AQUA))
 	var head := _mesh(self,drop_shape,core_mat)
 	var inner := _mesh(self,pulse_shape,core_mat)
-	var state := {"jet":jet,"head":head,"inner":inner,"a":a,"b":b,"age":0.0,"width":0.21 if foam else 0.091,"time":clampf(a.distance_to(b)/125.0,0.045,0.23),"foam":foam}
+	var state := {"jet":jet,"head":head,"inner":inner,"a":a,"b":b,"age":0.0,"width":0.31 if foam else 0.14,"time":clampf(a.distance_to(b)/125.0,0.045,0.23),"foam":foam}
 	flashes.append(state)
 	_draw_pulse(state)
-	spray(a,a.direction_to(b),0.63,4)
+	spray(a,a.direction_to(b),.94 if foam else .63,7 if foam else 4)
+	if foam and a.distance_squared_to(b)>.01:
+		var axis:=a.direction_to(b)
+		var side:=axis.cross(Vector3.UP)
+		if side.length_squared()<.001: side=axis.cross(Vector3.RIGHT)
+		side=side.normalized()
+		for i in 7:
+			var radial:=side.rotated(axis,i*TAU/7.)
+			_drop(a+axis*.31+radial*.10,axis*(7.+i*.56)+radial*1.9,.065,PALE,.22)
 
 func _draw_pulse(f: Dictionary) -> void:
 	var d: Vector3 = f.b-f.a
@@ -284,6 +293,12 @@ func arc_link(a: Vector3, b: Vector3) -> void:
 	for i in 3:
 		var filament := _mesh(holder, pulse_shape, electric_mat)
 		_link(filament, path[i], path[i + 1], 0.075)
+	for i in [1,2]:
+		var mid:Vector3=path[i]
+		var lateral:Vector3=aside*(1. if i==1 else -1.)*clampf(a.distance_to(b),1.,5.)
+		var fork:=mid.lerp(b,.21)+lateral
+		_link(_mesh(holder,pulse_shape,electric_mat),mid,fork,.046)
+		_link(_mesh(holder,pulse_shape,electric_mat),fork,fork+(b-a)*.09-lateral*.24,.027)
 	var tween := holder.create_tween()
 	tween.tween_interval(0.105)
 	tween.tween_callback(holder.queue_free)

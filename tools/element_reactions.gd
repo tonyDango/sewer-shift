@@ -183,7 +183,7 @@ func run() -> void:
 	var conversion: String=""
 	for option in f.chosen_ids:
 		if option in ["P0","L0","F0","I0","W0"]: conversion=option
-	check(conversion!="" and game.state=="upgrade","A gun is an optional level-up card")
+	check(game.state=="upgrade" and f.chosen_ids.size()==3,"Three distinct routes open through an actual level-up")
 	if conversion!="":
 		f.evade.echo.capture(f.hero)
 		f.evade.echo.show(f.arena_content)

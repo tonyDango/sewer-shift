@@ -177,7 +177,7 @@ func _bind_controls() -> void:
 	var keys := {"move_left":[KEY_A,KEY_LEFT],"move_right":[KEY_D,KEY_RIGHT],
 		"move_up":[KEY_W,KEY_UP],"move_down":[KEY_S,KEY_DOWN],
 		"light":[KEY_J],"jump":[KEY_SPACE],"dodge":[KEY_SHIFT],
-		"parry":[],"target_lock":[],"fire":[],"aim":[],"reload":[KEY_F],"special":[KEY_R],"shoot_ultimate":[KEY_X],"skill_q":[KEY_Q],"skill_e":[KEY_E],"ultimate":[KEY_R]}
+		"parry":[],"target_lock":[],"fire":[],"aim":[],"reload":[KEY_R],"special":[KEY_C],"shoot_ultimate":[KEY_X],"skill_q":[KEY_Q],"skill_e":[KEY_E],"ultimate":[KEY_R]}
 	for action in keys:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)

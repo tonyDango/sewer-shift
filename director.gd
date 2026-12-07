@@ -86,6 +86,8 @@ class Mob:
 	var occluded:=false
 	var detour:=Vector3.ZERO
 	var altitude:=0.0
+	var flight_y:=-1.0
+	var flight_stamp:=-1.0
 	var lift:=0.0
 	var vortex_until:=-1.0
 	var vortex_center:=Vector3.ZERO
@@ -385,14 +387,13 @@ func choose_upgrade(id: String) -> void:
 		grace_time=.35
 		_offer_if_ready()
 		return
-	var prior_x:=WaterBuilds.mutation(stacks,"X") if is_shooter() else ""
+	var prior_x:=WaterBuilds.element_x(stacks) if is_shooter() else ""
 	if not is_shooter() or not id.begins_with("supply_"):
 		stacks[id] = _rank(id) + 1
 	if is_shooter():
 		water.log_event("pick",{"level":level,"id":id})
 		water.grant(self, id)
-		if id not in WaterBuilds.SUPPLY: deck.last_pick=id
-		var current_x:=WaterBuilds.mutation(stacks,"X")
+		var current_x:=WaterBuilds.element_x(stacks)
 		if prior_x=="" and current_x!="":
 			pending_mutation=current_x+"X"
 			water.suspend()
@@ -437,6 +438,7 @@ func _offer_if_ready() -> void:
 	else:
 		xp_next = floorf(8.0 + level * 4.0 + pow(level, 1.4))
 		cards = _melee_cards()
+	if cards.is_empty(): return
 	for card in cards:
 		chosen_ids.append(card.id)
 	running = false
@@ -445,7 +447,7 @@ func _offer_if_ready() -> void:
 	upgrades_offered.emit(cards)
 
 func _deal(redraw: bool) -> Array:
-	var ids:=deck.draw(stacks,level,deck_rng,hp/max_hp,chosen_ids if redraw else [],clock)
+	var ids:=deck.draw(stacks,level,deck_rng,hp/max_hp,chosen_ids if redraw else [],clock,{"missing_water":water.capacity-water.ammo,"capacity":water.capacity,"reload_left":water.reload_length-water.reload_elapsed if water.reload_elapsed>=0. else -1.,"pressure_room":0. if water.no_charge_until>clock else 100.-ult,"q":q_cd,"e":e_cd})
 	water.log_event("offer",{"level":level,"hp":hp,"water":water.ammo,"hand":ids,"redraw":redraw,"build":stacks.keys()})
 	return ids.map(func(id): return WaterBuilds.card(id,stacks))
 

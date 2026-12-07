@@ -8,9 +8,9 @@ const FORMS:={
 	"furnace":["背炉暴走","背炉随身喷出旋转火浪。贴近敌群持续灼烧，每次换水都会激起一次轰爆。","F",76.0]
 }
 const PARTS:={
-	"reverb":["余震阀","R 结束时在最后作用的位置再爆发一次。已中毒或在燃烧的敌人受到额外伤害。","F"],
-	"coupling":["泄压联轴","使用 X 缩短 R 的冷却。水箱用掉一半后主动完成换水，也能缩短冷却。","R"],
-	"intake":["扩径叶轮","R 的攻击范围变大，持续更久。使用期间吸回周围的经验。","G"]
+	"reverb":["余震阀","绝技结束时在最后作用的位置再爆发一次。已中毒或在燃烧的敌人受到额外伤害。","F"],
+	"coupling":["泄压联轴","使用 X 缩短 绝技的冷却。水箱用掉一半后主动完成换水，也能缩短冷却。","R"],
+	"intake":["扩径叶轮","绝技的攻击范围变大，持续更久。使用期间吸回周围的经验。","G"]
 }
 var form:=""
 var part:=""
@@ -26,7 +26,7 @@ func hand(rng:RandomNumberGenerator) -> Array:
 	while cards.size()<3:
 		var id:String=pool.pop_at(rng.randi_range(0,pool.size()-1))
 		var row:=data(id)
-		cards.append({"id":"boss_"+id,"title":row[0],"desc":row[1],"tier":"R · 首领遗物" if form=="" else "R · "+str(FORMS[form][0]),"route_id":row[2],"requires":"立即可用，冷却 %d 秒"%int(row[3]) if form=="" else "改装已获得的 R"})
+		cards.append({"id":"boss_"+id,"title":row[0],"desc":row[1],"tier":"C · 绝技" if form=="" else "C · "+str(FORMS[form][0]),"route_id":row[2],"requires":"立即可用，冷却 %d 秒"%int(row[3]) if form=="" else "改装已获得的绝技"})
 	return cards
 func choose(id:String) -> void:
 	var k:=id.trim_prefix("boss_")

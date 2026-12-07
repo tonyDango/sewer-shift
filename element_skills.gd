@@ -9,7 +9,10 @@ var guard_buffer:=0.0
 var guard_end:=-1.0
 
 func skill_element(slot: String) -> String:
-	var selected:=preload("res://water_builds.gd").mutation(f.stacks,slot)
+	var builds:=preload("res://water_builds.gd")
+	var element:=builds.nozzle(f.stacks)
+	if not element.is_empty(): return element
+	var selected:=builds.mutation(f.stacks,slot)
 	return nozzle if selected.is_empty() else selected
 
 func collect_along(a: Vector3,b: Vector3,radius: float) -> void:
@@ -22,7 +25,7 @@ func dash_strike(a: Vector3,b: Vector3,back: bool) -> void:
 	if a.distance_squared_to(b)<.00001: return
 	var school:=skill_element("Q")
 	var evolved:=has(school+"Q")
-	collect_along(a,b,3.6 if evolved and school=="W" else (4.2 if school=="M" else 1.15))
+	collect_along(a,b,4.2 if has("MQ") else (3.6 if evolved and school=="W" else 1.15))
 	viz.line(a+Vector3.UP*.38,b+Vector3.UP*.42,COLORS.get(school,Visuals.RAIL),.31,.23)
 	for m in f.mobs:
 		if m.hp<=0 or dash_victims.has(m): continue
@@ -45,13 +48,16 @@ func dash_strike(a: Vector3,b: Vector3,back: bool) -> void:
 			"W":
 				wet(m)
 				if m.kind!=4: m.shove+=a.direction_to(b)*(10 if evolved else 4)
-		if school=="M" and m.kind!=4:
+		if has("MQ") and m.kind!=4:
 			m.shove+=a.direction_to(b)*12
 			damage(m,20,"肩撞",root_id,"W")
 		if m.kind!=4 and m.hp>0: f.stagger(m,.38)
 
 func dash_trail(from: Vector3,to: Vector3,back: bool) -> void:
 	var school:=skill_element("Q")
+	if has("MQ") and school!="M":
+		collect_along(from,to,4.2)
+		if back: f.water.ammo=mini(f.water.capacity,f.water.ammo+4)
 	if not has(school+"Q"): return
 	var impact:=to+Vector3.UP*1.35
 	match school:
@@ -84,13 +90,16 @@ func dash_trail(from: Vector3,to: Vector3,back: bool) -> void:
 func pull(m,at: Vector3,dist: float) -> void:
 	if m.kind==4: return
 	var start: Vector3=m.body.position
+	if m.altitude>0: at.y=start.y
 	var to:=start.move_toward(at,dist*(.45 if m.kind in [2,6] else 1.0))
 	m.body.position=start.lerp(to,travel(start+Vector3.UP*.86,to+Vector3.UP*.86,capsule))
 
 func cast_wave(a:Vector3,d:Vector3,boost:bool) -> void:
 	var school:=skill_element("E")
+	for support:String in ["R","H"]:
+		if has(support+"E"): field_e(a,d,boost,support)
 	if school in ["R","H"]:
-		field_e(a,d,boost)
+		deploy_buoy(f.hero.position)
 		return
 	var evolved:=has(school+"E")
 	var targets:=cone(a,d,19 if evolved else 13,72,8)
@@ -148,9 +157,9 @@ func deploy_buoy(at: Vector3) -> void:
 	var spot:=at+Vector3.UP
 	buoy={"at":spot,"base":at,"end":f.clock+6,"next":f.clock+1,"root":root_id,"count":0,"visual":viz.field_prop("volt",at,1)}
 
-func field_e(a: Vector3,d: Vector3,boost: bool) -> void:
+func field_e(a: Vector3,d: Vector3,boost: bool,support:String) -> void:
 	var targets: Array
-	if skill_element("E")=="H":
+	if support=="H":
 		targets=nearby(f.hero.position+Vector3.UP,5.4).slice(0,8)
 		guard_buffer=28.0 if boost else 20.0
 		guard_end=f.clock+4
@@ -172,7 +181,6 @@ func field_e(a: Vector3,d: Vector3,boost: bool) -> void:
 			f.stagger(m,.65)
 			m.shove+=f.hero.position.direction_to(m.body.position)*9
 	if targets.size(): charge(5,"E")
-	deploy_buoy(f.hero.position)
 
 func advance_skills(a: Vector3,d: Vector3,dt:float) -> void:
 	works.tick(self,dt,a,d)

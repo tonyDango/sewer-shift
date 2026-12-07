@@ -213,7 +213,7 @@ func advance_payloads(dt: float) -> void:
 		if hit.size():
 			var victim=hit.get("mob")
 			if victim!=null:
-				apply_direct(victim,b.shot,25,1.0)
+				apply_direct(victim,b.shot,preload("res://water_builds.gd").SHOTS.P[2],1.0)
 				infect(victim,b.shot.root)
 				qualified(b.shot,victim)
 			var floor_hit:=surface(hit.position)

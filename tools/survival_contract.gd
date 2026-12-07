@@ -24,9 +24,8 @@ func seed_check() -> void:
 			for lv in range(2,21):
 				var ids:=deck.draw(s,lv,rng,.30 if lv%4==3 else 1.0)
 				if lv in [3,10]:
-					var pins:=deck.pinned.duplicate()
 					ids=deck.draw(s,lv,rng,.3,ids)
-					for id in pins: check(id in ids,"重抽锁定")
+					check(deck.rerolls==(1 if lv==3 else 0),"重抽消耗一次")
 				check(ids.size()==3 and ids[0]!=ids[1] and ids[1]!=ids[2],"三张不同牌")
 				for id in ids: check(Builds.legal(id,s,lv),"前置 "+id)
 				for id in ids:
@@ -166,12 +165,12 @@ func appendix() -> void:
 			"P":
 				f.stacks.PB=1
 				f.stacks.PB2=1
-				w.damage(m,25,"主射",1)
+				w.damage(m,Builds.SHOTS.P[2],"主射",1)
 				w.pool(m.body.position,2.2,3,false,1)
 				for step in 180:
 					f.clock=(step+1)/60.0
 					w.advance_payloads(1.0/60)
-				check(absf(base-m.hp-99)<.001,"附录毒 99 实测 %f"%(base-m.hp))
+				check(absf(base-m.hp-(38+74))<.001,"毒胶命中与持续伤害 实测 %f"%(base-m.hp))
 			"L":
 				for part in ["LB","LB2","RB","JL"]: f.stacks[part]=1
 				w.focus=1
@@ -179,7 +178,7 @@ func appendix() -> void:
 				w.mod_times.first=3
 				w.electric=2
 				w.fire(f)
-				check(absf(base-m.hp-33.06)<.001 and w.electric==2,"附录雷 33.06")
+				check(absf(base-m.hp-(19*1.3*3.15+12))<.001 and w.electric==2,"孤立放电与蓄力首发")
 			"F":
 				for part in ["FA","HA","JF","FA2"]: f.stacks[part]=1
 				for i in 3: f.mobs[i].body.position=m.body.position+Vector3.RIGHT*.48*i
@@ -190,7 +189,7 @@ func appendix() -> void:
 				w.cast(f,"q")
 				var total:=0.0
 				for target in f.mobs: total+=base-target.hp
-				check(absf(total-102)<.01,"附录火 102 实测 %f"%total)
+				check(absf(total-(3*18+66))<.01,"群体喷火与卸压 实测 %f"%total)
 			"I":
 				for part in ["IA","IA2","OA","JI"]: f.stacks[part]=1
 				var spot:Node3D=m.body.get_meta("weak_spot")
@@ -208,7 +207,7 @@ func appendix() -> void:
 				w.fire(f)
 				var total:=0.0
 				for target in f.mobs: total+=base-target.hp
-				check(absf(total-85.9375)<.001,"附录冰 85.94 实测 %f"%total)
+				check(absf(total-(24*3.15*1.25+64))<.001,"聚焦弱点与碎冰 实测 %f"%total)
 			"W":
 				for part in ["WA","WA2","DA","JW","RB"]: f.stacks[part]=1
 				f.mobs[1].body.position=m.body.position+d*2
@@ -219,7 +218,7 @@ func appendix() -> void:
 				w.fire(f)
 				var total:float=2*base-m.hp-f.mobs[1].hp
 				# The focused water hammer adds a 30-point burst to each of the two pierced targets.
-				check(absf(total-60.0-52.6795)<.001,"贯流校准与两次水锤实测 %f"%total)
+				check(absf(total-(18*1.3*3.15*1.9+16+60))<.001,"贯流校准与两次水锤实测 %f"%total)
 				check(float(w.damage_totals.get("水锤",0))>=60,"水锤命中两人")
 	start_gun("P")
 	await physics_frame

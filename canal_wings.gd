@@ -29,21 +29,34 @@ static func mount(hinge:Node3D,kind:int,side:int) -> void:
 	if skin==null:
 		skin=StandardMaterial3D.new()
 		skin.vertex_color_use_as_albedo=true
+		skin.vertex_color_is_srgb=true
 		skin.cull_mode=BaseMaterial3D.CULL_DISABLED
 		skin.roughness=.48
+		skin.albedo_texture=preload("res://fauna_shell.png")
 	if not meshes.has(kind):
 		var st:=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for i in 30:
-			for j in 12:
-				for corner:Vector2 in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]:
-					var u:float=(i+corner.x)/30.
-					var v:float=(j+corner.y)/12.
-					var du:=point(kind,minf(.999,u+.006),v)-point(kind,maxf(.001,u-.006),v)
-					var dv:=point(kind,clampf(u,.005,.995),1.)-point(kind,clampf(u,.005,.995),0.)
-					st.set_normal(du.cross(dv).normalized())
-					st.set_color(pigment(kind,u,v))
-					st.add_vertex(point(kind,u,v))
+		for face in [1.,-1.]:
+			for i in 30:
+				for j in 12:
+					var corners:=[Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]
+					if face>0: corners.reverse()
+					for corner:Vector2 in corners:
+						var u:float=(i+corner.x)/30.
+						var v:float=(j+corner.y)/12.
+						var p:=point(kind,u,v)
+						var du:=point(kind,minf(1.,u+.004),v)-point(kind,maxf(0.,u-.004),v)
+						var dv:=point(kind,clampf(u,.005,.995),minf(1.,v+.008))-point(kind,clampf(u,.005,.995),maxf(0.,v-.008))
+						var normal:=du.cross(dv).normalized()
+						var edge:=maxf(0.,sin(u*PI)*sin(v*PI))
+						var marking:=pow(maxf(0.,cos(u*31.+sin(v*4.)*1.3)),9.)
+						p.y+=face*edge*(.052+.017*marking)
+						var dye:=pigment(kind,u,v)
+						if face<0: dye=dye.lightened(.21).lerp(Color("#ebd2a1"),marking*.65)
+						st.set_normal(normal*face)
+						st.set_color(dye)
+						st.set_uv(Vector2(u*2.,v))
+						st.add_vertex(p)
 		st.index()
 		meshes[kind]=st.commit()
 	var wing:=MeshInstance3D.new()

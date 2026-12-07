@@ -209,6 +209,8 @@ class SkillSlot extends Control:
 	var font: Font
 	var accent := Color("#75e4ca")
 	var pulse := 0.0
+	var charges:=-1
+	var insignia:=""
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -230,13 +232,6 @@ class SkillSlot extends Control:
 		var face_col := Color("#163530e8") if ready else Color("#0d1c19d8")
 		if ult and full: face_col = Color("#5a3d12f0")
 		Style.ink(self, token, face_col, Color("#081110"), 3.0, Vector2(3, 4))
-		if not ready:
-			# Cooldown sweeps clockwise like a gauge needle.
-			var pie := PackedVector2Array([c])
-			var start := -PI * 0.5 + TAU * ratio
-			for k in 25:
-				pie.append(c + Vector2.RIGHT.rotated(start + (TAU * (1.0 - ratio)) * k / 24.0) * (s * 0.42))
-			draw_colored_polygon(pie, Color("#000000a8"))
 		var edge := Color("#f7eed6") if ready else Color("#f7eed655")
 		if ult:
 			edge = Style.BRASS if full else Color("#f3b84a70")
@@ -246,26 +241,52 @@ class SkillSlot extends Control:
 		draw_polyline(ring, edge, 1.5, true)
 		if pulse > 0.0:
 			draw_arc(c, s * 0.5 + 8.0, 0, TAU, 32, Color(Style.BRASS, pulse), 3.0, true)
-		var ink := Color("#f7eed6") if ready else Color("#8d958a")
+		var ink := Color("#f7eed6")
 		if ult and full: ink = Color("#ffe1a0")
 		draw_set_transform(Vector2(s, s) * 0.5)
 		_glyph(ink)
 		draw_set_transform(Vector2.ZERO)
+		if ratio<=.001:
+			draw_circle(c,22.,Color("#030a0be6"),true,-1,true)
+		elif not ready and ratio<.998:
+			# Sweep over the glyph as well as its enamel face.
+			var pie:=PackedVector2Array([c])
+			for k in 49:
+				var angle:=-PI*.5+TAU*lerpf(ratio,1.,k/48.)
+				pie.append(c+Vector2.from_angle(angle)*22.)
+			draw_colored_polygon(pie,Color("#030a0be6"))
+			if ratio>.002: draw_arc(c,21.,-PI*.5,-PI*.5+ratio*TAU,48,accent,1.8,true)
+		if charges>=0:
+			for j in 2:
+				var dot:=Vector2(18+j*11,-5)
+				draw_circle(dot,5.,Color("#081110"),true,-1,true)
+				draw_circle(dot,3.2,accent if j<charges else Color("#53625d"),true,-1,true)
 		if font:
 			var tw := font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 			draw_string_outline(font, Vector2((s - tw) * 0.5, s + 16), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color("#0b1110d0"))
 			draw_string(font, Vector2((s - tw) * 0.5, s + 16), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#cfc6ad"))
-			if not ready and seconds > 0.05 and not ult:
-				var t := "%.1f" % seconds if seconds < 10.0 else str(ceili(seconds))
-				var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-				draw_string_outline(font, Vector2((s - w) * 0.5, s * 0.5 + 6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color("#000000"))
-				draw_string(font, Vector2((s - w) * 0.5, s * 0.5 + 6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#f1e8d0"))
 
 	func _l(p: Array, c: Color, w := 2.4) -> void:
 		draw_polyline(PackedVector2Array(p), c, w, true)
 
 	func _glyph(c: Color) -> void:
 		match idx:
+			3:
+				match insignia:
+					"cyclone":
+						var spiral:=PackedVector2Array()
+						for j in 48:
+							var t:=j/47.
+							spiral.append(Vector2(12.*(1.-.76*t)*cos(t*TAU*2.5),-10.+21.*t+2.*sin(t*TAU*2.5)))
+						draw_polyline(spiral,c,2.5,true)
+					"serpent": _l([Vector2(-10,10),Vector2(0,9),Vector2(5,4),Vector2(-5,-2),Vector2(-4,-7),Vector2(8,-10),Vector2(11,-6)],c,3.4)
+					"bell":
+						_l([Vector2(-10,6),Vector2(-7,2),Vector2(-6,-7),Vector2(0,-11),Vector2(6,-7),Vector2(7,2),Vector2(10,6),Vector2(-10,6)],c)
+						draw_circle(Vector2(0,9),2.6,c)
+					"rails":
+						for x in [-9.,9.]: draw_line(Vector2(x,-10),Vector2(x,10),c,3.)
+						_l([Vector2(-8,3),Vector2(2,-5),Vector2(-2,5),Vector2(8,-2)],c)
+					_: _l([Vector2(-10,6),Vector2(-10,-3),Vector2(-5,0),Vector2(0,-12),Vector2(4,-2),Vector2(9,-7),Vector2(10,5),Vector2(4,11),Vector2(-5,10),Vector2(-10,6)],c)
 			-1:
 				# Dodge: a figure leaning out of a dashed line.
 				for i in 3:
@@ -409,6 +430,32 @@ class ComboPips extends Control:
 			var on := i < steps
 			draw_colored_polygon(PackedVector2Array([Vector2(x + 3, 0), Vector2(x + 8, 0), Vector2(x + 5, 10), Vector2(x, 10)]), Color("#eee6cf") if on else Color("#ffffff22"))
 
+class MutationDial extends Control:
+	var logo:=RouteSeal.new()
+	var count:=-1
+	var complete:=false
+	func _ready() -> void:
+		mouse_filter=Control.MOUSE_FILTER_IGNORE
+		add_child(logo)
+		logo.position=Vector2(7,7)
+		logo.size=Vector2(32,32)
+		logo.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	func sync(route:String,n:int,done:bool) -> void:
+		visible=route!=""
+		if count==n and complete==done and logo.route==route: return
+		count=n
+		complete=done
+		logo.set_route(route)
+		queue_redraw()
+	func _draw() -> void:
+		var c:=Vector2(23,23)
+		draw_circle(c,23.,Color("#081811"),true,-1,true)
+		if complete: draw_arc(c,21.,0,TAU,64,Color("#76f692"),3.6,true)
+		else:
+			for j in 5:
+				var a:=-PI/2.+TAU*j/5.
+				draw_arc(c,21.,a+.07,a+TAU/5.-.07,15,RouteSeal.ink(logo.route,true) if j<count else Color("#495851"),3.6,true)
+
 class ModStrip extends Control:
 	var entries: Array = []
 	var font: Font
@@ -510,13 +557,15 @@ func show_hud() -> void:
 	# Skills, bottom right.
 	var tools := _group(Rect2(1280 - 36 - 4 * 58 + 12, 628, 4 * 58, 70), Vector2(1, 1))
 	w.slots = []
-	var keys := ["Shift", "Q", "E", "R" if rush else "X"]
-	for i in 4:
+	w.skill_tools=tools
+	var keys := ["Shift", "Q", "E", "R" if rush else "X","C"]
+	for i in (4 if rush else 5):
 		var slot := SkillSlot.new()
 		slot.idx = i - 1
 		slot.melee = rush
 		slot.key = keys[i]
-		slot.ult = i == 3
+		slot.ult = i >= 3
+		if i==4: slot.hide()
 		slot.font = u.numerals
 		slot.accent = u._tone()
 		var size := 46.0
@@ -543,7 +592,6 @@ func _shooter_layout(w: Dictionary) -> void:
 	u.stage.move_child(shutter,0)
 	shutter.hide()
 	w.shutter=shutter
-	w.relic_info=_text(u.stage,Rect2(875,575,335,32),"",18,Style.BRASS,"title",HORIZONTAL_ALIGNMENT_RIGHT)
 	var housing:=_group(Rect2(1110,22,138,138),Vector2(1,-1))
 	var radar:=preload("res://ui/survival_radar.gd").new()
 	radar.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -563,14 +611,10 @@ func _shooter_layout(w: Dictionary) -> void:
 	w.boss_title = _text(boss, Rect2(0, 0, 420, 22), "", 16, Style.CREAM, "title", HORIZONTAL_ALIGNMENT_CENTER)
 	w.boss_fill = _bar(boss, Rect2(0, 26, 420, 6), Style.BOSS_LIFE, false, 4)
 	boss.hide()
-	var mutation:=_group(Rect2(36,570,490,34),Vector2(-1,1))
-	w.mutation_text=_text(mutation,Rect2(65,0,420,31),"",17,Style.CREAM,"title")
-	w.mutation_pips=[]
-	for index in 3:
-		var pip:=ColorRect.new()
-		pip.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		u._place(pip,mutation,Rect2(2+index*17,10,12,9))
-		w.mutation_pips.append(pip)
+	var dock:=_group(Rect2(36,555,46,46),Vector2(-1,1))
+	w.dial=MutationDial.new()
+	u._place(w.dial,dock,Rect2(0,0,46,46))
+	w.dial.hide()
 	var mods := _group(Rect2(36, 608, 600, 26), Vector2(-1, 1))
 	var strip := ModStrip.new()
 	strip.font = u.numerals
@@ -634,7 +678,7 @@ func update_hud(s: Dictionary) -> void:
 	var active_laser := float(s.get("x_time", 0.0))
 	var laser_duration := maxf(0.01, float(s.get("x_duration", 6.0)))
 	var cd := float(s.get("dodge_cd", 0.0))
-	w.slots[0].set_state(1.0 - clampf(cd / 1.2, 0.0, 1.0) if cd > 0.03 else 1.0, cd, false)
+	w.slots[0].set_state(1.0 - clampf(cd / preload("res://dodge_action.gd").COOLDOWN, 0.0, 1.0) if cd > 0.03 else 1.0, cd, false)
 	for i in 2:
 		var remaining := maxf(0, float(s.get("q_cd" if i == 0 else "e_cd", 0.0)))
 		if not rush and i==0 and s.get("anchor_live",false): remaining=0
@@ -652,8 +696,22 @@ func _update_shooter(s: Dictionary, w: Dictionary) -> void:
 		w.slots[i].key=(["B","LB","RB","Y"] if u.gamepad else ["Shift","Q","E","X"])[i]
 	if ready_time<=0: w.ready_label.text=""
 	var relic:String=s.get("relic","")
-	var cd:=ceili(float(s.get("relic_cd",0)))
-	w.relic_info.text=("%s　%s　%s"%["十字键上" if u.gamepad else "R",preload("res://flood_relic.gd").FORMS[relic][0],"%d 秒"%cd if cd>0 else "就绪"]) if relic!="" else ""
+	var special:SkillSlot=w.slots[4]
+	if special.visible!=(relic!=""):
+		var shift:=Vector2(-58 if relic!="" else 58,0)
+		w.skill_tools.position+=shift
+		w.skill_tools.set_meta("design_origin",Vector2(w.skill_tools.get_meta("design_origin"))+shift)
+		special.visible=relic!=""
+	if special.visible:
+		special.insignia=relic
+		special.key="↑" if u.gamepad else "C"
+		var cd:=float(s.get("relic_cd",0.))
+		special.set_state(1.-cd/float(preload("res://flood_relic.gd").FORMS[relic][3]),cd,cd<=0.)
+	var q:SkillSlot=w.slots[1]
+	var charges:=1 if s.get("anchor_live",false) else (2 if float(s.get("q_cd",0.))<=0. else 0)
+	if q.charges!=charges:
+		q.charges=charges
+		q.queue_redraw()
 	w.radar.contacts=s.get("radar",[])
 	w.radar.queue_redraw()
 	var remain := maxf(0, float(s.get("duration", 720.0)) - float(s.get("time", 0)))
@@ -681,13 +739,7 @@ func _update_shooter(s: Dictionary, w: Dictionary) -> void:
 	var rig: Dictionary = s.get("build", {})
 	var entries: Array = []
 	var primary := Builds.nozzle(rig)
-	var chosen:=Builds.mutation(rig,"X")
-	var count:int=Builds.MUTATION_COST if chosen!="" else mini(Builds.MUTATION_COST,Builds.mutation_points(rig,primary))
-	var color:Color=RouteSeal.ink(chosen if chosen!="" else primary,true) if chosen!="" or primary!="" else Style.BONE
-	w.mutation_text.text=Builds.mutation_text(rig,primary)
-	w.mutation_text.modulate=color
-	for index in w.mutation_pips.size():
-		w.mutation_pips[index].color=color if index<count else Style.FAINT
+	w.dial.sync(primary,Builds.mutation_points(rig,primary),Builds.element_x(rig)!="")
 	var order: Array = Builds.ROUTES.duplicate()
 	if not primary.is_empty():
 		order.erase(primary)

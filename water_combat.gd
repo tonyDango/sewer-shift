@@ -90,7 +90,6 @@ func muzzle() -> Vector3:
 
 func grant(_fight,id: String) -> void:
 	branches.equip(id)
-	if Builds.is_mutation(id): notice(Builds.description(id))
 	if id.ends_with("0") and Builds.route(id) in Builds.NOZZLES:
 		nozzle=Builds.route(id)
 		f.evade.echo.reset()
@@ -118,9 +117,8 @@ func grant(_fight,id: String) -> void:
 			f.q_cd=maxf(0,f.q_cd-Tuning.supply_cool.seconds)
 			f.e_cd=maxf(0,f.e_cd-Tuning.supply_cool.seconds)
 	var school:=Builds.route(id)
-	if school in Builds.NOZZLES and Builds.mutation(f.stacks,"X")=="" and Builds.mutation_points(f.stacks,school)>=Builds.MUTATION_COST:
+	if school in Builds.NOZZLES and Builds.element_x(f.stacks)=="" and Builds.mutation_points(f.stacks,school)>=Builds.MUTATION_COST:
 		f.stacks[school+"X"]=1
-		notice("X 异变接入 · "+Builds.title(school+"X"))
 		f.feedback.emit("ult_ready",1.)
 	route_snapshot=Builds.routes(f.stacks)
 
@@ -205,6 +203,25 @@ func hurt(amount: float,shielded: bool) -> void:
 
 func perfect() -> void:
 	branches.trigger(self,"evade")
+	if has("V0"):
+		var origin:Vector3=f.evade.origin+Vector3.UP
+		if has("VB"): collect_along(origin,origin,8.)
+		for m in nearby(origin,6. if has("VB") else 4.2):
+			if has("VB"): pull(m,origin,2.8)
+			damage(m,52,"掠影水锤",root_id,"W")
+			if m.hp>0 and m.kind!=4: f.stagger(m,.7)
+		viz.splash(origin,4.2,Visuals.RAIL)
+		if has("VZ"):
+			for target in nearby(origin,11.).slice(0,1+int(f.stacks.VZ)):
+				viz.needle(origin,center(target),true)
+				damage(target,44,"逆潮冰片",root_id,"I")
+				if target.hp>0: cold(target)
+		if has("VA"):
+			ammo=mini(capacity,ammo+4)
+			prepared_focus=true
+		if has("VK"):
+			for side in [-1,1]:
+				works.begin(self,"WE","W",1.8,"掠影",origin,f._view_direction().rotated(Vector3.UP,side*.72))
 	if reload_elapsed>=0: reload_elapsed=minf(reload_length,reload_elapsed+.5)
 	if f.clock-last_perfect>=5:
 		last_perfect=f.clock
@@ -267,7 +284,7 @@ func apply_direct(m,shot: Dictionary,base: float,pierce: float) -> void:
 	var precise: bool=shot.focus and weak(m,shot.a,shot.d)
 	var bonus: float=(float(Tuning.RB.bonus_pct)*.01 if has("RB") and shot.first else 0.0)-(float(Tuning.WB.damage_cost_pct)*.01 if has("WB") else 0.0)
 	if has("FB") and shot.ads and center(m).distance_to(shot.a)>8 and shot.primary==m: bonus+=.20
-	damage(m,base*(1+bonus)*(1.35 if shot.focus else 1.0)*(float(Tuning.OA.weak) if precise and has("OA") else 1.0)*pierce,"主射",shot.root)
+	damage(m,base*(1+bonus)*(3.15 if shot.focus else 1.0)*(float(Tuning.OA.weak) if precise and has("OA") else 1.0)*pierce,"主射",shot.root)
 	if until(m,"buoy_mark")>f.clock:
 		damage(m,Tuning.DK.damage,"标线",shot.root)
 		m.body.set_meta("buoy_mark",-10)
@@ -326,7 +343,7 @@ func fire(_fight) -> bool:
 	log_event("shot",{"root":root_id,"before":ammo,"cost":cost,"ads":aiming,"focus":s.focus,"dir":str(d)})
 	for key in ["first","ratchet","corner"]: mod_times.erase(key)
 	ammo-=cost
-	cooldown+=float(SPEC[nozzle][1])/(1.0+float(Tuning.WB.speed_pct)*.01 if has("WB") else 1.0)
+	cooldown+=(Builds.BASE_INTERVAL if Builds.nozzle(f.stacks)=="" else float(SPEC[nozzle][1]))/(1.0+float(Tuning.WB.speed_pct)*.01 if has("WB") else 1.0)
 	focus=0
 	memory=0
 	recoil=1
@@ -352,7 +369,7 @@ func fire(_fight) -> bool:
 			if nozzle!="W" and hits.size(): end=a+d*Target.hit_distance(hits[0].body,a,d,.03)
 			if nozzle=="I": viz.needle(a,end,false)
 			elif nozzle=="L": fx.arc_link(a,end)
-			else: fx.pulse(a,end)
+			else: fx.pulse(a,end,s.focus)
 			fx.sound({"I":"frost","L":"arc","W":"shot"}[nozzle])
 	if hits.size(): s.primary=hits[0]
 	for i in hits.size():
@@ -460,6 +477,8 @@ func cast(_fight,id: String) -> bool:
 			var duration:=4.6 if protocol=="" else 5.2
 			no_charge_until=f.clock+duration
 			works.begin(self,form,protocol if protocol in COLORS else "W",duration,"X",a,d)
+			for support:String in ["O","D"]:
+				if has(support+"X") and support!=protocol: works.begin(self,support+"X","W",duration,"X",a,d)
 			if works.relic.part=="coupling": works.relic.ready_at-=14.
 			activations.append(f.clock)
 			recoil=1.
@@ -553,7 +572,7 @@ func tick(_fight,dt: float) -> void:
 			if prepared_focus:
 				focus=1
 				prepared_focus=false
-			focus=minf(1,focus+dt/(float(Tuning.O0.focus) if has("O0") else .95))
+			focus=minf(1,focus+dt/(float(Tuning.O0.focus) if has("O0") else .84))
 			memory=float(Tuning.OB.memory) if has("OB") else 0.0
 		else:
 			memory=maxf(0,memory-dt)
@@ -596,7 +615,8 @@ func tick(_fight,dt: float) -> void:
 	if reload_elapsed>=0 and not dodge and lock<=0 and dash_elapsed<0:
 		reload_elapsed+=dt
 		if reload_elapsed+.00001>=reload_length: finish_reload()
-	if not took and "fire" not in block_inputs and Input.is_action_pressed("fire") and (reload_elapsed<0 or Input.is_action_just_pressed("fire")): fire(f)
+	if not took and "fire" not in block_inputs and Input.is_action_pressed("fire") and (reload_elapsed<0 or Input.is_action_just_pressed("fire")):
+		if not aiming or focus>=.9999 or Input.is_action_just_pressed("fire"): fire(f)
 	if reload_elapsed<0 and ammo<SPEC[nozzle][0]: reload(f,false)
 	rig.level(float(ammo)/capacity)
 	if works.active.size(): advance_skills(muzzle(),sight(muzzle()),dt)
@@ -636,7 +656,6 @@ func x_time_left() -> float:
 func snapshot() -> Dictionary:
 	var status:=hint if active("hint") else ""
 	if works.has_source("X"): status="X 正在释放"
-	elif anchor.size(): status="Q 可再次冲刺"
 	elif guard_buffer>0 and f.clock<guard_end: status="护板正在挡伤"
 	elif loaded_e and status.is_empty(): status="下一次 E 已强化"
 	elif nozzle=="W" and pump_hits==4 and status.is_empty(): status="下一枪：水锤"
