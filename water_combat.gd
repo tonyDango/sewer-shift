@@ -8,6 +8,7 @@ var rig:=Rig.new()
 var ammo:=24
 var capacity:=24
 var shots_fired:=0
+var branches:=preload("res://mod_reactions.gd").new()
 var aiming:=false
 var ads:=0.0
 var focus:=0.0
@@ -88,6 +89,7 @@ func muzzle() -> Vector3:
 	return end
 
 func grant(_fight,id: String) -> void:
+	branches.equip(id)
 	if Builds.is_mutation(id): notice(Builds.description(id))
 	if id.ends_with("0") and Builds.route(id) in Builds.NOZZLES:
 		nozzle=Builds.route(id)
@@ -116,15 +118,16 @@ func grant(_fight,id: String) -> void:
 			f.q_cd=maxf(0,f.q_cd-Tuning.supply_cool.seconds)
 			f.e_cd=maxf(0,f.e_cd-Tuning.supply_cool.seconds)
 	var school:=Builds.route(id)
-	if school in Builds.NOZZLES and Builds.mutation(f.stacks,"X")=="" and Builds.protocol_points(f.stacks,school)>=Builds.PROTOCOL_COST:
+	if school in Builds.NOZZLES and Builds.mutation(f.stacks,"X")=="" and Builds.mutation_points(f.stacks,school)>=Builds.MUTATION_COST:
 		f.stacks[school+"X"]=1
-		notice("X 协议接入 · "+Builds.title(school+"X"))
+		notice("X 异变接入 · "+Builds.title(school+"X"))
 		f.feedback.emit("ult_ready",1.)
 	route_snapshot=Builds.routes(f.stacks)
 
 func active(key: String) -> bool: return float(mod_times.get(key,-1))>f.clock
 
 func pickup(value: int) -> void:
+	branches.pickup(self,value)
 	log_event("pickup",{"xp":value,"level":f.level,"health":f.hp,"ammo":ammo})
 	salvage+=value
 	if salvage>=18:
@@ -186,6 +189,7 @@ func hurt(amount: float,shielded: bool) -> void:
 		recoverable=minf(f.max_hp*.18,recoverable+amount*.36)
 		mod_times.recover=f.clock+5.0
 		mod_times.hurt=f.clock+Tuning.HB.window
+		branches.trigger(self,"hurt")
 	if shielded:
 		if has("HZ") and not active("armor_vent"):
 			mod_times.armor_vent=f.clock+3
@@ -200,6 +204,7 @@ func hurt(amount: float,shielded: bool) -> void:
 			for m in nearby(f.hero.position+Vector3.UP,Tuning.JF.radius).slice(0,Tuning.JF.limit): heat(m,Tuning.JF.layers,"联动燃烧",root_id)
 
 func perfect() -> void:
+	branches.trigger(self,"evade")
 	if reload_elapsed>=0: reload_elapsed=minf(reload_length,reload_elapsed+.5)
 	if f.clock-last_perfect>=5:
 		last_perfect=f.clock
@@ -224,6 +229,7 @@ func reload(_fight,manual:=true) -> bool:
 	return true
 
 func finish_reload() -> void:
+	var emptied:bool=ammo<int(SPEC[nozzle][0])
 	complete_reloads+=1
 	ammo=capacity
 	reserve=0
@@ -253,6 +259,8 @@ func finish_reload() -> void:
 				m.body.set_meta("warm_until",f.clock+Tuning.FB2.life)
 				n+=1
 				if n==3: break
+	if effective: branches.trigger(self,"reload")
+	elif emptied: branches.trigger(self,"empty")
 	effective=false
 
 func apply_direct(m,shot: Dictionary,base: float,pierce: float) -> void:
@@ -271,6 +279,7 @@ func apply_direct(m,shot: Dictionary,base: float,pierce: float) -> void:
 var pump_hits:=0
 
 func qualified(s: Dictionary,m) -> void:
+	branches.hit(self,s,m)
 	direct_pressure(s.cost)
 	if nozzle=="W":
 		pump_hits+=1
@@ -313,7 +322,7 @@ func fire(_fight) -> bool:
 	root_id+=1
 	shots_fired+=1
 	var cost:=int(SPEC[nozzle][0])
-	var s:={"root":root_id,"a":a,"d":d,"cost":cost,"ads":aiming,"focus":aiming and focus>=.9999,"first":active("first"),"ratchet":active("ratchet"),"corner":active("corner"),"landing":landing,"echo":false,"primary":null}
+	var s:={"root":root_id,"a":a,"d":d,"cost":cost,"last":ammo-cost<cost,"ads":aiming,"focus":aiming and focus>=.9999,"first":active("first"),"ratchet":active("ratchet"),"corner":active("corner"),"landing":landing,"echo":false,"primary":null}
 	log_event("shot",{"root":root_id,"before":ammo,"cost":cost,"ads":aiming,"focus":s.focus,"dir":str(d)})
 	for key in ["first","ratchet","corner"]: mod_times.erase(key)
 	ammo-=cost
@@ -460,6 +469,8 @@ func cast(_fight,id: String) -> bool:
 			if not works.cast_r(self,a,d): return false
 			lock=.2
 		_: return false
+	if id=="r": branches.trigger(self,"x")
+	elif id=="e": branches.trigger(self,"e")
 	log_event("active",{"key":id,"root":root_id})
 	return true
 
@@ -469,6 +480,8 @@ func notice(msg: String) -> void:
 
 func landed() -> void:
 	dash_trail(dash_from,dash_to,returning)
+	branches.trigger(self,"q")
+	if returning: branches.trigger(self,"turn")
 	if returning:
 		if has("GB"):
 			for drop in f.drops:
@@ -587,6 +600,7 @@ func tick(_fight,dt: float) -> void:
 	if reload_elapsed<0 and ammo<SPEC[nozzle][0]: reload(f,false)
 	rig.level(float(ammo)/capacity)
 	if works.active.size(): advance_skills(muzzle(),sight(muzzle()),dt)
+	if not branches.timers.is_empty(): branches.tick(self)
 	advance_payloads(dt)
 	preview_time-=dt
 	if preview_time<=0:

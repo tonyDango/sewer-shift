@@ -130,8 +130,9 @@ func protocols() -> void:
 			fight.running=false
 			fight.chosen_ids.assign([id])
 			fight.choose_upgrade(id)
+			if game.state=="mutation": game._close_mutation()
 			check((Builds.mutation(fight.stacks,"X")==school)==(suffix=="B"),"Grant protocol exactly on third pick "+id)
-		check(Builds.protocol_points(fight.stacks,school)==3,"Free X does not count as a purchase")
+		check(Builds.mutation_points(fight.stacks,school)==3,"Free X does not count as a purchase")
 
 func weapons() -> void:
 	start_run()

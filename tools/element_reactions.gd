@@ -261,7 +261,7 @@ func run() -> void:
 	w.deploy_buoy(target.body.position)
 	for n in 25: step(.1)
 	check(w.damage_totals.has("跨接浮标"),"Buoy ricochets")
-	var mixed:={"F0":1,"IQ":1}
+	var mixed:={"F0":1,"FB":1,"R0":1,"IQ":1}
 	check(Builds.legal("FE",mixed,6) and not Builds.legal("PE",mixed,6),"Only one foreign skill slot")
 	begin("F")
 	f.stacks.IQ=1

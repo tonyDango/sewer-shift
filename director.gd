@@ -1,5 +1,7 @@
 extends Node3D
 
+signal mutation_reached(id:String)
+var pending_mutation:=""
 signal upgrades_offered(options: Array)
 signal finished(won: bool)
 signal duel_contact(at: Vector3, incoming: Vector3, kind: String)
@@ -260,6 +262,7 @@ func start_run(value: Dictionary, selected_mode: String = "shooter") -> void:
 	burst_available = false
 	capacitor_ready = false
 	stacks.clear()
+	pending_mutation=""
 	chosen_ids.clear()
 	max_hp = 120.0
 	hp = max_hp
@@ -382,11 +385,19 @@ func choose_upgrade(id: String) -> void:
 		grace_time=.35
 		_offer_if_ready()
 		return
+	var prior_x:=WaterBuilds.mutation(stacks,"X") if is_shooter() else ""
 	if not is_shooter() or not id.begins_with("supply_"):
 		stacks[id] = _rank(id) + 1
 	if is_shooter():
 		water.log_event("pick",{"level":level,"id":id})
 		water.grant(self, id)
+		if id not in WaterBuilds.SUPPLY: deck.last_pick=id
+		var current_x:=WaterBuilds.mutation(stacks,"X")
+		if prior_x=="" and current_x!="":
+			pending_mutation=current_x+"X"
+			water.suspend()
+			mutation_reached.emit(pending_mutation)
+			return
 	if id == "vital":
 		max_hp += 24.0
 		hp = minf(max_hp,hp+36.0)
@@ -398,6 +409,13 @@ func choose_upgrade(id: String) -> void:
 		shield = true
 	running = true
 	grace_time = 0.22
+	_offer_if_ready()
+
+func acknowledge_mutation() -> void:
+	if pending_mutation.is_empty(): return
+	pending_mutation=""
+	running=true
+	grace_time=.35
 	_offer_if_ready()
 
 func _offer_if_ready() -> void:
@@ -427,7 +445,7 @@ func _offer_if_ready() -> void:
 	upgrades_offered.emit(cards)
 
 func _deal(redraw: bool) -> Array:
-	var ids:=deck.draw(stacks,level,deck_rng,hp/max_hp,chosen_ids if redraw else [])
+	var ids:=deck.draw(stacks,level,deck_rng,hp/max_hp,chosen_ids if redraw else [],clock)
 	water.log_event("offer",{"level":level,"hp":hp,"water":water.ammo,"hand":ids,"redraw":redraw,"build":stacks.keys()})
 	return ids.map(func(id): return WaterBuilds.card(id,stacks))
 
@@ -1498,6 +1516,10 @@ func _tick_shots(dt: float) -> void:
 	for i in range(shots.size()-1,-1,-1):
 		var shot := shots[i]
 		var body: Node3D = shot.body
+		if shot.get("intercepted",false):
+			body.queue_free()
+			shots.remove_at(i)
+			continue
 		var previous := body.position
 		body.position += (shot.velocity as Vector3)*dt
 		shot.life -= dt
@@ -1506,7 +1528,7 @@ func _tick_shots(dt: float) -> void:
 		var hit := _shot_passes(previous,body.position,hero.position,jump_height())
 		if evade.perfect_open() and (hit or _shot_passes(previous,body.position,evade.origin,0.0)):
 			evade.perfect(self)
-		if hit:
+		if hit and not shot.get("intercepted",false):
 			_take_damage(float(shot.damage),false,-Vector3(shot.velocity),shot.get("owner"))
 		if hit or float(shot.life) <= 0 or body.position.y<0.08 or not obstruction.is_empty() or body.position.distance_squared_to(hero.position)>2500:
 			body.queue_free()

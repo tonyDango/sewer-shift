@@ -82,6 +82,7 @@ func trial(seed_id: int) -> void:
 					break
 			Input.action_release("fire")
 			game._upgrade(choice)
+			if game.state=="mutation": game._close_mutation()
 			f._physics_process(1.0/30)
 			continue
 		var water=f.water

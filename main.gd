@@ -162,6 +162,8 @@ func _ready() -> void:
 	ui.upgrade_chosen.connect(_upgrade)
 	ui.settings_changed.connect(_settings)
 	fight.upgrades_offered.connect(_offer)
+	fight.mutation_reached.connect(_mutation_popup)
+	ui.mutation_confirmed.connect(_close_mutation)
 	fight.finished.connect(_finished)
 	fight.feedback.connect(_feedback)
 	fight.struck.connect(_struck)
@@ -696,15 +698,31 @@ func _upgrade(id: String) -> void:
 	if state != "upgrade" or not fight.chosen_ids.has(id):
 		return
 	var label_text: String = fight.upgrade_title(id)
-	state = "play"
-	fight.process_mode = Node.PROCESS_MODE_INHERIT
 	fight.choose_upgrade(id)
-	if state == "play":
+	if fight.running:
+		state = "play"
+		fight.process_mode = Node.PROCESS_MODE_INHERIT
 		if mode=="shooter": fight.water.suspend()
 		ui.show_hud()
 		ui.update_hud(fight.snapshot())
 		ui.show_notice("装上 " + label_text)
 	_tone("click")
+
+func _mutation_popup(id:String) -> void:
+	state="mutation"
+	fight.process_mode=Node.PROCESS_MODE_DISABLED
+	ui.latest=fight.snapshot()
+	ui.sheets.show_mutation(id)
+
+func _close_mutation() -> void:
+	if state!="mutation" or fight.pending_mutation.is_empty(): return
+	fight.water.suspend()
+	fight.acknowledge_mutation()
+	if fight.running:
+		state="play"
+		fight.process_mode=Node.PROCESS_MODE_INHERIT
+		ui.show_hud()
+		ui.update_hud(fight.snapshot())
 
 func _finished(won: bool) -> void:
 	state = "result"

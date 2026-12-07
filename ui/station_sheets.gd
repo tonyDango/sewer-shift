@@ -175,6 +175,22 @@ func prepare(selected: String,launch: Callable,practice_menu:=false) -> void:
 	u.focus_loop(buttons)
 	if chosen: chosen.grab_focus()
 
+func show_mutation(id:String) -> void:
+	u._clear("mutation",.72)
+	u.upgrade_keys.clear()
+	var route:=Builds.route(id)
+	var ink:=RouteSeal.ink(route,true)
+	var panel:Control=u.panel(u.stage,Rect2(296,142,688,432),"X 异变完成")
+	u.route_seal(panel,Rect2(38,112,105,105),route)
+	u._label(panel,Rect2(165,105,445,36),Builds.NAMES[route],21,ink,true)
+	u.title(panel,Rect2(163,141,478,68),Builds.title(id),40,Style.CREAM)
+	u.rule(panel,Rect2(42,230,596,7),true,ink)
+	u._paragraph(panel,Rect2(48,251,591,76),Builds.description(id),22,Style.CREAM)
+	var go:Button=u.button(panel,Rect2(435,345,200,56),"继续战斗",u.mutation_confirmed.emit,"plate",22)
+	go.name="AcceptMutation"
+	u.focus_loop([go])
+	go.grab_focus()
+
 func show_upgrades(options: Array) -> void:
 	u._clear("upgrade", 0.58)
 	u.upgrade_keys.clear()
@@ -182,7 +198,7 @@ func show_upgrades(options: Array) -> void:
 	var rig: Dictionary = u.latest.get("build", {})
 	var boss_reward:=not options.is_empty() and str(options[0].id).begins_with("boss_")
 	u.title(u.stage, Rect2(80, 40, 400, 48), ("首领遗物" if u.latest.get("relic","")=="" else "遗物改装") if boss_reward else "改装", 34)
-	u._label(u.stage, Rect2(80, 88, 600, 24), ("选择 R 的效果" if u.latest.get("relic","")=="" else "为本局的 R 选择一项改造") if boss_reward else (Builds.protocol_text(rig,Builds.nozzle(rig)) if u.mode=="shooter" else "%d 级"%int(u.latest.get("level",1))), 15, Style.DIM)
+	u._label(u.stage, Rect2(80, 88, 600, 24), ("选择 R 的效果" if u.latest.get("relic","")=="" else "为本局的 R 选择一项改造") if boss_reward else (Builds.mutation_text(rig,Builds.nozzle(rig)) if u.mode=="shooter" else "%d 级"%int(u.latest.get("level",1))), 15, Style.DIM)
 	if u.mode=="shooter" and not boss_reward:
 		var n:=int(u.latest.get("rerolls",0))
 		var redraw:Button=u.button(u.stage,Rect2(955,48,240,54),"整手重抽 ×%d"%n,u.redraw_requested.emit,"plate",20)
@@ -235,8 +251,17 @@ func _card_face(card: Control, o: Dictionary, rig: Dictionary, index: int) -> vo
 	u.title(card, Rect2(26, 112, 300, 40), str(o.get("title", "")), 26, Style.CREAM)
 	u.rule(card, Rect2(26, 158, 300, 10), true, ink)
 	u._paragraph(card, Rect2(26, 182, 304, 130), str(o.get("desc", "")), 17, Style.CREAM)
-	var found := links(str(o.get("id", "")), rig)
+	var card_id:=str(o.get("id",""))
+	var opens:=Builds.children(card_id).filter(func(k): return not rig.has(k))
+	if opens.size()>0:
+		var leads:="、".join(opens.slice(0,2).map(func(k): return Builds.title(k)))
+		u._label(card, Rect2(26,291,304,28),"可通往　"+leads,15,ink,true)
+	var found := links(card_id, rig)
 	var y := 330.0
+	if card_id in Builds.Branches.nodes and not found.is_empty():
+		u._label(card,Rect2(26,y,300,22),"从已装分支接入",13,Style.FAINT)
+		u._paragraph(card,Rect2(26,y+24,300,57),"、".join(found.map(func(row): return str(row[1]))),16,ink)
+		return
 	if found.is_empty():
 		var needs := str(o.get("requires", ""))
 		if route != "service" and not needs.is_empty() and not needs.begins_with("本局只"):

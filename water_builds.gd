@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Branches=preload("res://mod_tree.gd")
 const FIELD_MODS := {"MQ":"M0","RE":"R0","HE":"H0","OX":"O0","DX":"D0"}
 const MASTERY := ["RZ","MZ","HZ","GZ","OZ","DZ"]
 const DATA := {
@@ -12,8 +13,8 @@ const DATA := {
 	"MQ":["冲锋绞盘","Q 冲得更远，把路边经验拉过来。再按一次可改方向，撞退追兵并补水。","Q"],
 	"RE":["霰射回装","E 改为朝准星打出一排水弹。打到的敌人越多，补回的水越多。一排打中三个，还能更快再用 Q。","E"],
 	"HE":["急救护板","E 改为从身边震开敌人，并架起一块临时护板替你挡伤。适合被围住时用。","E"],
-	"OX":["校准光泵","X 持续喷出穿透水刀，开镜追住弱点会大幅增伤。选择后占用 X 协议位。","X"],
-	"DX":["双机护航","按一次 X，两个小浮标跟着你移动，轮流射击。开镜时优先打你瞄着的敌人。选择后占用 X 协议位。","X"],
+	"OX":["校准光泵","X 持续喷出穿透水刀，开镜追住弱点会大幅增伤。选择后占用 X 异变位。","X"],
+	"DX":["双机护航","按一次 X，两个小浮标跟着你移动，轮流射击。开镜时优先打你瞄着的敌人。选择后占用 X 异变位。","X"],
 	"PQ": ["寄生脱壳","Q 留下毒胶，落地时放出一团会追赶敌人、传染邻近目标的活孢子。", "Q"],
 	"PE": ["寄生传递","释放会寻找宿主的毒囊。它在敌群间游走，把毒传给身边的追兵。", "E"],
 	"PX": ["游疫母囊","母囊追着敌群游动，在宿主间传毒，并沿途滴落实体毒胶。", "X"],
@@ -165,8 +166,7 @@ const PAIRS := {"JP":["PB","GB"],"JL":["LB","RB"],"JF":["FA","HA"],"JI":["IA","O
 const SUPPLY := ["supply_med","supply_service","supply_cool"]
 var rerolls := 2
 var pinned := []
-var pending_joint := ""
-var seen_k := false
+var last_pick := ""
 var last_aid := -3
 
 static func route(id: String) -> String:
@@ -181,10 +181,10 @@ static func nozzle(s: Dictionary) -> String:
 	return ""
 
 static func description(id: String) -> String:
-	return str(DATA[id][1])
+	return str(Branches.nodes[id].desc) if id in Branches.nodes else str(DATA[id][1])
 
 static func title(id: String) -> String:
-	return DATA.get(id,[id])[0]
+	return str(Branches.nodes[id].name) if id in Branches.nodes else str(DATA.get(id,[id])[0])
 
 static func points(r: String,s: Dictionary) -> int:
 	var n := 0
@@ -192,18 +192,18 @@ static func points(r: String,s: Dictionary) -> int:
 		if str(id).begins_with(r): n+=int(s[id])
 	return n
 
-const PROTOCOL_COST:=3
-static func protocol_points(s:Dictionary,school:String) -> int:
+const MUTATION_COST:=3
+static func mutation_points(s:Dictionary,school:String) -> int:
 	var n:=0
 	for id:String in s:
 		if route(id)==school and id not in PAIRS and id!=school+"X": n+=int(s[id])
 	return n
 
-static func protocol_text(s:Dictionary,school:String) -> String:
-	if school not in NOZZLES: return "同系改装集齐三次，解锁 X 元素协议"
+static func mutation_text(s:Dictionary,school:String) -> String:
 	var chosen:=mutation(s,"X")
-	if chosen!="": return "X · "+title(chosen+"X")
-	return "%s协议  %d / %d　·　%s" % [NAMES[school],mini(PROTOCOL_COST,protocol_points(s,school)),PROTOCOL_COST,title(school+"X")]
+	if chosen!="": return "X 已异变　"+title(chosen+"X")
+	if school not in NOZZLES: return "X 异变　0 / 3　·　选择元素改装"
+	return "X 异变 · %s  %d / %d　·　%s" % [NAMES[school],mini(MUTATION_COST,mutation_points(s,school)),MUTATION_COST,title(school+"X")]
 
 static func is_mutation(id: String) -> bool:
 	return id in FIELD_MODS or (id.length()==2 and id.left(1) in NOZZLES and id.right(1) in ["Q","E","X"])
@@ -214,9 +214,15 @@ static func mutation(s: Dictionary,slot: String) -> String:
 	return ""
 
 static func needs(id: String) -> Array:
+	if id in Branches.nodes: return Branches.nodes[id].parents
 	if id in MASTERY: return [route(id)+"K"]
 	if id in FIELD_MODS: return [FIELD_MODS[id]]
-	if is_mutation(id): return []
+	if is_mutation(id):
+		var element:=route(id)
+		match id.right(1):
+			"Q": return [element+"A",element+":c",element+":e","M0"]
+			"E": return [element+"B",element+":d",element+":f","R0"]
+		return []
 	if id in PAIRS: return PAIRS[id]
 	if id in SUPPLY or id.ends_with("0"): return []
 	var r := route(id)
@@ -228,6 +234,12 @@ static func needs(id: String) -> Array:
 
 static func legal(id: String,s: Dictionary,lv: int) -> bool:
 	if id in SUPPLY: return true
+	if id not in DATA and id not in Branches.nodes: return false
+	if id in Branches.nodes:
+		if s.has(id): return false
+		for parent:String in Branches.nodes[id].parents:
+			if s.has(parent): return true
+		return false
 	if id in MASTERY: return lv>=10 and s.has(route(id)+"K") and int(s.get(id,0))<3
 	if s.has(id): return false
 	var r := route(id)
@@ -242,7 +254,8 @@ static func legal(id: String,s: Dictionary,lv: int) -> bool:
 		if gun.is_empty(): return false
 		if slot=="X":
 			return false # Elemental X is awarded when its protocol is complete.
-		if r==gun: return lv>=2
+		if not needs(id).any(func(parent): return s.has(parent)): return false
+		if r==gun: return lv>=3
 		if lv<4: return false
 		var other:=mutation(s,"Q" if slot=="E" else "E")
 		return other.is_empty() or other==gun or other in UNIVERSAL
@@ -255,24 +268,24 @@ static func legal(id: String,s: Dictionary,lv: int) -> bool:
 	if id.ends_with("0"):
 		return r in UNIVERSAL and UNIVERSAL.filter(func(t): return s.has(t+"0")).size()<3
 	if id.ends_with("K"):
-		if r in NOZZLES: return lv>=10 and points(r,s)>=4 and (s.has(r+"A2") or s.has(r+"B2"))
+		if r in NOZZLES: return lv>=10 and points(r,s)>=4 and (s.has(r+"A2") or s.has(r+"B2") or s.keys().any(func(k): return k in Branches.nodes and route(k)==r and Branches.nodes[k].layer>=3))
 		return lv>=8
 	return true
 
 static func card(id: String,s: Dictionary) -> Dictionary:
 	var r := route(id)
-	var req := " ＋ ".join(needs(id).map(func(k): return title(k)))
+	var req := (" 或 ".join(needs(id).map(func(k): return title(k))) if id in Branches.nodes else " ＋ ".join(needs(id).map(func(k): return title(k))))
 	if id.ends_with("K"):
 		req = ("10 级，装三件本流派部件，含一件进阶部件" if r in NOZZLES else "Lv8 · "+req)
 	if is_mutation(id) and id not in FIELD_MODS:
-		req = "获得三次同系改装，自动接入" if id.ends_with("X") else ""
-	if r in NOZZLES and mutation(s,"X")=="": req=(req+"　" if req!="" else "")+protocol_text(s,r)
-	var tier := "深度改装" if id in MASTERY else (id.right(1)+" · 副元素" if r in NOZZLES and nozzle(s)!="" and r!=nozzle(s) else id.right(1)+" 改造") if is_mutation(id) else "更换喷头" if id.ends_with("0") and r in NOZZLES else "联动" if id in PAIRS else ("补给" if id in SUPPLY else ("终式" if id.ends_with("K") else "部件"))
+		req = "获得三次同系改装，自动异变" if id.ends_with("X") else "任选一件　"+"、".join(needs(id).map(func(k): return title(k)))
+	if r in NOZZLES and mutation(s,"X")=="": req=(req+"　" if req!="" else "")+mutation_text(s,r)
+	var tier := ("第 %d 层"%Branches.nodes[id].layer) if id in Branches.nodes else "深度改装" if id in MASTERY else (id.right(1)+" · 副元素" if r in NOZZLES and nozzle(s)!="" and r!=nozzle(s) else id.right(1)+" 改造") if is_mutation(id) else "更换喷头" if id.ends_with("0") and r in NOZZLES else "联动" if id in PAIRS else ("补给" if id in SUPPLY else ("终式" if id.ends_with("K") else "部件"))
 	return {"id":id,"title":(id.right(1)+" · "+title(id)) if is_mutation(id) else title(id),"desc":description(id),"params":PARAMS.get(id,{}),"tag":tier,"tier":tier,"route_id":r,"route":NAMES[r],"rank":int(s.get(id,0)),"max_rank":3 if id in MASTERY else 1,"requires":req,"is_owned":s.has(id),"available":legal(id,s,99)}
 
 static func catalog(s: Dictionary,level: int=99) -> Array:
 	var a := []
-	for id in DATA:
+	for id in DATA.keys()+Branches.nodes.keys():
 		if id not in SUPPLY:
 			var entry:=card(id,s)
 			entry.available=legal(id,s,level)
@@ -282,66 +295,78 @@ static func catalog(s: Dictionary,level: int=99) -> Array:
 static func routes(s: Dictionary) -> Array:
 	var a := []
 	for r in ROUTES:
-		a.append({"id":r,"name":NAMES[r],"summary":description(r+"0"),"points":points(r,s),"cap":9 if r in NOZZLES else 8})
+		a.append({"id":r,"name":NAMES[r],"summary":description(r+"0"),"points":points(r,s),"cap":DATA.keys().filter(func(id): return route(id)==r).size()+Branches.KEYS.size()})
 	return a
 
-func draw(s: Dictionary,lv: int,rng: RandomNumberGenerator,health: float,previous: Array=[]) -> Array:
-	var legal_ids := DATA.keys().filter(func(i): return legal(i,s,lv))
-	var main := nozzle(s)
-	var key := main+"K"
-	var hand := []
+static func children(id:String) -> Array:
+	var found:Array=[]
+	for next:String in Branches.nodes:
+		if id in Branches.nodes[next].parents: found.append(next)
+	for next:String in DATA:
+		if id in needs(next): found.append(next)
+	return found
+
+static func draw_score(id:String,stacks:Dictionary,phase:int,health:float) -> float:
+	if id in Branches.nodes: return Branches.score(id,stacks,phase,health)
+	if id in SUPPLY:
+		return Branches.value(7. if id=="supply_med" and health<.5 else 2.,0.,1.,0.,1.,1.,phase)
+	var route_id:=route(id)
+	var synergy:=2. if stacks.has(route_id+"0") else 0.
+	for parent:String in needs(id):
+		if stacks.has(parent): synergy+=.7
+	var cue:String={"P":"pick","F":"close","L":"far","I":"scope","W":"far","R":"reload","M":"q","H":"hurt","G":"pick","O":"scope","D":"e"}.get(route_id,"q")
+	if id in PAIRS: cue={"JP":"turn","JL":"reload","JF":"hurt","JI":"scope","JW":"far"}[id]
+	var profile:Array=Branches.EVENTS[cue]
+	if id.ends_with("0"): return Branches.value(5.,synergy,4.,1.,1.,.5,phase)
+	if id in PAIRS or id in MASTERY or id.ends_with("K"):
+		return Branches.value(6.,synergy,4.,profile[1],profile[2]+1.,profile[3],phase)
+	return Branches.value(5.,synergy,3.,profile[1],profile[2],profile[3],phase)
+
+func draw(s:Dictionary,lv:int,rng:RandomNumberGenerator,health:float,previous:Array=[],seconds:float=-1.) -> Array:
+	if not previous.is_empty() and rerolls<=0: return previous.duplicate()
+	var phase:=0
+	if seconds>=480. or lv>=13: phase=2
+	elif seconds>=240. or lv>=7: phase=1
+	var options:Array=[]
+	for id:String in DATA.keys()+Branches.nodes.keys():
+		if legal(id,s,lv): options.append(id)
+	var hand:Array=[]
 	if previous.is_empty():
 		pinned.clear()
-	else:
-		if rerolls<=0: return previous
-		rerolls-=1
-		hand=pinned.duplicate()
-	var first := not seen_k and key in legal_ids
-	if first:
-		hand.append(key)
-		pinned.append(key)
-		seen_k=true
-	var mutations := legal_ids.filter(func(i): return is_mutation(i) and (i in FIELD_MODS or route(i)==main))
-	if not mutations.is_empty() and (lv==3 or lv==5 or lv==6 or lv%3==0) and hand.size()<2:
-		_pick(hand,mutations,legal_ids,previous,s,rng)
-	if main.is_empty() and hand.is_empty() and (lv==2 or rng.randf()<.58):
-		_pick(hand,legal_ids.filter(func(i): return i.ends_with("0") and route(i) in NOZZLES),legal_ids,previous,s,rng)
-	elif not main.is_empty() and hand.is_empty():
-		_pick(hand,legal_ids.filter(func(i): return i.begins_with(main)),legal_ids,previous,s,rng)
-	var roots := UNIVERSAL.filter(func(t): return s.has(t+"0"))
-	var side := legal_ids.filter(func(i): return route(i) in UNIVERSAL and (route(i) in roots or roots.is_empty() or lv%2==0))
-	if side.is_empty():
-		side=legal_ids.filter(func(i): return route(i) in UNIVERSAL)
-	if side.is_empty(): side=SUPPLY
-	_pick(hand,side,legal_ids,previous,s,rng)
-	var joint := legal_ids.filter(func(i): return i in PAIRS)
-	var urgent := health<0.35 and lv>=3 and lv-last_aid>=3
-	if urgent:
-		last_aid=lv
-		pinned.append("supply_med")
-		if not joint.is_empty(): pending_joint=joint[0]
-		if not hand.has("supply_med") and hand.size()<3: hand.append("supply_med")
-	if hand.size()<3 and pending_joint in joint and not urgent:
-		if pending_joint not in hand: hand.append(pending_joint)
-		pending_joint=""
-	if hand.size()<3:
-		var foreign:=legal_ids.filter(func(i): return is_mutation(i) and route(i) in NOZZLES and route(i)!=main)
-		if not joint.is_empty(): _pick(hand,joint,legal_ids,previous,s,rng)
-		elif not foreign.is_empty() and lv%2==0: _pick(hand,foreign,legal_ids,previous,s,rng)
-	var fillers:=legal_ids
-	if main.is_empty() and lv<=3 and hand.any(func(i): return route(i) in NOZZLES):
-		fillers=legal_ids.filter(func(i): return route(i) not in NOZZLES)
-	while hand.size()<3: _pick(hand,fillers,legal_ids,previous,s,rng)
-	hand.sort()
+		if health<.35 and lv-last_aid>=3:
+			pinned.append("supply_med")
+			last_aid=lv
+	else: rerolls-=1
+	hand.append_array(pinned)
+	var next:Array=[]
+	if last_pick!="":
+		for id in options:
+			if last_pick in needs(id): next.append(id)
+	if not next.is_empty(): _take(hand,next,previous,s,rng,phase,health)
+	elif nozzle(s)=="":
+		_take(hand,options.filter(func(id): return id.ends_with("0") and route(id) in NOZZLES),previous,s,rng,phase,health)
+	var current:=options.filter(func(id): return id not in SUPPLY and not id.ends_with("0"))
+	if not current.is_empty() and hand.size()<2: _take(hand,current,previous,s,rng,phase,health)
+	while hand.size()<3:
+		var pool:=options
+		if hand.size()==2 and nozzle(s)=="" and not hand.any(func(id): return route(id) not in NOZZLES):
+			pool=options.filter(func(id): return route(id) not in NOZZLES)
+		_take(hand,pool,previous,s,rng,phase,health)
+	# Keep slots varied without using the global RNG, including on deterministic replays.
+	for i in range(hand.size()-1,0,-1):
+		var j:=rng.randi_range(0,i)
+		var swap=hand[i]
+		hand[i]=hand[j]
+		hand[j]=swap
 	return hand
 
-func _pick(hand: Array,pool: Array,all: Array,prior: Array,s: Dictionary,rng: RandomNumberGenerator) -> void:
-	if hand.size()>=3: return
-	var fresh := pool.filter(func(i): return i not in hand)
-	if fresh.is_empty(): fresh=all.filter(func(i): return i not in hand)
-	var alt := fresh.filter(func(i): return i not in prior)
-	if not alt.is_empty(): fresh=alt
-	var weights := PackedFloat32Array()
-	for id in fresh:
-		weights.append(1.0 if id in SUPPLY else (2.0 if id.ends_with("K") or id in PAIRS else (6.0 if points(route(id),s)>0 else 4.0)))
-	hand.append(fresh[rng.rand_weighted(weights)])
+func _take(hand:Array,pool:Array,prior:Array,s:Dictionary,rng:RandomNumberGenerator,phase:int,health:float) -> void:
+	var eligible:=pool.filter(func(id): return id not in hand)
+	if eligible.is_empty(): return
+	var fresh:=eligible.filter(func(id): return id not in prior)
+	if fresh.size(): eligible=fresh
+	var weights:=PackedFloat32Array()
+	for id:String in eligible:
+		var score:=draw_score(id,s,phase,health)
+		weights.append(exp(clampf((score-10.)/5.,-2.,3.)))
+	hand.append(eligible[rng.rand_weighted(weights)])

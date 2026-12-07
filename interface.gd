@@ -13,6 +13,7 @@ signal resume_requested
 signal restart_requested
 signal menu_requested
 signal pause_requested
+signal mutation_confirmed
 signal upgrade_chosen(id: String)
 signal settings_changed(settings: Dictionary)
 
@@ -359,6 +360,9 @@ func _process(delta: float) -> void:
 	hud.tick(delta)
 
 func handle_escape() -> bool:
+	if page=="mutation":
+		mutation_confirmed.emit()
+		return true
 	match page:
 		"prepare":
 			menu_requested.emit()

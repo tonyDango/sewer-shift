@@ -563,6 +563,14 @@ func _shooter_layout(w: Dictionary) -> void:
 	w.boss_title = _text(boss, Rect2(0, 0, 420, 22), "", 16, Style.CREAM, "title", HORIZONTAL_ALIGNMENT_CENTER)
 	w.boss_fill = _bar(boss, Rect2(0, 26, 420, 6), Style.BOSS_LIFE, false, 4)
 	boss.hide()
+	var mutation:=_group(Rect2(36,570,490,34),Vector2(-1,1))
+	w.mutation_text=_text(mutation,Rect2(65,0,420,31),"",17,Style.CREAM,"title")
+	w.mutation_pips=[]
+	for index in 3:
+		var pip:=ColorRect.new()
+		pip.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		u._place(pip,mutation,Rect2(2+index*17,10,12,9))
+		w.mutation_pips.append(pip)
 	var mods := _group(Rect2(36, 608, 600, 26), Vector2(-1, 1))
 	var strip := ModStrip.new()
 	strip.font = u.numerals
@@ -673,6 +681,13 @@ func _update_shooter(s: Dictionary, w: Dictionary) -> void:
 	var rig: Dictionary = s.get("build", {})
 	var entries: Array = []
 	var primary := Builds.nozzle(rig)
+	var chosen:=Builds.mutation(rig,"X")
+	var count:int=Builds.MUTATION_COST if chosen!="" else mini(Builds.MUTATION_COST,Builds.mutation_points(rig,primary))
+	var color:Color=RouteSeal.ink(chosen if chosen!="" else primary,true) if chosen!="" or primary!="" else Style.BONE
+	w.mutation_text.text=Builds.mutation_text(rig,primary)
+	w.mutation_text.modulate=color
+	for index in w.mutation_pips.size():
+		w.mutation_pips[index].color=color if index<count else Style.FAINT
 	var order: Array = Builds.ROUTES.duplicate()
 	if not primary.is_empty():
 		order.erase(primary)

@@ -12,6 +12,7 @@ var source := ""
 var mode := ""
 var selection := 0
 var leaf := 0
+var show_chart:=true
 
 func _init(host) -> void:
 	u = host
@@ -40,6 +41,11 @@ func _browse(index: int, page: int) -> void:
 	leaf = page
 	_draw_book()
 
+func toggle_chart() -> void:
+	show_chart=not show_chart
+	leaf=0
+	_draw_book()
+
 func _draw_book() -> void:
 	u._clear("notebook", 0.62)
 	var boss := mode == "boss_rush"
@@ -62,6 +68,18 @@ func _draw_book() -> void:
 		items.append(b)
 		if i == selection:
 			focus = b
+	if not boss:
+		var toggle:Button=u.button(p,Rect2(179,564,165,46),"全部卡片" if show_chart else "查看分支",toggle_chart,"plate",18)
+		items.append(toggle)
+		if show_chart:
+			var chart:=preload("res://ui/branch_chart.gd").new()
+			u._place(chart,p,Rect2(383,119,768,430))
+			chart.configure(u,Builds.ROUTES[selection],stamps,int(u.latest.get("level",1)) if in_run else 99,items)
+			var close_book:Button=u.button(p,Rect2(34,566,155,42),"返回",close,"line",18)
+			items.append(close_book)
+			u.focus_loop(items)
+			if focus: focus.grab_focus()
+			return
 	var entry_list: Array = []
 	if boss:
 		entry_list = Duels.catalog(selection)

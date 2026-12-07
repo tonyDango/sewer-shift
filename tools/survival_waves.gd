@@ -22,6 +22,7 @@ func run():
 			frame+=1
 			# This is a lifecycle / waves run. Guarantee survival to cover all six chapters.
 			f.hp=f.max_hp
+			if game.state=="mutation": game._close_mutation()
 			if not f.running:
 				if f.chosen_ids.size(): game._upgrade(f.chosen_ids[0])
 				else: break

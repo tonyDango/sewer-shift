@@ -27,6 +27,7 @@
 | [v3.5](https://github.com/tonyDango/sewer-shift/releases/tag/v3.5) | 基础水枪出勤，升级时随机三选一。元素、无元素和混搭都可改造 Q、E、X。加入实体毒胶、附身元素效果、分材质命中音和低血红边。 | [公开试玩与验证](docs/validation/v3.5/README.md) |
 | [v4.0](https://github.com/tonyDango/sewer-shift/releases/tag/v4.0) | 水枪生存改为无限生成的六类下水道区域，新增八种敌人、三位独立首领和封闸加时战。 | 从本版源码导出 |
 | [v4.1](https://github.com/tonyDango/sewer-shift/releases/tag/v4.1) | 逆涡协议。五件首领 R 遗物、二阶段改装、五系 Q/E/X、六段敌潮、高拱渠网与画面设置。 | 从本版源码导出 |
+| [v4.2](https://github.com/tonyDango/sewer-shift/releases/tag/v4.2) | 四层改装树。11 条路线新增 165 项分支，升级按局内阶段加权抽三张。常驻异变进度、X 异变说明弹窗和可点选的分支图谱。 | 从本版源码导出 |
 
 ## 两个含有不同构建的版本
 
