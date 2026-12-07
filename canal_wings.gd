@@ -15,7 +15,7 @@ static func point(kind:int,u:float,v:float) -> Vector3:
 
 static func pigment(k:int,u:float,v:float) -> Color:
 	var dark:=Color("#233a40")
-	var base:Color={9:Color("#b7dace"),10:Color("#bd85c3"),15:Color("#5aada5"),17:Color("#3e9199")}[k]
+	var base:Color={9:Color("#f29a58"),10:Color("#bd85c3"),15:Color("#5aada5"),17:Color("#8b597a")}[k]
 	var c:=dark.lerp(base,.46+.44*sin(PI*v))
 	var vein:=absf(sin((u*(6 if k==9 else 4)+v*(.4+u*.7))*PI))
 	if vein<.14 or v<.08 or v>.95: c=c.darkened(.52)

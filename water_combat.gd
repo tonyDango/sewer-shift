@@ -68,6 +68,23 @@ func start(fight) -> void:
 	log_event("start",{"ruleset_version":3,"seed":str(f.run_seed),"nozzle":nozzle})
 	suspend()
 
+func enter_map() -> void:
+	pools.clear()
+	rounds.clear()
+	echoes.clear()
+	buoy.clear()
+	anchor.clear()
+	dash_victims.clear()
+	dash_elapsed=-1.
+	preview_marker=null
+	branches.timers.clear()
+	no_charge_until=f.clock
+	fx=Effects.new()
+	f.arena_content.add_child(fx)
+	viz=Visuals.new()
+	fx.add_child(viz)
+	suspend()
+
 func suspend() -> void:
 	block_inputs=["fire","reload","special","skill_q","skill_e","shoot_ultimate","dodge"].filter(func(k): return Input.is_action_pressed(k))
 	if is_instance_valid(fx): fx.suspend_audio()

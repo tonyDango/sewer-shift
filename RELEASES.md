@@ -29,6 +29,7 @@
 | [v4.1](https://github.com/tonyDango/sewer-shift/releases/tag/v4.1) | 逆涡协议。五件首领 R 遗物、二阶段改装、五系 Q/E/X、六段敌潮、高拱渠网与画面设置。 | 从本版源码导出 |
 | [v4.2](https://github.com/tonyDango/sewer-shift/releases/tag/v4.2) | 四层改装树。11 条路线新增 165 项分支，升级按局内阶段加权抽三张。常驻异变进度、X 异变说明弹窗和可点选的分支图谱。 | 从本版源码导出 |
 | [v4.3](https://github.com/tonyDango/sewer-shift/releases/tag/v4.3) | 掠影完美闪避路线、按路线抽取、五件异变。C 绝技与扇形冷却表盘，重塑蟹甲、飞行怪腹面、风眼与元素射流。 | 从本版源码导出 |
+| [v4.4](https://github.com/tonyDango/sewer-shift/releases/tag/v4.4) | 三夜远征。三张独立地图、三次四分钟备战、收缩夜圈、黑雾过章、分章敌群与首领，升级改为点选后确认。 | Windows x86-64 试玩版 |
 
 ## 两个含有不同构建的版本
 

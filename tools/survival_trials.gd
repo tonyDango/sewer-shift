@@ -156,7 +156,7 @@ func trial(seed_id: int) -> void:
 		f._physics_process(1.0/30)
 		if frame%120==0: await physics_frame
 	for key in move_input+["fire","aim"]: Input.action_release(key)
-	out.store_line(JSON.stringify({"seed":seed_id,"gun":weapon,"win":won,"time":f.clock,"level":f.level,"kills":f.kills,"relic":f.water.works.relic.form,"relic_mod":f.water.works.relic.part,"boss_ttk":boss_time,"build":f.stacks.keys(),"reloads":f.water.complete_reloads,"ultimates":Array(f.water.activations)}))
+	out.store_line(JSON.stringify({"seed":seed_id,"gun":weapon,"chapter":f.tide.stage+1,"win":won,"time":f.clock,"level":f.level,"kills":f.kills,"relic":f.water.works.relic.form,"relic_mod":f.water.works.relic.part,"boss_ttk":boss_time,"build":f.stacks.keys(),"reloads":f.water.complete_reloads,"ultimates":Array(f.water.activations)}))
 	out.flush()
 
 func incoming() -> bool:
@@ -176,6 +176,9 @@ func escape_route(preferred:Vector3,spot:Vector3) -> Vector3:
 		var dir:=Vector3.FORWARD.rotated(Vector3.UP,i*TAU/16.0)
 		var next:=spot+dir*5
 		var score:=dir.dot(preferred.normalized())*.5
+		if f.tide.night():
+			var offset:Vector3=(next-f.tide.center).slide(Vector3.UP)
+			score-=2.8*maxf(0.,offset.length()-f.tide.radius+2.4)
 		if f.network!=null and (f.network.obstacle(next,.58) or f.network.obstacle(spot+dir*2.3,.58)): score-=16.0
 		for m in f.mobs:
 			if m.hp<=0: continue

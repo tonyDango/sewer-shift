@@ -1,6 +1,8 @@
 extends Control
 
 var contacts: Array=[]
+var zone_center:=Vector2.ZERO
+var zone_radius:=0.
 const RANGE := 42.0
 
 func _draw() -> void:
@@ -16,6 +18,13 @@ func _draw() -> void:
 		var v:=Vector2.UP.rotated(i*TAU/16)
 		draw_line(c+v*(r-4),c+v*r,brass if i%4==0 else Color("#719580"),1,true)
 	draw_colored_polygon(PackedVector2Array([c,c+Vector2(-.32,-.94)*r,c+Vector2(.32,-.94)*r]),Color("#e2f5bb13"))
+	if zone_radius>0.:
+		var prev:=Vector2.ZERO
+		for step in 81:
+			var p:=c+(zone_center+Vector2.RIGHT.rotated(step*TAU/80.)*zone_radius)*(r-5)/RANGE
+			if step>0 and c.distance_to(prev)<=r-4 and c.distance_to(p)<=r-4:
+				draw_line(prev,p,Color("#e7c1ff"),2.,true)
+			prev=p
 	for contact in contacts:
 		var p: Vector2=c+(Vector2(contact[0])/RANGE).limit_length(1)*(r-5)
 		if contact[1]==4:

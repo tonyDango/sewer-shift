@@ -520,6 +520,9 @@ func fit_edges(extra: Vector2) -> void:
 	var edge: Control = u.widgets.damage_edge
 	edge.position = -extra
 	edge.size = u.DESIGN + extra * 2.0
+	if u.widgets.has("shutter"):
+		u.widgets.shutter.position=-extra
+		u.widgets.shutter.size=edge.size
 	if u.widgets.has("xp_bar"):
 		var bar: Control = u.widgets.xp_bar
 		bar.position = Vector2(-extra.x, -extra.y)
@@ -592,6 +595,19 @@ func _shooter_layout(w: Dictionary) -> void:
 	u.stage.move_child(shutter,0)
 	shutter.hide()
 	w.shutter=shutter
+	var announcement:=_group(Rect2(240,214,800,152),Vector2.ZERO)
+	w.night_sign=announcement
+	w.night_caption=_text(announcement,Rect2(0,0,800,34),"",20,Color("#ebcca3"),"title",HORIZONTAL_ALIGNMENT_CENTER)
+	var lettering:=_text(announcement,Rect2(0,31,800,101),"夜幕降临",68,Color("#fff1d0"),"title",HORIZONTAL_ALIGNMENT_CENTER)
+	lettering.add_theme_constant_override("shadow_offset_y",5)
+	lettering.add_theme_color_override("font_shadow_color",Color("#683e7c"))
+	announcement.pivot_offset=Vector2(400,75)
+	announcement.hide()
+	var location:=_group(Rect2(36,445,460,100),Vector2(-1,1))
+	w.location=location
+	w.chapter_number=_text(location,Rect2(3,0,350,26),"",18,Color("#edc689"),"title")
+	w.chapter_title=_text(location,Rect2(0,23,460,66),"",39,Style.CREAM,"title")
+	location.hide()
 	var housing:=_group(Rect2(1110,22,138,138),Vector2(1,-1))
 	var radar:=preload("res://ui/survival_radar.gd").new()
 	radar.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -604,7 +620,7 @@ func _shooter_layout(w: Dictionary) -> void:
 	w.level = _text(level, Rect2(0, 0, 70, 30), "", 20, Style.CREAM, "number")
 	w.xp_left = _text(level, Rect2(60, 2, 200, 28), "", 14, Style.DIM)
 	var clock := _group(Rect2(490, 12, 300, 64), Vector2(0, -1))
-	w.clock = _text(clock, Rect2(0, 0, 300, 36), "12:00", 30, Style.CREAM, "number", HORIZONTAL_ALIGNMENT_CENTER)
+	w.clock = _text(clock, Rect2(0, 0, 300, 36), "04:00", 30, Style.CREAM, "number", HORIZONTAL_ALIGNMENT_CENTER)
 	w.wave = _text(clock, Rect2(0, 36, 300, 22), "", 14, Style.DIM, "", HORIZONTAL_ALIGNMENT_CENTER)
 	var boss := _group(Rect2(430, 84, 420, 40), Vector2(0, -1))
 	w.boss = boss
@@ -713,23 +729,37 @@ func _update_shooter(s: Dictionary, w: Dictionary) -> void:
 		q.charges=charges
 		q.queue_redraw()
 	w.radar.contacts=s.get("radar",[])
+	w.radar.zone_radius=s.get("night_circle",0.) if s.get("night_age",-1.)>=0. else 0.
+	w.radar.zone_center=s.get("night_offset",Vector2.ZERO)
 	w.radar.queue_redraw()
-	var remain := maxf(0, float(s.get("duration", 720.0)) - float(s.get("time", 0)))
-	w.clock.text = u._time(remain)
-	var wave := str(s.get("wave", ""))
-	var chapter := wave.get_slice("·", 1).strip_edges() if wave.contains("·") else wave
-	var stage_no := wave.get_slice(" ", 1).get_slice("·", 0).strip_edges() if wave.begins_with("汛段") else ""
-	w.wave.text = ("%s  %s　清除 %d" % [stage_no, chapter, int(s.get("kills", 0))]).strip_edges()
-	var elapsed:=float(s.get("time",0))-float(s.get("duration",720))
-	var locked:=bool(s.get("overtime",false))
-	w.shutter.visible=locked and elapsed<2.65
-	if w.shutter.visible: w.shutter.material.set_shader_parameter("elapsed",elapsed)
-	if locked:
-		w.clock.text="封闸  +"+u._time(maxf(0,elapsed))
-		w.wave.text="击败%s" % str(s.get("boss_name","吞城总泵")) if s.get("boss_name","")!="" else "清除拦路首领，击败吞城总泵"
-	elif s.get("district","")!="":
-		w.wave.text="%s · %s" % [s.district,chapter]
-	w.boss_title.text="第 %d 闸　%s" % [int(s.get("boss_stage",0)),str(s.get("boss_name",""))]
+	var day:=float(s.get("day_age",0.))
+	var night:=float(s.get("night_age",-1.))
+	var mist:=float(s.get("mist",0.))
+	var show_trip:=not bool(s.get("training",false))
+	var stage:=int(s.get("stage",0))
+	var title:=str(s.get("map_name",""))
+	var number:String=["第一夜","第二夜","第三夜"][stage]
+	w.clock.text="夜战" if night>=0. or s.get("passage",false) else u._time(ceilf(float(s.get("day_left",240.))))
+	w.wave.text="%s　%s" % [number,title] if show_trip else "试枪"
+	w.shutter.visible=show_trip and (mist>.001 or bool(s.get("outside",false)) or (night>=0. and night<3.6))
+	if s.get("passage",false):
+		if w.shutter.get_index()!=u.stage.get_child_count()-1: w.shutter.move_to_front()
+	elif w.shutter.get_index()!=0: u.stage.move_child(w.shutter,0)
+	if w.shutter.visible:
+		w.shutter.material.set_shader_parameter("mist",mist)
+		w.shutter.material.set_shader_parameter("outside",float(s.get("outside",false)))
+		w.shutter.material.set_shader_parameter("arrival",0. if night<0. else (1.-smoothstep(.25,3.55,night)))
+	w.night_sign.visible=show_trip and night>=0. and night<3.6
+	if w.night_sign.visible:
+		w.night_caption.text=number+"　 / 　"+title
+		w.night_sign.modulate.a=smoothstep(0.,.25,night)*(1.-smoothstep(2.35,3.6,night))
+		w.night_sign.scale=Vector2.ONE*lerpf(1.19,1.,smoothstep(0.,.65,night))
+	w.location.visible=show_trip and day<5.6 and not s.get("passage",false)
+	if w.location.visible:
+		w.location.modulate.a=smoothstep(0.,.42,day)*(1.-smoothstep(3.9,5.6,day))
+		w.chapter_title.text=title
+		w.chapter_number.text=number
+	w.boss_title.text=str(s.get("boss_name",""))
 	w.level.text = "%d 级" % int(s.get("level", 1))
 	var xp := float(s.get("xp", 0.0))
 	var target := maxf(1, float(s.get("xp_next", 8.0)))

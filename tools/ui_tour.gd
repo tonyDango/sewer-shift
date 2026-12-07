@@ -131,6 +131,7 @@ func _run() -> void:
 	await wait(0.6)
 	await snap("07_upgrade_nozzle")
 	ui._choose(fight.chosen_ids[0])
+	ui.confirm_upgrade(fight.chosen_ids[0])
 	await wait(0.3)
 	fight.clock = 176.0
 	aim_at_mobs = true
@@ -166,6 +167,7 @@ func _run() -> void:
 	await wait(0.6)
 	await snap("10_upgrade_links")
 	ui._choose("JI")
+	ui.confirm_upgrade("JI")
 	await wait(0.4)
 	game._pause()
 	await wait(0.4)

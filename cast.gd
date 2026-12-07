@@ -219,9 +219,9 @@ static func animate_hero(model: Node3D,phase: float,move: float,attack: float,st
 	Wardrobe.animate_hero(model,phase,move,attack,stage,heavy)
 	Bind.body_pose(model)
 
-static func _monster(p: Node3D, kind: int) -> void:
+static func _monster(p: Node3D, kind: int, coat_override:=Color.TRANSPARENT) -> void:
 	var coats := [Color("#774126"),Color("#a15d32"),Color("#71402b"),Color("#805345"),Color("#753f32"),Color("#6c443a"),Color("#70513b"),Color("#93523a")]
-	var coat: Color = coats[clampi(kind,0,7)]
+	var coat: Color = coat_override if coat_override.a>0. else coats[clampi(kind,0,7)]
 	var dark := Color("#37262d")
 	var ivory := Color("#fff2d7")
 	_part(p,_swirl(),coat,Vector3.ZERO)
@@ -234,6 +234,7 @@ static func _monster(p: Node3D, kind: int) -> void:
 			_rod(p,dark,Vector3(s*0.085,0.778,0.524),Vector3(s*0.319,0.855,0.429),0.058)
 	_smile(p,dark,false)
 	_smile(p,ivory,true)
+	if coat_override.a>0.: return
 	match kind:
 		1:
 			var band := Color("#36d7bf")
@@ -452,17 +453,18 @@ static func _fighter_limbs(root: Node3D, torso: Node3D, kind: int) -> Array:
 	root.set_meta("boots",legs)
 	return arms
 
-static func make_enemy(kind: int) -> Node3D:
+static func make_enemy(kind: int, coat:=Color.TRANSPARENT) -> Node3D:
 	kind = clampi(kind,0,7)
 	var root := Node3D.new()
 	root.name = "Sludge"
 	var model := _group(root,"Body",Vector3.ZERO)
-	if not bodies.has(kind):
-		_monster(model,kind)
-		bodies[kind] = _fuse(model)
+	var key:=Vector2i(kind,coat.to_rgba32())
+	if not bodies.has(key):
+		_monster(model,kind,coat)
+		bodies[key] = _fuse(model)
 	else:
 		var item := MeshInstance3D.new()
-		item.mesh = bodies[kind]
+		item.mesh = bodies[key]
 		model.add_child(item)
 	var magnitudes := [1.0,0.77,1.43,1.1,2.29,1.08,1.32,1.19]
 	var size: float = magnitudes[kind]

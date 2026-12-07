@@ -119,9 +119,8 @@ func ecology_checks() -> void:
 func bosses(late:bool) -> void:
 	begin(702)
 	var first_alerts:=alerts
-	var starts:=[180.,405.,615.]
 	for i in 3:
-		f.clock=maxf(f.clock,float(starts[i]))
+		f.clock=f.tide.started_at+f.tide.DAY
 		f.tide.tick(f,.02)
 		var boss=f.tide.active_crown
 		check(boss!=null and boss.breed==Fauna.BOSSES[i],"Correct boss and order")
@@ -137,7 +136,7 @@ func bosses(late:bool) -> void:
 			var seen:Dictionary={}
 			boss.hp=boss.life*(.39 if phase_no else .99)
 			boss.pattern=0
-			var count:int=7 if i==2 and phase_no else Fauna.SETS[boss.breed].size()
+			var count:int=8 if i==2 and phase_no else Fauna.SETS[boss.breed].size()
 			for j in count:
 				f._begin_enemy_attack(boss)
 				seen[boss.move.name]=true
@@ -163,16 +162,20 @@ func bosses(late:bool) -> void:
 				f.clock=720.08
 				f._physics_process(.08)
 				f._physics_process(.08)
-				check(f.running and f.overtime and f.tide.crown_slot==1,"No victory or skipped boss at deadline")
+				check(f.running and f.tide.night() and f.tide.crown_slot==1,"No victory or skipped boss at deadline")
 				check(alerts==first_alerts+1,"One reversal alarm per run")
 				await snap("overtime")
 		f._hit(boss,boss.life*4,Vector3.ZERO)
 		f.tide.tick(f,.02)
+		if i<2:
+			for frame in 37:
+				if f.tide.crossing>=0.: f._physics_process(.1)
+			while game.state=="upgrade": game._upgrade(f.chosen_ids[0])
 		f.clock+=7.1
 		f._tick_mobs(.015)
 	f._physics_process(.016)
 	check(not f.running and outcomes.back(),"Final defeat wins before or after time")
-	if not late: check(f.clock<720.,"Early victory")
+	check(alerts==first_alerts+3,"One nightfall in each chapter")
 
 func run() -> void:
 	for arg in OS.get_cmdline_user_args():

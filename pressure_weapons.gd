@@ -13,6 +13,21 @@ func reset() -> void:
 
 func launch(f,m,beat:Array,power:float) -> bool:
 	match str(m.move.get("tech","")):
+		"meteor":
+			var target:Vector3=m.target.slide(Vector3.UP)
+			var side:Vector3=m.attack_dir.cross(Vector3.UP).normalized()
+			for j in 5:
+				var p:Vector3=target+side*(j-2)*3.4+m.attack_dir*(1.4*abs(j-2))
+				_drop(f,m,p,false,power,.17*abs(j-2),true)
+			return true
+		"embers":
+			var start:Vector3=f.water.center(m)
+			for k in 12:
+				var ray:Vector3=m.attack_dir.rotated(Vector3.UP,(k+float(m.beat_index)*.5)*TAU/12.)
+				var tip:=start+ray*8.
+				tip.y=1.22
+				f._spawn_shot(start,start.direction_to(tip),9.8,power,m)
+			return true
 		"mortar","carpet","mine":
 			var tech:=str(m.move.tech)
 			var aim:Vector3=m.target
@@ -72,13 +87,13 @@ func launch(f,m,beat:Array,power:float) -> bool:
 				return true
 	return false
 
-func _drop(f,m,at:Vector3,mine:bool,power:float,delay:float) -> void:
+func _drop(f,m,at:Vector3,mine:bool,power:float,delay:float,meteor:=false) -> void:
 	if pending.size()>=24: return
 	var marker:=Node3D.new()
 	marker.name="PrimedFloat" if mine else "SplashTarget"
 	f.arena_content.add_child(marker)
 	marker.position=at
-	var radius:=2.4 if mine else 2.05
+	var radius:=2.65 if meteor else (2.4 if mine else 2.05)
 	for i in 4:
 		var dir:=Vector3.RIGHT.rotated(Vector3.UP,i*PI*.5)
 		var base:=dir*radius
@@ -91,8 +106,14 @@ func _drop(f,m,at:Vector3,mine:bool,power:float,delay:float) -> void:
 		var radial:=Vector3(sin(i*PI*.5),.22,cos(i*PI*.5))
 		Cast._rod(shell,AMBER,radial*.22,radial*.48,.10)
 	var start:Vector3=f.SurvivalTarget.mouth(m.body)
+	if meteor:
+		start=at+Vector3.UP*10.
+		Cast._part(shell,Cast._shape("box"),Color("#903c33"),Vector3.ZERO,Vector3(.88,.94,.86),Vector3(.43,.5,.31))
+		for i in 4:
+			var a:=i*TAU/4.
+			Cast._part(shell,Cast._shape("cone"),Color("#ff993a"),Vector3(cos(a)*.24,.67,sin(a)*.24),Vector3(.38,1.5,.38))
 	shell.position=start
-	pending.append({"owner":m,"at":at,"start":start,"marker":marker,"shell":shell,"age":-delay,"flight":1.12,"mine":mine,"radius":radius,"power":power,"fuse":-1.0})
+	pending.append({"owner":m,"at":at,"start":start,"marker":marker,"shell":shell,"age":-delay,"flight":1.12,"mine":mine,"meteor":meteor,"radius":radius,"power":power,"fuse":-1.0})
 
 func tick(f,dt:float) -> void:
 	for t in tethers.duplicate():
@@ -132,6 +153,7 @@ func tick(f,dt:float) -> void:
 			bomb.fuse=maxf(0,bomb.fuse-dt)
 			bomb.marker.scale=Vector3.ONE*(1+.1*sin(bomb.age*19))
 			if bomb.fuse>0: continue
+		if bomb.meteor: f.water.viz.flare(bomb.at,Vector3.UP,3.5,.52,true)
 		f.water.viz.splash(bomb.at+Vector3.UP*.35,bomb.radius,AMBER)
 		f.hazard_sounded.emit("seismic_impact",bomb.at)
 		if gap<bomb.radius and f.jump_height()<.72 and f.water.accessible(f.hero.position,bomb.at):

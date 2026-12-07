@@ -56,7 +56,7 @@ func awards() -> void:
 	var relic=water.works.relic
 	check(not water.cast(fight,"special"),"R starts locked")
 	for i in 2:
-		fight.clock=[180.,405.][i]
+		fight.clock=fight.tide.started_at+fight.tide.DAY
 		fight.tide.tick(fight,.016)
 		var boss=fight.tide.active_crown
 		check(boss!=null and boss.breed==Fauna.BOSSES[i],"Natural boss schedule")
@@ -65,6 +65,8 @@ func awards() -> void:
 		fight.tide.tick(fight,.016)
 		var remaining:float=fight.hp
 		if i==0: fight.xp=fight.xp_next
+		for frame in 37:
+			if fight.tide.crossing>=0.: fight._physics_process(.1)
 		fight._offer_if_ready()
 		var hand:Array=fight.chosen_ids.duplicate()
 		check(game.state=="upgrade" and hand.size()==3 and hand[0]!=hand[1] and hand[1]!=hand[2] and hand[0]!=hand[2],"Three distinct boss rewards")
@@ -78,7 +80,7 @@ func awards() -> void:
 		game._upgrade(hand[0])
 		if i==0:
 			check(relic.form!="" and game.state=="upgrade" and not fight.chosen_ids[0].begins_with("boss_"),"Banked XP offers an ordinary upgrade after the relic")
-			game._upgrade(fight.chosen_ids[0])
+		while game.state=="upgrade": game._upgrade(fight.chosen_ids[0])
 		check(game.state=="play" and relic.queue==0 and fight.hp==remaining,"Return to the fight without a free level heal")
 	check(relic.part!="","Second boss installs a refit on the first relic")
 

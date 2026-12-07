@@ -45,6 +45,8 @@ const DISPLAY_SIZES:=[Vector2i(1280,720),Vector2i(1600,900),Vector2i(1920,1080),
 var prefs := {"resolution":-1,"fullscreen":false,"nozzle":"W","accent": 0, "shake": true, "auto": false, "volume": 0.72, "music_volume": 0.78, "outfit": Catalog.DEFAULT_ID, "first_person": false, "sensitivity": 1.0}
 var records := {"ruleset_version":4,"v3_time":0.0,"v3_kills":0,"v3_wins":0,"v2_time":0.0,"v2_kills":0,"v2_wins":0,"old_time":0.0,"old_kills":0,"old_wins":0,"time": 0.0, "kills": 0, "wins": 0, "rush_cleared": 0, "rush_best": 0.0, "rush_wins": 0, "rush7_best": 0.0, "rush7_wins": 0}
 var camera := Camera3D.new()
+var chapter_sky:=Sky.new()
+var chapter_sky_mat:=ShaderMaterial.new()
 var sewer_air:Environment
 var menu_air: Environment
 var ui = Interface.new()
@@ -72,7 +74,6 @@ var combat_view := CombatCamera.new()
 var hands := FirstPersonArms.new()
 var rumble := 0.0
 var refresh := 0.0
-var announced_wave := ""
 var slip_voice: AudioStreamPlayer
 var slip_pulse := 0.0
 var guard_frame := 0.0
@@ -109,7 +110,11 @@ func _ready() -> void:
 			inlet_marks.append(mark)
 	var station_env := world.get_world_3d().environment
 	if station_env:
+		chapter_sky_mat.shader=preload("res://chapter_sky.gdshader")
+		chapter_sky.sky_material=chapter_sky_mat
+		chapter_sky.radiance_size=Sky.RADIANCE_SIZE_32
 		sewer_air=station_env.duplicate()
+		sewer_air.reflected_light_source=Environment.REFLECTION_SOURCE_DISABLED
 		sewer_air.fog_depth_begin=23.0
 		sewer_air.fog_depth_end=45.0
 		sewer_air.fog_density=1.0
@@ -452,8 +457,14 @@ func _tone(cue: String, strength: float = 1.0) -> void:
 
 func _feedback(cue: String, power: float) -> void:
 	if cue=="flood_reversal":
-		ui.show_notice("撤离闸反锁！击败最后的吞城总泵",Color("#ffce75"))
+		soundtrack.accent(.8,.6)
 		_tone("flood_reversal",1.0)
+		return
+	if cue=="chapter_swapped":
+		_game_camera(0.,true)
+		return
+	if cue=="passage":
+		soundtrack.accent(.45,1.3)
 		return
 	if cue == "xp_pickup":
 		xp_note = maxf(xp_note,power)
@@ -654,7 +665,6 @@ func _start() -> void:
 	fight.start_run(prefs, mode)
 	_set_layers(fight.hero, BODY_LAYER)
 	_apply_perspective()
-	announced_wave = "汛段 1/6 · 支渠渗漏" if mode=="shooter" else ""
 	rumble = 0.0
 	_game_camera(0.0, true)
 	ui.latest = fight.snapshot()
@@ -862,11 +872,22 @@ func _game_camera(dt: float, snap: bool = false) -> void:
 		if slip_pulse>0.0:
 			camera.fov += 1.8*slip_pulse/0.23
 	if camera.environment==sewer_air and sewer_air!=null:
+		var mist:float=fight.tide.mist()
+		camera.fov=lerpf(camera.fov,26.,mist)
 		var view_size:=camera.get_viewport().get_visible_rect().size
 		var half_width:=tan(deg_to_rad(camera.fov*.5))*view_size.aspect()
 		var depth:=minf(45.,54./sqrt(1.+half_width*half_width))
-		sewer_air.fog_depth_end=depth
-		sewer_air.fog_depth_begin=depth*.51
+		var tone:Color=[Color("#344943"),Color("#55495c"),Color("#69403b")][fight.tide.stage]
+		sewer_air.fog_light_color=tone.lerp(Color("#070811"),mist)
+		sewer_air.background_mode=Environment.BG_SKY if fight.tide.stage>0 else Environment.BG_COLOR
+		if chapter_sky_mat.get_shader_parameter("inferno")!=(fight.tide.stage==2):
+			chapter_sky_mat.set_shader_parameter("inferno",fight.tide.stage==2)
+		var backdrop:=chapter_sky if fight.tide.stage>0 else null
+		if sewer_air.sky!=backdrop: sewer_air.sky=backdrop
+		sewer_air.fog_sky_affect=lerpf(.34,1.,mist) if fight.tide.stage>0 else 1.
+		sewer_air.background_color=sewer_air.fog_light_color
+		sewer_air.fog_depth_end=lerpf(depth,3.4,mist)
+		sewer_air.fog_depth_begin=lerpf(depth*.51,.35,mist)
 		camera.far=depth+3.
 	var progress: float = fight.skill_progress()
 	portrait_light.visible = burst and progress < 0.52
@@ -972,10 +993,6 @@ func _process(dt: float) -> void:
 			refresh = 0.06
 			var stats: Dictionary = fight.snapshot()
 			ui.update_hud(stats)
-			if stats.wave != announced_wave:
-				if not announced_wave.is_empty():
-					ui.show_notice(stats.wave)
-				announced_wave = stats.wave
 
 func _exit_tree() -> void:
 	for source in [clash_voice,slip_voice,score_voice,overflow]:

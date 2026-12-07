@@ -68,7 +68,6 @@ const Network=preload("res://sewer_network.gd")
 var pressure_weapons:=preload("res://pressure_weapons.gd").new()
 var station
 var network: Network
-var overtime:=false
 
 func close_network() -> void:
 	if is_instance_valid(network):
@@ -314,7 +313,6 @@ func start_run(value: Dictionary, selected_mode: String = "shooter") -> void:
 	rng.seed=run_seed
 	deck_rng.seed=run_seed
 	spawn_serial=0
-	overtime=false
 	if is_shooter() and not practice and station!=null:
 		station.use_network(true)
 		network=Network.new()
@@ -334,10 +332,65 @@ func start_run(value: Dictionary, selected_mode: String = "shooter") -> void:
 		ult=100
 		return
 	# Start with a visible firing lane and an open side for the first dodge.
-	var opening: Array=[[0,0,1],[1,0,0],[0,1,0]][rng.randi_range(0,2)]
+	var opening: Array=[[21,21,22],[22,21,21],[21,22,21]][rng.randi_range(0,2)]
 	var offset := [-0.48,0.12,0.68]
 	for i in opening.size():
 		_spawn_at(opening[i],facing.rotated(Vector3.UP,offset[i])*rng.randf_range(8.5,11.0))
+
+func change_stage(stage:int) -> void:
+	# Carry the same hero, inventory, health and clocks through the blackout.
+	for drop in drops:
+		xp+=float(drop.value)
+	hazards.reset()
+	pressure_weapons.reset()
+	evade.reset()
+	field.reset()
+	water.works.stop()
+	for child in arena_content.get_children():
+		if child!=hero:
+			arena_content.remove_child(child)
+			child.queue_free()
+	mobs.clear()
+	shots.clear()
+	drops.clear()
+	blades.clear()
+	locked_mob=null
+	ruptures=SludgeRupture.new()
+	arena_content.add_child(ruptures)
+	water.enter_map()
+	if network!=null: network.change_stage(stage,run_seed+stage*104729)
+	hero.position=Vector3.ZERO
+	if network!=null: network.stream(hero.position)
+	wave=tide.chapter_at(clock)
+	next_enemy_commit=clock+.8
+	has_view_aim=false
+	feedback.emit("chapter_swapped",1.)
+
+func scatter_night_pack(keep:int) -> void:
+	var pack:=mobs.filter(func(m:Mob): return m.hp>0 and m.kind!=4)
+	pack.sort_custom(func(a:Mob,b:Mob): return hero.position.distance_squared_to(a.body.position)<hero.position.distance_squared_to(b.body.position))
+	for i in range(keep,pack.size()):
+		var mob:Mob=pack[i]
+		mob.hp=0.
+		EnemyWarning.clear(mob.body)
+		mobs.erase(mob)
+		var retreat:=mob.body.create_tween()
+		retreat.set_parallel(true)
+		retreat.tween_property(mob.body,"scale",mob.body.scale*.16,.52)
+		var away:=hero.position.direction_to(mob.body.position).slide(Vector3.UP)
+		retreat.tween_property(mob.body,"position",mob.body.position+away*1.85+Vector3.DOWN*.75,.52)
+		retreat.chain().tween_callback(mob.body.queue_free)
+
+func night_damage(amount:float,direction:Vector3) -> void:
+	if not running or tide.crossing>=0.: return
+	hp=maxf(0.,hp-amount)
+	water.hurt(amount,false)
+	for i in 3:
+		var slash:=direction.rotated(Vector3.UP,(i-1)*.82)
+		_arc(hero.position+Vector3.UP*(.5+i*.39),slash,1.45,82.,Color("#ab81e3"),.27,.14)
+	struck.emit(direction,.32,false)
+	feedback.emit("hurt",.32)
+	if hp<=0: _end(false)
 
 func snapshot() -> Dictionary:
 	var boss_hp := 0.0
@@ -356,13 +409,25 @@ func snapshot() -> Dictionary:
 		"build":stacks.duplicate(),"charged":capacitor_ready}
 	if is_shooter():
 		out.merge(water.snapshot(),true)
-		out.overtime=overtime
+		out.overtime=tide.night()
+		out.stage=tide.stage
+		out.map_name=SurvivalTide.MAPS[tide.stage]
+		out.day_left=tide.remaining(clock)
+		out.day_age=clock-tide.started_at
+		out.night_age=clock-tide.night_at if tide.night() else -1.
+		out.mist=tide.mist()
+		out.outside=tide.night() and tide.outside
+		out.night_circle=tide.radius
+		out.passage=tide.crossing>=0.
+		out.training=practice
 		out.boss_name=tide.boss_title()
 		out.district=network.district(hero.position) if network!=null else ""
 		out.boss_stage=tide.crown_slot
 		var contacts:=[]
 		var flat:=Vector3(sin(hero.rotation.y),0,cos(hero.rotation.y))
 		var right:=flat.cross(Vector3.UP)
+		var offset:=tide.center-hero.position
+		out.night_offset=Vector2(offset.dot(right),-offset.dot(flat))
 		for m in mobs:
 			if m.hp<=0: continue
 			var relative:=m.body.position-hero.position
@@ -420,6 +485,7 @@ func acknowledge_mutation() -> void:
 	_offer_if_ready()
 
 func _offer_if_ready() -> void:
+	if is_shooter() and tide.crossing>=0.: return
 	if is_shooter() and running and water.works.relic.queue>0 and not tide.final_down:
 		var offers:Array=water.works.relic.hand(deck_rng)
 		for c in offers: chosen_ids.append(c.id)
@@ -490,17 +556,18 @@ func _physics_process(dt: float) -> void:
 		if guard.freeze > 0.0:
 			guard.freeze = maxf(0.0,guard.freeze-dt)
 			return
+	if is_shooter() and tide.crossing>=0.:
+		tide.passage(self,dt)
+		return
 	clock += dt
 	phase += dt
-	wave = SurvivalTide.chapter_at(clock) if is_shooter() else 0
+	wave = tide.chapter_at(clock) if is_shooter() else 0
 	if network!=null: network.stream(hero.position)
 	if is_shooter() and not practice:
+		if tide.crossing>=0.: return
 		if tide.final_down:
 			_end(true)
 			return
-		if clock>=DURATION and not overtime:
-			overtime=true
-			feedback.emit("flood_reversal",1.0)
 	invuln = maxf(0,invuln-dt)
 	grace_time = maxf(0,grace_time-dt)
 	q_cd = maxf(0,q_cd-dt)
@@ -516,6 +583,7 @@ func _physics_process(dt: float) -> void:
 	evade.tick(self,dt)
 	if is_shooter():
 		water.tick(self,dt)
+		if tide.crossing>=0.: return
 		if tide.final_down:
 			_end(true)
 			return
@@ -903,8 +971,7 @@ func _finish_mob(mob: Mob, hit_dir: Vector3, charge: bool, heavy_strike: bool) -
 	if charge:
 		_gain_pressure(18.0 if mob.kind == 4 else 1.6)
 	_drop(Vector3(mob.body.position.x,0,mob.body.position.z),XP_BASE[mob.kind])
-	if mob.breed==Fauna.HEART: tide.final_down=true
-	elif mob.breed in [Fauna.WARDEN,Fauna.RAY]: water.works.relic.queue+=1
+	tide.boss_felled(self,mob)
 	if mob.kind == 4:
 		_arc(mob.body.position,Vector3.FORWARD,3,180,Color("#ffb369"),0.6,0.5)
 	if heavy_strike and burst_available:
@@ -1072,7 +1139,7 @@ func skill_evades() -> bool:
 	return skill_id=="r" or (skill_id=="q" and p>=0.13 and p<=0.73) or (skill_id=="e" and p>=0.1 and p<=0.39)
 
 func _take_damage(amount: float, pierce_dodge: bool = false, toward_source := Vector3.ZERO, source=null) -> void:
-	if duel.execution_target != null or invuln > 0 or grace_time > 0 or not running or skill_evades() or (evade.invincible() and not pierce_dodge):
+	if (is_shooter() and (tide.crossing>=0. or tide.final_down)) or duel.execution_target != null or invuln > 0 or grace_time > 0 or not running or skill_evades() or (evade.invincible() and not pierce_dodge):
 		return
 	invuln = 1.05 if is_shooter() else .72
 	var absorbed := shield
@@ -1118,9 +1185,9 @@ func _spawn_at(breed: int, pos: Vector3) -> Mob:
 	mob.speed = SPEED_BASE[kind] * rng.randf_range(0.94,1.06) * (1.0+minf(1.0,clock/DURATION)*0.20)
 	mob.size = BODY_SIZE[kind]
 	mob.timer = rng.randf_range(0.7,1.8)
-	mob.body = Cast.make_enemy(int(spec[1]) if not spec.is_empty() else kind)
+	mob.body = Cast.make_enemy(int(spec[1]),Fauna.COATS.get(breed,Color.TRANSPARENT)) if not spec.is_empty() else Cast.make_enemy(kind)
 	if is_shooter():
-		mob.life = SurvivalTide.spawn_health(kind, clock / DURATION)
+		mob.life = SurvivalTide.spawn_health(kind,(tide.stage*240.+minf(240.,clock-tide.started_at))/DURATION)
 		if not spec.is_empty():
 			mob.life*=float(spec[3])
 			mob.speed*=float(spec[4])
@@ -1164,7 +1231,7 @@ func _tick_mobs(dt: float) -> void:
 		var delta := hero.position-mob.body.position
 		if is_shooter(): delta.y=0
 		var distance := delta.length()
-		if network!=null and distance>54:
+		if network!=null and distance>54 and not (tide.night() and mob==tide.active_crown):
 			EnemyWarning.clear(mob.body)
 			if mob.kind!=4:
 				mob.body.queue_free()
@@ -1177,6 +1244,13 @@ func _tick_mobs(dt: float) -> void:
 			Fauna.fly(mob,clock)
 			continue
 		var direction := delta / maxf(distance,0.001)
+		if is_shooter() and mob==tide.active_crown and tide.night():
+			var flat:=Vector3(mob.body.position.x,0,mob.body.position.z)
+			if flat.distance_to(tide.center)>tide.radius-2. and mob.move.is_empty():
+				var inward:=flat.move_toward(tide.center,dt*4.2)
+				var safe:=walk_step(flat,inward,.72)
+				mob.body.position.x=safe.x
+				mob.body.position.z=safe.z
 		if network!=null and clock>=mob.nav_update and mob.move.is_empty():
 			mob.nav_update=clock+.24+mob.phase*.025
 			var enemy_eye:=mob.body.position+Vector3.UP*1.1
@@ -1284,7 +1358,7 @@ func _begin_enemy_attack(mob: Mob) -> void:
 	var distance := mob.origin.distance_to(mob.target)
 	mob.attack_dir = mob.origin.direction_to(mob.target) if distance > 0.002 else Vector3.FORWARD
 	if is_shooter():
-		mob.move = Fauna.select(mob.breed,mob.pattern,mob.hp<mob.life*.5 or overtime) if Fauna.SPEC.has(mob.breed) else EnemyMoves.choose(mob.kind,mob.pattern,distance,mob.hp<mob.life*0.5,wave)
+		mob.move = Fauna.select(mob.breed,mob.pattern,mob.hp<mob.life*.5) if Fauna.SPEC.has(mob.breed) else EnemyMoves.choose(mob.kind,mob.pattern,distance,mob.hp<mob.life*0.5,wave)
 	else:
 		mob.move = rush.commit(distance)
 	mob.pattern += 1
@@ -1437,6 +1511,7 @@ func _enemy_contact(mob: Mob, beat: Array) -> bool:
 	var shape := int(beat[EnemyMoves.FORM])
 	var power := float(beat[EnemyMoves.POWER])
 	var damage: float = DAMAGE_BASE[mob.kind]*(1.0+minf(1.0,clock/DURATION)*0.28)*power
+	if is_shooter(): damage*=1.+.13*tide.stage+(.17 if mob.breed==Fauna.HEART else 0.)
 	if is_shooter() and pressure_weapons.launch(self,mob,beat,damage): return false
 	if not is_shooter():
 		damage = float(BossDuels.ROSTER[rush.index].power) * power
@@ -1500,6 +1575,8 @@ func _spawn_shot(pos: Vector3, direction: Vector3, speed: float, damage: float, 
 		shot_mesh.material = _mat(Color("#dced65"))
 	var body := MeshInstance3D.new()
 	body.mesh = shot_mesh
+	if is_shooter() and tide.stage>0:
+		body.material_override=_mat(Color("#dcb3ff") if tide.stage==1 else Color("#ff963b"))
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	arena_content.add_child(body)
 	body.position = pos

@@ -2,20 +2,20 @@ extends RefCounted
 
 # Each packet is an authored group in arrival order. Heavy bodies pin a lane
 # while the following runners or ranged enemies make the player change angle.
-const CHAPTERS := [
-	{"at":0, "name":"支渠渗漏", "cap":17, "interval":4.4, "packs":[[0,0,1],[1,0,0],[0,1,0],[0,0,3]]},
-	{"at":85, "name":"侧渠夹击", "cap":23, "interval":4.0, "packs":[[1,9,0,1],[8,0,1],[3,0,9],[12,1,8]]},
-	{"at":172, "name":"沉箱开闸", "cap":29, "interval":3.8, "packs":[[2,9,5,12],[10,1,3,8],[5,11,8,5],[8,12,2,1]]},
-	{"at":325, "name":"交叉扫渠", "cap":34, "interval":3.6, "packs":[[14,2,10,6],[6,11,13,12],[7,10,14,11],[5,13,6,10]]},
-	{"at":470, "name":"重压回灌", "cap":39, "interval":3.4, "packs":[[6,14,11,13,10],[15,12,7,14,7],[19,6,13,15],[11,14,10,6,13]]},
-	{"at":595, "name":"王冠暴潮", "cap":44, "interval":3.2, "packs":[[15,6,14,13,7,15],[20,13,19,6,15],[7,15,6,7,13],[19,11,20,13,6,14]]}
-]
 const Fauna=preload("res://sewer_fauna.gd")
-const CROWNS := [180.0,405.0,615.0]
-# Starting vitality in EnemyMoves.NAMES order. A stock jet deals 11 damage:
-# the opening runners take four direct hits, the sludge five, the spitter eight.
-const START_HEALTH := [48.0, 34.0, 212.0, 84.0, 2300.0, 106.0, 186.0, 132.0]
-# Score bearings around the player, then stage a short pack on one or two bearings.
+const MAPS:=["七号下水道","大便古堡","狗屎地狱"]
+const DAY:=240.
+const CROSS_TIME:=3.6
+const SWAP_AT:=1.65
+const CHAPTERS := [
+	{"name":"淤泥初涌","cap":15,"interval":4.4,"packs":[[21,21,22],[22,21,21],[21,22,8]]},
+	{"name":"闸门过载","cap":23,"interval":3.65,"packs":[[8,21,11,22],[22,19,21],[11,8,22,21]]},
+	{"name":"王庭点灯","cap":24,"interval":3.8,"packs":[[23,10,24],[24,23,13,10],[23,24,15]]},
+	{"name":"钟塔围猎","cap":32,"interval":3.25,"packs":[[15,24,23,10],[23,13,24,23],[10,15,23,24,13]]},
+	{"name":"灰烬行军","cap":33,"interval":3.35,"packs":[[25,25,26,9],[27,9,25,14],[14,26,25,27]]},
+	{"name":"狱门大开","cap":42,"interval":2.95,"packs":[[26,25,25,9,14],[27,25,26,14,9],[9,27,25,26,25]]}
+]
+const START_HEALTH := [48.,34.,212.,84.,2300.,106.,186.,132.]
 const LANES:=16
 const ENTRY_RADIUS := 30.0
 const SAFE_DISTANCE := 10.0
@@ -37,18 +37,90 @@ var split := false
 var quiet_until := 0.0
 var crown_slot := 0
 var final_down:=false
-var crown_after := 0.0
+var stage:=0
+var started_at:=0.
+var night_at:=-1.
+var crossing:=-1.
+var swapped:=false
+var center:=Vector3.ZERO
+var radius:=0.
+var outside:=false
+var exposure:=0.
+var next_bite:=0.
+var border:Node3D
 var active_crown: RefCounted
 
 static func spawn_health(kind: int, progress: float) -> float:
 	var end_multiplier := 2.22 if kind == 4 else 2.78
 	return roundf(START_HEALTH[kind] * lerpf(1.0, end_multiplier, clampf(progress, 0.0, 1.0)))
 
-static func chapter_at(seconds: float) -> int:
-	for i in range(CHAPTERS.size()-1,0,-1):
-		if seconds >= float(CHAPTERS[i].at):
-			return i
-	return 0
+func chapter_at(clock:float) -> int:
+	return stage*2+int(clock-started_at>=120.)
+
+func night() -> bool: return night_at>=0. and crossing<0. and not final_down
+
+func remaining(clock:float) -> float: return clampf(DAY-(clock-started_at),0.,DAY)
+
+func circle_radius(age:float) -> float:
+	# A short reading window, then two eased contractions with a breathing space.
+	return 30.-(11.+stage)*smoothstep(8.,75.,age)-(5.+stage)*smoothstep(88.,160.,age)
+
+func mist() -> float:
+	if crossing<0.: return 0.
+	return smoothstep(0.,1.37,crossing)*(1.-smoothstep(2.02,CROSS_TIME,crossing))
+
+func boss_felled(f,m) -> void:
+	if m!=active_crown or not night(): return
+	if is_instance_valid(border): border.hide()
+	if stage==2:
+		final_down=true
+		return
+	crossing=0.
+	swapped=false
+	f.water.suspend()
+	f.feedback.emit("passage",.7)
+
+func passage(f,dt:float) -> void:
+	crossing+=dt
+	if crossing>=SWAP_AT and not swapped:
+		swapped=true
+		stage+=1
+		started_at=f.clock
+		night_at=-1.
+		active_crown=null
+		border=null
+		outside=false
+		exposure=0.
+		packet=[]
+		cursor=0
+		bag_chapter=-1
+		countdown=2.2
+		quiet_until=0.
+		f.change_stage(stage)
+		last_pos=f.hero.position
+		travel_heading=Vector3.ZERO
+	if crossing>=CROSS_TIME:
+		crossing=-1.
+		f.water.works.relic.queue+=1
+		f.grace_time=.45
+		f.water.suspend()
+		f._offer_if_ready()
+
+func boundary(f,dt:float) -> void:
+	var age:float=f.clock-night_at
+	radius=circle_radius(age)
+	border.scale=Vector3(radius,1.,radius)
+	var flat:Vector3=f.hero.position-center
+	flat.y=0.
+	outside=flat.length()>radius
+	if outside:
+		exposure+=dt
+		if exposure>=next_bite:
+			next_bite=exposure+1.
+			f.night_damage((4.+stage*1.4)+minf(5.,exposure*.55),-flat.normalized())
+	else:
+		exposure=0.
+		next_bite=.8
 
 static func xp_cost(level: int) -> float:
 	var prior := float(maxi(0,level-1))
@@ -71,7 +143,15 @@ func reset() -> void:
 	next_body = 0.0
 	crown_slot = 0
 	final_down = false
-	crown_after = 0.0
+	stage=0
+	started_at=0.
+	night_at=-1.
+	crossing=-1.
+	swapped=false
+	border=null
+	outside=false
+	exposure=0.
+	next_bite=.8
 	active_crown = null
 
 func _entry(index:int) -> Vector3:
@@ -126,29 +206,35 @@ func tick(fight, dt: float) -> void:
 	var motion:Vector3=fight.hero.position-last_pos
 	if motion.length_squared()>.000005: travel_heading=travel_heading.lerp(motion.normalized(),minf(1.,dt*3.))
 	last_pos=fight.hero.position
-	if active_crown != null and active_crown.hp <= 0.0:
-		active_crown = null
-		crown_after = fight.clock+7.0
-	# The next chief only enters once its predecessor is dead. Deadlines queue,
-	# so kiting one past midnight cannot discard either of the remaining fights.
-	if crown_slot<CROWNS.size() and active_crown==null and fight.clock>=maxf(CROWNS[crown_slot],crown_after):
-		axis=fight.rng.randf_range(-PI,PI)
-		pivot=fight.hero.position+travel_heading*3.
-		var door:=_choose_entry(fight,false)
-		var breed:int=Fauna.BOSSES[crown_slot]
-		active_crown=fight._spawn_at(breed,_place(fight,door,0))
-		crown_slot+=1
+	if crossing>=0. or final_down: return
+	if not night() and remaining(fight.clock)<=.00001:
+		night_at=fight.clock
+		center=fight.hero.position
+		center.y=0.
+		radius=circle_radius(0.)
+		border=preload("res://night_boundary.gd").new()
+		fight.arena_content.add_child(border)
+		border.position=center
+		border.scale=Vector3(radius,1.,radius)
+		var aim:Vector3=fight._view_direction().slide(Vector3.UP).normalized()
+		var arrival:=center+aim*17.
+		if fight.network!=null: arrival=fight.network.clearance(arrival,2.)
+		fight.scatter_night_pack(2+stage)
+		active_crown=fight._spawn_at(Fauna.BOSSES[stage],arrival)
+		crown_slot=stage+1
 		fight.boss_count=crown_slot
-		fight.feedback.emit("boss",1)
 		packet=[]
-		quiet_until=fight.clock+5.0
+		cursor=0
+		quiet_until=fight.clock+8.
+		fight.feedback.emit("flood_reversal",1.)
+	if night():
+		boundary(fight,dt)
+		if not fight.running: return
 	if fight.clock < quiet_until: return
 	var chapter: Dictionary = CHAPTERS[fight.wave]
-	var recovering := fmod(fight.clock-float(chapter.at),42.0) >= 32.0
+	var recovering := fmod(fight.clock-started_at,42.0) >= 32.0
 	var cap := int(chapter.cap) - (4 if recovering else 0)
-	if fight.overtime: cap=9
-	if active_crown != null:
-		cap=mini(cap,9+fight.wave)
+	if night(): cap=5+stage
 	countdown -= dt
 	if cursor >= packet.size() and countdown <= 0.0:
 		var packs: Array = chapter.packs
@@ -171,8 +257,9 @@ func tick(fight, dt: float) -> void:
 		packet_index += 1
 		cursor = 0
 		next_body = 0.0
-		if recovering or active_crown != null: packet = packet.slice(0,2)
-		countdown = float(chapter.interval)*(2.0 if active_crown != null else (1.55 if recovering else 1.0))
+		if night(): packet=packet.slice(0,1)
+		elif recovering: packet=packet.slice(0,2)
+		countdown = float(chapter.interval)*(3.4 if night() else (1.55 if recovering else 1.0))
 	if cursor >= packet.size(): return
 	next_body -= dt
 	if next_body > 0.0: return

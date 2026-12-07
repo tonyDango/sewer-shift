@@ -26,8 +26,6 @@ const PALETTE := [Color("#75e4ca"), Color("#ffcb72"), Color("#f1a7cd")]
 const DESIGN := Vector2(1280, 720)
 
 var config := {"accent": 0, "shake": true, "auto": false, "volume": 0.75, "music_volume": 0.78, "first_person": false, "sensitivity": 1.0}
-var last_pick_ms:=-1000
-var last_pick_id:=""
 var gamepad:=false
 signal redraw_requested
 signal nozzle_selected(id: String)
@@ -304,12 +302,11 @@ func _return_from_sheet() -> void:
 	else:
 		show_menu()
 
-func _choose(id: String) -> void:
-	if page != "upgrade": return
-	var now:=Time.get_ticks_msec()
-	if id==last_pick_id and now-last_pick_ms<260: return
-	last_pick_ms=now
-	last_pick_id=id
+func _choose(id:String) -> void:
+	if page=="upgrade" and id in upgrade_keys: sheets.select_card(id)
+
+func confirm_upgrade(id: String) -> void:
+	if page!="upgrade" or id!=sheets.pending_card or id not in upgrade_keys: return
 	page = "choosing"
 	upgrade_chosen.emit(id)
 

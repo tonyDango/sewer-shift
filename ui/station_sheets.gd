@@ -15,6 +15,8 @@ const VERMILION := Style.RUST
 
 var u
 var cards: Array = []
+var pending_card:=""
+var confirm:Button
 
 func _init(owner_ui) -> void:
 	u = owner_ui
@@ -38,9 +40,9 @@ func show_pause() -> void:
 	if rush:
 		summary = "%d / %d　%s" % [int(u.latest.get("boss_index", 1)), int(u.latest.get("boss_total", u.DuelBook.ROSTER.size())), str(u.latest.get("boss_name", ""))]
 	else:
-		var remain := maxf(0.0, float(u.latest.get("duration", 720.0)) - float(u.latest.get("time", 0.0)))
+		var remain := ceilf(float(u.latest.get("day_left",240.)))
 		summary = "剩 %s　清除 %d　%d 级" % [u._time(remain), int(u.latest.get("kills", 0)), int(u.latest.get("level", 1))]
-		if u.latest.get("overtime",false): summary="撤离闸已锁　·　击败吞城总泵"
+		if u.latest.get("overtime",false): summary="夜幕降临　·　"+str(u.latest.get("boss_name",""))
 	u._label(p, Rect2(34, 100, 352, 26), summary, 15, Style.DIM)
 	var items: Array = []
 	var resume: Button = u.button(p, Rect2(34, 148, 352, 46), "继续", func(): u.resume_requested.emit(), "line", 21)
@@ -95,6 +97,7 @@ class ModCard extends "res://ui/station_button.gd":
 	var tilt := 0.0
 	var slide: Tween
 	var seed_value := 1
+	var selected:=false
 
 	func _ready() -> void:
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -127,6 +130,9 @@ class ModCard extends "res://ui/station_button.gd":
 				var edge := 8.0 if side == -1 else w-8
 				var corner := Vector2(edge,h-10+sink)
 				draw_polyline(PackedVector2Array([corner+Vector2(-side*38,0),corner,corner+Vector2(0,-20)]),hue,4,true)
+		if selected:
+			draw_circle(Vector2(w-28,h-28),14.,hue,true,-1,true)
+			draw_polyline(PackedVector2Array([Vector2(w-35,h-28),Vector2(w-30,h-23),Vector2(w-21,h-34)]),Style.INK,3.,true)
 		var band := Style.blob(Rect2(10, 10 + sink, w - 20, 92), 18.0, seed_value + 3, 1.6)
 		Style.ink(self, band, hue, Style.INK, 3.0, Vector2.ZERO)
 
@@ -144,9 +150,9 @@ func prepare(selected: String,launch: Callable,practice_menu:=false) -> void:
 		var samples:=["R","O","M","D","F","I","P","L"]
 		for i in samples.size():
 			u.route_seal(u.stage,Rect2(140+i*133,221,68,68),samples[i])
-		u._label(u.stage,Rect2(120,343,1040,55),"穿过渠网，击败镇守三道闸门的首领",29,Style.CREAM,true,HORIZONTAL_ALIGNMENT_CENTER)
+		u._label(u.stage,Rect2(120,343,1040,55),"穿过下水道与古堡，击败地狱之主",29,Style.CREAM,true,HORIZONTAL_ALIGNMENT_CENTER)
 		u._label(u.stage,Rect2(95,407,1090,42),"同系改装集齐五件，X 发生异变。击败第一位首领，自选 C 绝技。",21,Style.BONE,false,HORIZONTAL_ALIGNMENT_CENTER)
-		u._label(u.stage,Rect2(95,473,1090,34),"雷达上，圆点是地面追兵，折角是飞行怪，金色菱形是首领。",17,Style.DIM,false,HORIZONTAL_ALIGNMENT_CENTER)
+		u._label(u.stage,Rect2(95,473,1090,34),"每章四分钟。入夜后留在雷达紫圈内，击败首领才能前进。",17,Style.DIM,false,HORIZONTAL_ALIGNMENT_CENTER)
 		var start:Button=u.button(u.stage,Rect2(888,563,285,68),"开闸出勤",launch,"plate",26)
 		var practice:Button=u.button(u.stage,Rect2(616,574,214,50),"去试射台",prepare.bind(selected,launch,true),"line",20)
 		var back:Button=u.button(u.stage,Rect2(80,574,155,50),"返回",u.menu_requested.emit,"line",20)
@@ -191,10 +197,18 @@ func show_mutation(id:String) -> void:
 	u.focus_loop([go])
 	go.grab_focus()
 
+func select_card(id:String) -> void:
+	pending_card=id
+	for i in cards.size():
+		cards[i].selected=u.upgrade_keys[i]==id
+		cards[i].queue_redraw()
+	confirm.disabled=false
+
 func show_upgrades(options: Array) -> void:
 	u._clear("upgrade", 0.58)
 	u.upgrade_keys.clear()
 	cards.clear()
+	pending_card=""
 	var rig: Dictionary = u.latest.get("build", {})
 	var boss_reward:=not options.is_empty() and str(options[0].id).begins_with("boss_")
 	u.title(u.stage, Rect2(80, 40, 400, 48), ("绝技" if u.latest.get("relic","")=="" else "绝技改装") if boss_reward else "改装", 34)
@@ -220,12 +234,17 @@ func show_upgrades(options: Array) -> void:
 			u.click()
 			u._choose(id))
 		cards.append(card)
+	confirm=u.button(u.stage,Rect2(958,586,240,64),"确认",func(): u.confirm_upgrade(pending_card),"plate",24)
+	confirm.name="ConfirmUpgrade"
+	confirm.disabled=true
 	_hand(Rect2(80, 500, 1120, 30), rig)
 	if not cards.is_empty():
 		for i in cards.size():
 			var c: Control = cards[i]
+			c.focus_neighbor_bottom=c.get_path_to(confirm)
 			c.focus_neighbor_left = c.get_path_to(cards[posmod(i - 1, cards.size())])
 			c.focus_neighbor_right = c.get_path_to(cards[(i + 1) % cards.size()])
+		confirm.focus_neighbor_top=confirm.get_path_to(cards[0])
 		cards[0].grab_focus()
 
 func _card_face(card: Control, o: Dictionary, rig: Dictionary, index: int) -> void:
@@ -289,7 +308,7 @@ func show_result(won: bool, s: Dictionary) -> void:
 	if rush:
 		headline = "七战全破" if won else "止步第%s战" % u.ordinal(maxi(1, int(s.get("boss_index", 1))))
 	else:
-		headline = "总泵停转" if won else "失守"
+		headline = "三夜破晓" if won else "失守"
 	u.title(p, Rect2(34, 28, 552, 70), headline, 52, Style.CREAM if won else Style.BONE)
 	var time_value: String = u._time(float(s.get("time", 0)))
 	u._label(p, Rect2(34, 112, 200, 22), "用时" if rush else "坚守", 14, Style.DIM)
@@ -320,7 +339,7 @@ func show_result(won: bool, s: Dictionary) -> void:
 			var b := float(records.get("rush7_best", 0.0))
 			line = "纪录　最多击破 %d　七战最快 %s　全破 %d 次" % [int(records.get("rush_cleared", 0)), u._time(b) if b > 0.0 else "—", int(records.get("rush7_wins", 0))]
 		else:
-			line = "纪录　最长 %s　最多清除 %d　击破总泵 %d 次" % [u._time(float(records.get("time", 0))), int(records.get("kills", 0)), int(records.get("wins", 0))]
+			line = "纪录　最长 %s　最多清除 %d　三夜通关 %d 次" % [u._time(float(records.get("time", 0))), int(records.get("kills", 0)), int(records.get("wins", 0))]
 		u._label(p, Rect2(34, 404, 552, 24), line, 14, Style.DIM)
 	if not rush:
 		_loadout(p, Rect2(34, 446, 552, 30))

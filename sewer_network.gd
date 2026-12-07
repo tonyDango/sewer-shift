@@ -6,6 +6,7 @@ const NAV_RADIUS:=14
 var route_goal:=Vector2i.MAX
 var route_next:Dictionary={}
 var station
+var stage:=0
 var map_seed: int
 var sectors: Dictionary = {}
 var waiting: Array[Vector2i] = []
@@ -13,6 +14,18 @@ var current:=Vector2i(2147483647,2147483647)
 
 func configure(source,seed_value: int) -> void:
 	station=source
+	map_seed=seed_value
+
+func change_stage(next:int,seed_value:int) -> void:
+	for sector:Node in sectors.values():
+		remove_child(sector)
+		sector.queue_free()
+	sectors.clear()
+	waiting.clear()
+	route_next.clear()
+	route_goal=Vector2i.MAX
+	current=Vector2i.MAX
+	stage=next
 	map_seed=seed_value
 
 static func cell_at(pos: Vector3) -> Vector2i:
@@ -40,7 +53,7 @@ func stream(pos: Vector3) -> void:
 
 func _load_sector(cell: Vector2i) -> void:
 	var sector:=Sector.new()
-	sector.setup(station,cell,map_seed)
+	sector.setup(station,cell,map_seed,stage)
 	sectors[cell]=sector
 	add_child(sector)
 
@@ -81,7 +94,9 @@ func clearance(pos: Vector3,r: float) -> Vector3:
 
 func district(pos: Vector3) -> String:
 	var sector=sectors.get(cell_at(pos))
-	return str(Sector.SIGNS[sector.room_kind]) if sector!=null else ""
+	if sector==null: return ""
+	if stage==0: return Sector.SIGNS[sector.room_kind]
+	return [["钟塔回廊","灰玫瑰堂","王座侧庭"],["灰烬裂谷","硫火断桥","黑石刑庭"]][stage-1][sector.room_kind%3]
 
 func grate(pos: Vector3) -> bool:
 	return absf(fposmod(pos.x+SPAN*.5,SPAN)-SPAN*.5)<1.2 or absf(fposmod(pos.z+SPAN*.5,SPAN)-SPAN*.5)<1.2

@@ -83,6 +83,7 @@ func offer(id:String) -> void:
 	f.chosen_ids.assign([id])
 	game._offer([Builds.card(id,f.stacks)])
 	game.ui._choose(id)
+	game.ui.confirm_upgrade(id)
 
 func capture(label:String) -> void:
 	if shots=="": return
