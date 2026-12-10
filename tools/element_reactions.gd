@@ -267,7 +267,26 @@ func run() -> void:
 	f.stacks.IQ=1
 	w.cold(f.mobs[1])
 	w.heat(f.mobs[1],1,"燃烧",1)
-	check(w.damage_totals.has("冷热冲击"),"Fire reacts with frost")
+	check(f.mobs[1].body.get_meta("last_mix","")=="融化","Fire reacts with frost")
+
+	var mix=preload("res://element_mix.gd")
+	var probe=f.mobs[1]
+	for key in mix.PAIRS:
+		for pair in [key,key.reverse()]:
+			f.clock+=6.
+			probe.body.set_meta("last_mix","")
+			mix.strike(f,probe,20.,pair[0],true)
+			var before:float=probe.hp
+			mix.strike(f,probe,20.,pair[1],true)
+			check(probe.hp<before and probe.body.get_meta("last_mix")==mix.PAIRS[key],"Both orders: "+pair)
+			mix.strike(f,probe,0.,pair[0],true)
+			check(probe.body.get_meta("mix_element")=="","Reaction briefly consumes aura")
+	f.clock+=6.
+	mix.strike(f,probe,0.,"W",true)
+	f.clock+=4.1
+	probe.body.set_meta("last_mix","")
+	mix.strike(f,probe,12.,"F",true)
+	check(probe.body.get_meta("last_mix")=="","An expired aura cannot react")
 
 	game._menu()
 	game._select_mode("boss_rush")

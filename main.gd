@@ -98,6 +98,8 @@ var xp_wait := 0.0
 var ready_voice: AudioStreamPlayer
 var ready_pending := false
 
+var lan:=preload("res://lan_session.gd").new()
+
 func _ready() -> void:
 	DisplayServer.window_set_min_size(Vector2i(800, 450))
 	_load_prefs()
@@ -148,6 +150,10 @@ func _ready() -> void:
 	hands.visible = false
 	_prepare_display()
 	add_child(ui)
+	lan.name="LanSession"
+	add_child(lan)
+	fight.coop=lan
+	ui.lan_requested.connect(lan.open)
 	ui.outfit_previewed.connect(_preview_outfit)
 	ui.outfit_entrance_requested.connect(_play_wardrobe_entrance)
 	ui.wardrobe_view_adjusted.connect(wardrobe_entrance.stop)
@@ -160,7 +166,11 @@ func _ready() -> void:
 	ui.redraw_requested.connect(fight.redraw_hand)
 	ui.nozzle_selected.connect(func(id): prefs.nozzle=id; ui.sheets.prepare(id,_start,true))
 	ui.training_requested.connect(func(): fight.practice=true; _start())
-	ui.restart_requested.connect(_start)
+	ui.restart_requested.connect(func():
+		if lan.active:
+			_menu()
+			lan.open()
+		else: _start())
 	ui.pause_requested.connect(_pause)
 	ui.resume_requested.connect(_resume)
 	ui.menu_requested.connect(_menu)
@@ -527,6 +537,7 @@ func _play_notices(dt: float) -> void:
 				ready_voice.play()
 
 func _menu() -> void:
+	if lan.peer!=null: lan.close()
 	fight.close_network()
 	wardrobe_entrance.stop()
 	fight.practice=false
@@ -636,7 +647,7 @@ func _prepare_run() -> void:
 		return
 	ui.sheets.prepare(prefs.nozzle,_start)
 
-func _start() -> void:
+func _start(run_options:Dictionary={}) -> void:
 	wardrobe_entrance.stop()
 	ready_pending = false
 	xp_note = -1.0
@@ -662,7 +673,7 @@ func _start() -> void:
 	if mode == "shooter":
 		combat_view.pitch = 0.0
 	fight.view_forward = combat_view.forward()
-	fight.start_run(prefs, mode)
+	fight.start_run(prefs if run_options.is_empty() else run_options, mode)
 	_set_layers(fight.hero, BODY_LAYER)
 	_apply_perspective()
 	rumble = 0.0
@@ -673,6 +684,10 @@ func _start() -> void:
 		ui.show_notice("试射 · "+fight.water.Builds.NAMES[fight.water.nozzle] if fight.practice else "基础水枪　·　升级时选择打法")
 
 func _pause() -> void:
+	if lan.active: lan.request_pause(true)
+	else: _pause_local()
+
+func _pause_local() -> void:
 	if fight.practice:
 		_menu()
 		ui.sheets.prepare(prefs.nozzle,_start,true)
@@ -689,6 +704,10 @@ func _pause() -> void:
 	_tone("click")
 
 func _resume() -> void:
+	if lan.active: lan.request_pause(false)
+	else: _resume_local()
+
+func _resume_local() -> void:
 	if state != "pause":
 		return
 	if mode=="shooter": fight.water.suspend()
@@ -699,6 +718,7 @@ func _resume() -> void:
 
 func _offer(options: Array) -> void:
 
+	if lan.active and lan.hosting: lan.start_draft(not options.is_empty() and str(options[0].id).begins_with("boss_"))
 	state = "upgrade"
 	fight.process_mode = Node.PROCESS_MODE_DISABLED
 	ui.latest = fight.snapshot()
@@ -716,6 +736,7 @@ func _upgrade(id: String) -> void:
 		ui.show_hud()
 		ui.update_hud(fight.snapshot())
 		ui.show_notice("装上 " + label_text)
+		lan.picked()
 	_tone("click")
 
 func _mutation_popup(id:String) -> void:
@@ -734,7 +755,10 @@ func _close_mutation() -> void:
 		ui.show_hud()
 		ui.update_hud(fight.snapshot())
 
+		lan.picked()
+
 func _finished(won: bool) -> void:
+	if lan.active: lan.finish(won)
 	state = "result"
 	fight.process_mode = Node.PROCESS_MODE_DISABLED
 	var report: Dictionary = fight.snapshot()
@@ -785,7 +809,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and state == "play" and is_node_ready():
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not lan.active and state == "play" and is_node_ready():
 		_pause()
 
 func _set_layers(root: Node3D, layer_mask: int) -> void:

@@ -29,6 +29,7 @@ var config := {"accent": 0, "shake": true, "auto": false, "volume": 0.75, "music
 var gamepad:=false
 signal redraw_requested
 signal nozzle_selected(id: String)
+signal lan_requested
 signal training_requested
 var records := {}
 var mode := "shooter"
@@ -361,7 +362,7 @@ func handle_escape() -> bool:
 		mutation_confirmed.emit()
 		return true
 	match page:
-		"prepare":
+		"lan","prepare":
 			menu_requested.emit()
 			return true
 		"wardrobe":

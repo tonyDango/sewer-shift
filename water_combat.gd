@@ -355,6 +355,7 @@ func fire(_fight) -> bool:
 	var d:=sight(a)
 	root_id+=1
 	shots_fired+=1
+	if f.linked(): f.coop.local_fx("fire",a,d,nozzle)
 	var cost:=int(SPEC[nozzle][0])
 	var s:={"root":root_id,"a":a,"d":d,"cost":cost,"last":ammo-cost<cost,"ads":aiming,"focus":aiming and focus>=.9999,"first":active("first"),"ratchet":active("ratchet"),"corner":active("corner"),"landing":landing,"echo":false,"primary":null}
 	log_event("shot",{"root":root_id,"before":ammo,"cost":cost,"ads":aiming,"focus":s.focus,"dir":str(d)})
@@ -507,6 +508,7 @@ func cast(_fight,id: String) -> bool:
 		_: return false
 	if id=="r": branches.trigger(self,"x")
 	elif id=="e": branches.trigger(self,"e")
+	if f.linked(): f.coop.local_fx(id,a,d,nozzle)
 	log_event("active",{"key":id,"root":root_id})
 	return true
 
@@ -657,8 +659,9 @@ func tick(_fight,dt: float) -> void:
 		elif is_instance_valid(preview_marker): preview_marker.hide()
 		for m in f.mobs:
 			if m.hp<=0: continue
-			var frost:=1.0 if until(m,"shell")>f.clock else (float(m.body.get_meta("cold",0))*.32 if until(m,"cold_until")>f.clock else 0.0)
-			viz.show_state(m.body,center(m),m.size,until(m,"warm_until")>f.clock,until(m,"poison")>f.clock,frost,f.clock)
+			var frost:=1.0 if m.body.get_meta("team_frozen",false) or until(m,"shell")>f.clock else (float(m.body.get_meta("cold",0))*.32 if until(m,"cold_until")>f.clock else 0.0)
+			var aura:String=m.body.get_meta("team_aura","") if f.guest() else (m.body.get_meta("mix_element","") if until(m,"mix_until")>f.clock else "")
+			viz.show_state(m.body,center(m),m.size,aura=="F" or until(m,"warm_until")>f.clock,aura=="P" or until(m,"poison")>f.clock,maxf(frost,.45 if aura=="I" else 0.),f.clock)
 
 func spraying_beam() -> bool:
 	for effect in works.active:

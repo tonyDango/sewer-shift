@@ -729,6 +729,7 @@ func _update_shooter(s: Dictionary, w: Dictionary) -> void:
 		q.charges=charges
 		q.queue_redraw()
 	w.radar.contacts=s.get("radar",[])
+	w.radar.allies=s.get("allies",[])
 	w.radar.zone_radius=s.get("night_circle",0.) if s.get("night_age",-1.)>=0. else 0.
 	w.radar.zone_center=s.get("night_offset",Vector2.ZERO)
 	w.radar.queue_redraw()

@@ -1,6 +1,7 @@
 extends Control
 
 var contacts: Array=[]
+var allies: Array=[]
 var zone_center:=Vector2.ZERO
 var zone_radius:=0.
 const RANGE := 42.0
@@ -32,4 +33,11 @@ func _draw() -> void:
 		elif contact.size()>2 and contact[2]:
 			draw_polyline(PackedVector2Array([p+Vector2(-3,2),p+Vector2(0,-2),p+Vector2(3,2)]),Color("#a9f7f4"),1.8,true)
 		else: draw_circle(p,2.2,Color("#ff9776"),true,-1,true)
+	for ally in allies:
+		var pos:Vector2=c+(Vector2(ally[0])/RANGE).limit_length(1)*(r-5)
+		draw_circle(pos,4.5,Color("#15242a"),true,-1,true)
+		if ally[2]:
+			draw_line(pos-Vector2.RIGHT*3,pos+Vector2.RIGHT*3,ally[1],2,true)
+			draw_line(pos-Vector2.UP*3,pos+Vector2.UP*3,ally[1],2,true)
+		else: draw_rect(Rect2(pos-Vector2(2.6,2.6),Vector2(5.2,5.2)),ally[1])
 	draw_colored_polygon(PackedVector2Array([c+Vector2(0,-6),c+Vector2(4.5,4.5),c+Vector2(0,2.5),c+Vector2(-4.5,4.5)]),Color("#e7ffe9"))

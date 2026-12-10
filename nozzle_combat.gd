@@ -53,7 +53,10 @@ func damage(m,amount: float,source: String,root: int,element: String="") -> void
 	var actual := minf(amount,m.hp)
 	damage_totals[source]=damage_totals.get(source,0.0)+actual
 	viz.hit(m.body)
-	f._hit(m,amount,Vector3.ZERO,false)
+	var school:=element if element in f.mix.COLORS else nozzle
+	var applies:=source not in ["燃烧","余毒","飞屑","电弧"]
+	if f.linked(): f.coop.local_hit(m,amount,school,applies)
+	else: f.mix.strike(f,m,amount,school,applies)
 	if m.hp<=0: log_event("death",{"root":root,"target":m.body.get_meta("spawn_id",0),"kind":m.kind,"position":str(m.body.position),"source":source})
 	log_event("hit",{"root":root,"target":m.body.get_meta("spawn_id",0),"source":source,"damage":actual,"lethal":m.hp<=0})
 	hit_flash=.16
@@ -97,21 +100,23 @@ func pool(at: Vector3,r: float,life: float,ult: bool,root: int) -> void:
 
 func infect(m,root: int) -> void:
 	if m.hp<=0: return
-	if until(m,"warm_until")>f.clock: react(m,"毒爆","F")
+	attach(m,"P")
 	m.body.set_meta("poison",f.clock+2.1)
 	m.body.set_meta("poison_source",root)
 
 func wet(m) -> void:
-	if m.hp>0: m.body.set_meta("wet",f.clock+3.0)
+	if m.hp>0:
+		m.body.set_meta("wet",f.clock+3.0)
+		attach(m,"W")
 
-func react(m,kind: String,element: String) -> void:
-	if m.hp<=0 or until(m,"reaction_cd")>f.clock: return
-	m.body.set_meta("reaction_cd",f.clock+2.5)
-	var at:=center(m)
-	viz.splash(at,2.8,{"F":Visuals.FLAME,"I":Visuals.ICE,"L":Visuals.ELECTRIC}[element])
-	for other in nearby(at,2.8).slice(0,4):
-		damage(other,28 if other==m else 17,kind,root_id,element)
-	charge(2,"元素反应")
+func attach(m,element:String) -> void:
+	if m.hp<=0.: return
+	if f.linked():
+		var gate:="attach_"+element
+		if f.clock<until(m,gate): return
+		m.body.set_meta(gate,f.clock+.35)
+		f.coop.local_hit(m,0.,element,true)
+	else: f.mix.strike(f,m,0.,element,true)
 
 func shock(m) -> void:
 	if m.hp>0 and m.kind!=4 and until(m,"jolt_rest")<=f.clock:
@@ -119,12 +124,11 @@ func shock(m) -> void:
 		m.body.set_meta("jolt_rest",f.clock+2.3)
 	if m.hp<=0: return
 	viz.discharge(m.body,center(m),m.size*.83)
-	if until(m,"wet")>f.clock: react(m,"导电","L")
+	attach(m,"L")
 
 func heat(m,n: int,source: String,root: int) -> void:
 	if m.hp<=0: return
-	if until(m,"poison")>f.clock: react(m,"毒爆","F")
-	elif until(m,"shell")>f.clock or until(m,"cold_until")>f.clock: react(m,"冷热冲击","I")
+	attach(m,"F")
 	if m.hp<=0: return
 	var layers: Array=m.body.get_meta("heat",[]) if m.body.has_meta("heat") else []
 	for i in mini(n,3-layers.size()): layers.append([source,root])
@@ -137,11 +141,12 @@ func until(m,key: String) -> float:
 
 func cold(m) -> void:
 	if m.hp<=0 or until(m,"immune")>f.clock or until(m,"shell")>f.clock: return
-	if until(m,"warm_until")>f.clock: react(m,"冷热冲击","I")
+	attach(m,"I")
 	if m.hp<=0: return
 	var n:=int(m.body.get_meta("cold",0))+1 if until(m,"cold_until")>=f.clock else 1
 	m.body.set_meta("cold_until",f.clock+3)
 	m.body.set_meta("cold",n)
+	if f.guest(): f.coop.control("chill",m,Vector3.ZERO,0.)
 	if n<3: return
 	var heavy: bool=m.kind in [2,6]
 	var window:=float(Tuning.IB.shell) if has("IB") and m.kind!=4 else 1.2
@@ -150,7 +155,7 @@ func cold(m) -> void:
 	m.body.set_meta("shell",f.clock+window)
 	m.body.set_meta("extended_shell",false)
 	m.body.set_meta("immune",f.clock+stop+(2.5 if m.kind==4 else (1.8 if heavy else 1.2)))
-	m.stun=maxf(m.stun,stop)
+	f.stagger(m,stop)
 	viz.ice_shell(m.body,m.size,window)
 
 func shatter(m,heading: Vector3,focused: bool,root: int,ult:=false) -> void:
@@ -203,6 +208,7 @@ func chain(first,root: int,ultimate: bool) -> void:
 
 func slow(m) -> float:
 	var amount:=.2 if until(m,"sticky")>=f.clock else 0.0
+	if until(m,"lan_chill")>f.clock: amount=maxf(amount,.28)
 	if until(m,"cold_until")>f.clock: amount=maxf(amount,.15*int(m.body.get_meta("cold",0)))
 	return 1.0-minf(amount,.15 if m.kind==4 else (.30 if m.kind in [2,6] else .45))
 

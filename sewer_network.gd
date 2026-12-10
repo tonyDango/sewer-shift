@@ -25,11 +25,40 @@ func change_stage(next:int,seed_value:int) -> void:
 	route_next.clear()
 	route_goal=Vector2i.MAX
 	current=Vector2i.MAX
+	team_cells=[]
 	stage=next
 	map_seed=seed_value
 
 static func cell_at(pos: Vector3) -> Vector2i:
 	return Vector2i(floori(pos.x/SPAN+.5),floori(pos.z/SPAN+.5))
+
+var team_cells:Array=[]
+
+func stream_team(positions:Array) -> void:
+	var cells:Array=[]
+	for pos:Vector3 in positions:
+		var cell:=cell_at(pos)
+		if cell not in cells: cells.append(cell)
+	if cells!=team_cells:
+		team_cells=cells
+		current=cells[0]
+		var desired:Dictionary={}
+		for cell:Vector2i in cells:
+			for x in range(-2,3):
+				for z in range(-2,3):
+					var address:=cell+Vector2i(x,z)
+					desired[address]=true
+					if absi(x)<=1 and absi(z)<=1 and not sectors.has(address): _load_sector(address)
+		for old:Vector2i in sectors.keys():
+			if desired.has(old): continue
+			var sector:Node=sectors[old]
+			remove_child(sector)
+			sector.queue_free()
+			sectors.erase(old)
+		waiting.clear()
+		for address:Vector2i in desired:
+			if not sectors.has(address): waiting.append(address)
+	if not waiting.is_empty(): _load_sector(waiting.pop_front())
 
 func stream(pos: Vector3) -> void:
 	var cell:=cell_at(pos)

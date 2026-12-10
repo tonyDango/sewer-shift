@@ -194,6 +194,33 @@ var material_cache := {}
 var drop_mesh: SphereMesh
 var shot_mesh: SphereMesh
 
+var coop
+const mix=preload("res://element_mix.gd")
+var floats:Node3D
+var drop_serial:=0
+
+func linked() -> bool: return coop!=null and coop.active
+func guest() -> bool: return linked() and not coop.hosting
+
+func combat_text(at:Vector3,value:float,element:String,reaction:String) -> void:
+	draw_combat_text(at,value,element,reaction)
+	if linked() and coop.hosting: coop.impact.rpc(tide.stage,at,value,element,reaction)
+
+func draw_combat_text(at:Vector3,value:float,element:String,reaction:String) -> void:
+	if not is_instance_valid(floats) or floats.get_parent()!=arena_content:
+		floats=preload("res://combat_float.gd").new()
+		arena_content.add_child(floats)
+	floats.show_hit(at,value,element,reaction)
+	match reaction:
+		"冻结","脆化": water.viz.ice_fan(at,1.05)
+		"超载","超导","离解": water.viz.nova(at,2.15,mix.COLORS[element])
+		"毒燃": water.viz.burning(at)
+		"蒸发","融化","溶毒","感电": water.viz.splash(at,1.8,mix.COLORS[element])
+
+func fallen() -> void:
+	if linked(): coop.knockout()
+	else: _end(false)
+
 func _ready() -> void:
 	rng.randomize()
 
@@ -324,6 +351,8 @@ func start_run(value: Dictionary, selected_mode: String = "shooter") -> void:
 	if fixture in WaterBuilds.NOZZLES: stacks[fixture+"0"]=1
 	water=preload("res://water_combat.gd").new()
 	water.start(self)
+	drop_serial=0
+	if guest(): return
 	if practice:
 		for offset_x in [-3,0,3]:
 			var dummy:=_spawn_at(0,facing*7+facing.cross(Vector3.UP)*offset_x)
@@ -359,7 +388,7 @@ func change_stage(stage:int) -> void:
 	arena_content.add_child(ruptures)
 	water.enter_map()
 	if network!=null: network.change_stage(stage,run_seed+stage*104729)
-	hero.position=Vector3.ZERO
+	hero.position=Vector3((coop.roster[coop.local_id()].slot-1)*1.3,0,0) if linked() else Vector3.ZERO
 	if network!=null: network.stream(hero.position)
 	wave=tide.chapter_at(clock)
 	next_enemy_commit=clock+.8
@@ -382,6 +411,7 @@ func scatter_night_pack(keep:int) -> void:
 		retreat.chain().tween_callback(mob.body.queue_free)
 
 func night_damage(amount:float,direction:Vector3) -> void:
+	if linked() and coop.down.has(coop.local_id()): return
 	if not running or tide.crossing>=0.: return
 	hp=maxf(0.,hp-amount)
 	water.hurt(amount,false)
@@ -390,7 +420,7 @@ func night_damage(amount:float,direction:Vector3) -> void:
 		_arc(hero.position+Vector3.UP*(.5+i*.39),slash,1.45,82.,Color("#ab81e3"),.27,.14)
 	struck.emit(direction,.32,false)
 	feedback.emit("hurt",.32)
-	if hp<=0: _end(false)
+	if hp<=0: fallen()
 
 func snapshot() -> Dictionary:
 	var boss_hp := 0.0
@@ -407,6 +437,7 @@ func snapshot() -> Dictionary:
 		"wave":"汛段 %d/%d · %s" % [wave+1,SurvivalTide.CHAPTERS.size(),SurvivalTide.CHAPTERS[wave].name],
 		"boss_hp":boss_hp,"boss_max":boss_max,"shield":shield,
 		"build":stacks.duplicate(),"charged":capacitor_ready}
+	out.lan=linked()
 	if is_shooter():
 		out.merge(water.snapshot(),true)
 		out.overtime=tide.night()
@@ -433,6 +464,13 @@ func snapshot() -> Dictionary:
 			var relative:=m.body.position-hero.position
 			contacts.append([Vector2(relative.dot(right),-relative.dot(flat)),m.kind,m.altitude>0.01])
 		out.radar=contacts
+		if linked():
+			var allies:=[]
+			for id in coop.poses:
+				if id==coop.local_id() or not coop.roster.has(id): continue
+				var delta:Vector3=coop.poses[id][0]-hero.position
+				allies.append([Vector2(delta.dot(right),-delta.dot(flat)),coop.TINTS[coop.roster[id].slot-1],coop.down.has(id)])
+			out.allies=allies
 	else:
 		out.merge(rush.describe(self),true)
 		out.target_locked = lock_target()!=null
@@ -485,6 +523,7 @@ func acknowledge_mutation() -> void:
 	_offer_if_ready()
 
 func _offer_if_ready() -> void:
+	if linked() and (guest() or coop.draft or coop.paused): return
 	if is_shooter() and tide.crossing>=0.: return
 	if is_shooter() and running and water.works.relic.queue>0 and not tide.final_down:
 		var offers:Array=water.works.relic.hand(deck_rng)
@@ -556,13 +595,17 @@ func _physics_process(dt: float) -> void:
 		if guard.freeze > 0.0:
 			guard.freeze = maxf(0.0,guard.freeze-dt)
 			return
+	if linked() and (coop.paused or coop.draft): return
 	if is_shooter() and tide.crossing>=0.:
+		if guest(): return
 		tide.passage(self,dt)
 		return
 	clock += dt
 	phase += dt
 	wave = tide.chapter_at(clock) if is_shooter() else 0
-	if network!=null: network.stream(hero.position)
+	if network!=null:
+		if linked() and coop.hosting: network.stream_team(coop.positions())
+		else: network.stream(hero.position)
 	if is_shooter() and not practice:
 		if tide.crossing>=0.: return
 		if tide.final_down:
@@ -582,7 +625,10 @@ func _physics_process(dt: float) -> void:
 			return
 	evade.tick(self,dt)
 	if is_shooter():
-		water.tick(self,dt)
+		if not linked() or not coop.down.has(coop.local_id()): water.tick(self,dt)
+		else:
+			water.fx.tick(dt)
+			water.viz.tick(dt)
 		if tide.crossing>=0.: return
 		if tide.final_down:
 			_end(true)
@@ -594,7 +640,7 @@ func _physics_process(dt: float) -> void:
 		_tick_skills(dt)
 		_tick_blades(dt)
 	if practice and is_shooter(): return
-	_tick_mobs(dt)
+	if not guest(): _tick_mobs(dt)
 	if not running:
 		return
 	if is_shooter():
@@ -605,6 +651,9 @@ func _physics_process(dt: float) -> void:
 	if not running:
 		return
 	_tick_drops(dt)
+	if guest():
+		if tide.night() and is_instance_valid(tide.border): tide.boundary(self,dt)
+		return
 	_tick_spawning(dt)
 	_offer_if_ready()
 
@@ -960,6 +1009,7 @@ func _hit(mob: Mob, damage: float, impulse: Vector3, charge := true, heavy_strik
 
 func _finish_mob(mob: Mob, hit_dir: Vector3, charge: bool, heavy_strike: bool) -> void:
 	kills += 1
+	if linked() and coop.hosting: coop.death.rpc(tide.stage,mob.body.get_meta("spawn_id"),mob.body.position,mob.kind,mob.size,hit_dir)
 	var boss := not is_shooter() or mob.kind == 4
 	mob.body.hide()
 	EnemyWarning.clear(mob.body)
@@ -1139,6 +1189,7 @@ func skill_evades() -> bool:
 	return skill_id=="r" or (skill_id=="q" and p>=0.13 and p<=0.73) or (skill_id=="e" and p>=0.1 and p<=0.39)
 
 func _take_damage(amount: float, pierce_dodge: bool = false, toward_source := Vector3.ZERO, source=null) -> void:
+	if linked() and coop.down.has(coop.local_id()): return
 	if (is_shooter() and (tide.crossing>=0. or tide.final_down)) or duel.execution_target != null or invuln > 0 or grace_time > 0 or not running or skill_evades() or (evade.invincible() and not pierce_dodge):
 		return
 	invuln = 1.05 if is_shooter() else .72
@@ -1167,7 +1218,7 @@ func _take_damage(amount: float, pierce_dodge: bool = false, toward_source := Ve
 	struck.emit(toward_source, strength, absorbed)
 	feedback.emit("shield_hit" if absorbed else "hurt", strength)
 	if hp <= 0:
-		_end(false)
+		fallen()
 
 func _tick_spawning(dt: float) -> void:
 	if not is_shooter():
@@ -1193,6 +1244,8 @@ func _spawn_at(breed: int, pos: Vector3) -> Mob:
 			mob.speed*=float(spec[4])
 			mob.altitude=float(spec[5])
 			Fauna.decorate(mob,breed)
+		mob.body.set_meta("solo_life",mob.life)
+		if linked(): mob.life*=coop.factor(kind==4)
 		mob.hp = mob.life
 		mob.size = SurvivalTarget.fit(mob.body,kind,.88 if mob.altitude>0 else 1.0)
 		spawn_serial+=1
@@ -1227,8 +1280,12 @@ func _tick_mobs(dt: float) -> void:
 			mobs.remove_at(i)
 			if not is_shooter(): rush.cleared_boss(self)
 			continue
+		if is_shooter():
+			mix.tick(self,mob)
+			if mob.hp<=0.: continue
 		var previous:=mob.body.position
-		var delta := hero.position-mob.body.position
+		var prey:Vector3=coop.nearest(mob.body.position) if linked() else hero.position
+		var delta := prey-mob.body.position
 		if is_shooter(): delta.y=0
 		var distance := delta.length()
 		if network!=null and distance>54 and not (tide.night() and mob==tide.active_crown):
@@ -1254,8 +1311,8 @@ func _tick_mobs(dt: float) -> void:
 		if network!=null and clock>=mob.nav_update and mob.move.is_empty():
 			mob.nav_update=clock+.24+mob.phase*.025
 			var enemy_eye:=mob.body.position+Vector3.UP*1.1
-			mob.occluded=not water.solid(enemy_eye,hero.position+Vector3.UP*1.1).is_empty()
-			if mob.occluded: mob.detour=network.detour(mob.body.position,hero.position)
+			mob.occluded=not water.solid(enemy_eye,prey+Vector3.UP*1.1).is_empty()
+			if mob.occluded: mob.detour=network.detour(mob.body.position,prey)
 		mob.timer -= dt
 		if not is_shooter() and (duel.tick_opponent(self,mob,dt) or rush.observe(self,mob,dt)):
 			continue
@@ -1348,13 +1405,13 @@ func _wants_attack(mob: Mob, distance: float) -> bool:
 	if hp<max_hp*.35 or tide.active_crown!=null: slots=2
 	# A lingering wave or a volley already in flight still needs a dodge lane.
 	var live_pressure:=mini(2,hazards.waves.size()+hazards.jets.size()+int(shots.size()>=3))
-	return busy+live_pressure<slots
+	return busy+live_pressure<slots+(coop.roster.size()-1 if linked() else 0)
 
 func _begin_enemy_attack(mob: Mob) -> void:
 	mob.body.set_meta("seen_windup",0.0)
 	mob.origin = mob.body.position
 	if is_shooter(): mob.origin.y=0
-	mob.target = hero.position
+	mob.target = coop.nearest(mob.body.position) if linked() else hero.position
 	var distance := mob.origin.distance_to(mob.target)
 	mob.attack_dir = mob.origin.direction_to(mob.target) if distance > 0.002 else Vector3.FORWARD
 	if is_shooter():
@@ -1413,6 +1470,7 @@ func _show_enemy_beat(mob: Mob) -> void:
 		beat=beat.duplicate()
 		beat[EnemyMoves.REACH]=_body_reach(mob,beat)
 	EnemyWarning.show(mob.body,arena_content,center,mob.attack_dir,beat,travel)
+	if linked() and coop.hosting: coop.hostile.rpc(tide.stage,coop.world.beat_data(mob),false)
 
 func _advance_enemy(mob: Mob, dt: float) -> void:
 	var beats: Array = mob.move.beats
@@ -1432,6 +1490,7 @@ func _advance_enemy(mob: Mob, dt: float) -> void:
 		var beat: Array = beats[mob.beat_index]
 		EnemyWarning.clear(mob.body)
 		EnemyVisual.set_red(mob.body,false)
+		if linked() and coop.hosting: coop.hostile.rpc(tide.stage,coop.world.beat_data(mob),true)
 		var parried := _enemy_contact(mob,beat)
 		if not running or mob.move.is_empty(): return
 		mob.beat_index += 1
@@ -1501,6 +1560,7 @@ func stagger(mob: Mob, seconds: float) -> void:
 	mob.move = {}
 	mob.tell = 0.0
 	mob.beat_index = 0
+	if guest(): coop.control("stun",mob,Vector3.ZERO,seconds)
 	mob.stun = maxf(mob.stun,seconds)
 	mob.timer = maxf(mob.timer,seconds+0.22)
 	EnemyWarning.clear(mob.body)
@@ -1616,7 +1676,7 @@ func _tick_shots(dt: float) -> void:
 			return
 
 func _drop(pos: Vector3, value: float) -> void:
-	if drops.size() >= 70:
+	if drops.size() >= 70 and not guest():
 		var best_index := -1
 		var best_dist := INF
 		for i in drops.size():
@@ -1643,16 +1703,18 @@ func _drop(pos: Vector3, value: float) -> void:
 	body.position = pos+Vector3.UP*0.42
 	if value >= 6:
 		body.scale = Vector3.ONE*1.45
-	drops.append({"body":body,"value":value,"phase":rng.randf_range(0,TAU),"magnet":false,"floor_y":pos.y})
+	drop_serial+=1
+	drops.append({"uid":drop_serial,"body":body,"value":value,"phase":rng.randf_range(0,TAU),"magnet":false,"floor_y":pos.y})
 
 func _tick_drops(dt: float) -> void:
+	if linked() and coop.down.has(coop.local_id()): return
 	var radius := (5.2 if stacks.has("G0") else 3.8) if is_shooter() else 3.8 + 1.8*_rank("magnet")
 	var aim := hero.position+Vector3.UP*0.55
 	var before := xp
 	for i in range(drops.size()-1,-1,-1):
 		var drop := drops[i]
 		var body: Node3D = drop.body
-		if network!=null and body.position.distance_squared_to(aim)>78*78:
+		if not guest() and network!=null and body.position.distance_squared_to(coop.nearest(body.position) if linked() else aim)>78*78:
 			body.queue_free()
 			drops.remove_at(i)
 			continue
@@ -1665,6 +1727,11 @@ func _tick_drops(dt: float) -> void:
 			body.position.y = drop.floor_y + 0.43 + 0.08*sin(phase*4.0+float(drop.phase))
 			body.rotation.y += dt*1.9
 		if body.position.distance_squared_to(aim) < 0.56 and (not is_shooter() or water.accessible(hero.position,Vector3(body.position.x,drop.floor_y,body.position.z))):
+			if guest():
+				coop.collect.rpc_id(1,tide.stage,drop.uid)
+				body.queue_free()
+				drops.remove_at(i)
+				continue
 			if is_shooter(): water.pickup(int(drop.value))
 			xp += float(drop.value)*(1.0 if is_shooter() else 1.0+0.10*_rank("magnet"))
 			body.queue_free()

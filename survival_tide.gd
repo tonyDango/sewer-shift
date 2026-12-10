@@ -27,6 +27,7 @@ var pack_bag: Array = []
 var bag_chapter := -1
 var packet: Array = []
 var cursor := 0
+var packet_origin:=Vector3.ZERO
 var pivot:=Vector3.ZERO
 var axis:=0.0
 var last_pos:=Vector3.ZERO
@@ -182,9 +183,12 @@ func _place(fight,entry:int,slot:int) -> Vector3:
 	var spread:=float((slot+1)/2)*(1. if slot%2==1 else -1.)
 	var radius:float=ENTRY_RADIUS+fight.rng.randf_range(-2,3)
 	var camera:Camera3D=fight.hero.get_viewport().get_camera_3d()
+	if packet_origin.distance_squared_to(fight.hero.position)>100.:
+		camera=null
+		radius=39.
 	if camera!=null and camera.is_position_in_frustum(pivot+dir*radius+Vector3.UP*2.): radius=49.
 	var pos:Vector3=pivot+dir*radius+dir.cross(Vector3.UP)*spread*1.8
-	if pos.distance_squared_to(fight.hero.position)<400: pos=fight.hero.position+dir*radius
+	if pos.distance_squared_to(packet_origin)<400: pos=packet_origin+dir*radius
 	if fight.network==null: return fight._bound(pos,fight.LIMIT-1.5)
 	pos=fight.network.clearance(pos,1.4)
 	if camera!=null and camera.is_position_in_frustum(pos+Vector3.UP*2.) and fight.water.solid(camera.global_position,pos+Vector3.UP*2.).is_empty():
@@ -193,9 +197,9 @@ func _place(fight,entry:int,slot:int) -> Vector3:
 		var required:float=camera.environment.fog_depth_end+3.5 if camera.environment!=null else 47.
 		if depth<required:
 			pos=fight.network.clearance(pos-camera.global_basis.z*(required-depth+5.),1.4)
-	if pos.distance_squared_to(fight.hero.position)>52.*52. and camera!=null:
+	if pos.distance_squared_to(packet_origin)>52.*52. and camera!=null:
 		var behind:=Vector3(camera.global_basis.z.x,0,camera.global_basis.z.z).normalized()
-		pos=fight.network.clearance(fight.hero.position+behind.rotated(Vector3.UP,.55 if slot%2==0 else -.55)*33.,1.4)
+		pos=fight.network.clearance(packet_origin+behind.rotated(Vector3.UP,.55 if slot%2==0 else -.55)*33.,1.4)
 	return pos
 
 func boss_title() -> String:
@@ -235,6 +239,7 @@ func tick(fight, dt: float) -> void:
 	var recovering := fmod(fight.clock-started_at,42.0) >= 32.0
 	var cap := int(chapter.cap) - (4 if recovering else 0)
 	if night(): cap=5+stage
+	if fight.linked(): cap=roundi(cap*(1.+.24*(fight.coop.roster.size()-1)))
 	countdown -= dt
 	if cursor >= packet.size() and countdown <= 0.0:
 		var packs: Array = chapter.packs
@@ -250,7 +255,11 @@ func tick(fight, dt: float) -> void:
 		if fight.hp < fight.max_hp*.22:
 			packet=packet.slice(0,maxi(2,packet.size()-1))
 		axis=fight.rng.randf_range(-PI,PI)
-		pivot=fight.hero.position+travel_heading*3.
+		packet_origin=fight.hero.position
+		if fight.linked() and not night():
+			var party:Array=fight.coop.positions(true)
+			packet_origin=party[packet_index%party.size()]
+		pivot=packet_origin+travel_heading*3.
 		primary = _choose_entry(fight,false)
 		flank = _choose_entry(fight,true)
 		split = fight.wave > 0 and packet_index%3 != 0 and not recovering
@@ -259,7 +268,7 @@ func tick(fight, dt: float) -> void:
 		next_body = 0.0
 		if night(): packet=packet.slice(0,1)
 		elif recovering: packet=packet.slice(0,2)
-		countdown = float(chapter.interval)*(3.4 if night() else (1.55 if recovering else 1.0))
+		countdown = float(chapter.interval)/(1.+.20*(fight.coop.roster.size()-1) if fight.linked() else 1.)*(3.4 if night() else (1.55 if recovering else 1.0))
 	if cursor >= packet.size(): return
 	next_body -= dt
 	if next_body > 0.0: return
@@ -269,7 +278,8 @@ func tick(fight, dt: float) -> void:
 		return
 	var entry := flank if split and cursor%2 == 1 else primary
 	var pos := _place(fight,entry,cursor/2 if split else cursor)
-	if pos.distance_squared_to(fight.hero.position) >= SAFE_DISTANCE*SAFE_DISTANCE:
+	var nearest:Vector3=fight.coop.nearest(pos) if fight.linked() else fight.hero.position
+	if pos.distance_squared_to(nearest) >= SAFE_DISTANCE*SAFE_DISTANCE:
 		var breed:=int(packet[cursor])
 		var alive:=0
 		for m in fight.mobs:

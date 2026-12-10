@@ -52,7 +52,7 @@ func show_pause() -> void:
 	items.append(u.button(p, Rect2(34, 252, 352, 46), "操作速查", func(): u._show_help("pause"), "line", 19))
 	items.append(u.button(p, Rect2(34, 304, 352, 46), "设置", func(): u._show_settings("pause"), "line", 19))
 	u.rule(p, Rect2(34, 364, 352, 10), false)
-	items.append(u.button(p, Rect2(34, 386, 352, 46), "重来", func(): u._confirm_leave(true), "line", 19))
+	items.append(u.button(p, Rect2(34, 386, 352, 46), "重新组队" if u.latest.get("lan",false) else "重来", func(): u._confirm_leave(true), "line", 19))
 	items.append(u.button(p, Rect2(34, 438, 352, 46), "回主菜单", func(): u._confirm_leave(false), "line", 19))
 	if not rush:
 		_loadout(p, Rect2(34, 520, 352, 70))
@@ -77,13 +77,14 @@ func _loadout(p: Control, r: Rect2) -> void:
 func confirm_leave(again: bool) -> void:
 	u._clear("confirm", 0.62)
 	var p: Control = u.panel(u.stage, Rect2(440, 238, 400, 230))
-	u.title(p, Rect2(34, 26, 332, 44), "重来这一局？" if again else "回主菜单？", 28)
-	u._label(p, Rect2(34, 78, 332, 26), "本局进度不保留。", 16, Style.DIM)
+	var action:="重新组队" if again and u.latest.get("lan",false) else "重来" if again else "回主菜单"
+	u.title(p, Rect2(34, 26, 332, 44), action+"？", 28)
+	u._label(p, Rect2(34, 78, 332, 26), "将离开房间。房主离开会结束本局。" if u.latest.get("lan",false) else "本局进度不保留。", 16, Style.DIM)
 	var safe: Button = u.button(p, Rect2(34, 140, 150, 50), "继续", func(): u.resume_requested.emit(), "plate", 20)
 	var leave := func():
 		if again: u.restart_requested.emit()
 		else: u.menu_requested.emit()
-	var go: Button = u.button(p, Rect2(206, 144, 160, 44), "重来" if again else "回主菜单", leave, "line", 19)
+	var go: Button = u.button(p, Rect2(206, 144, 160, 44), action, leave, "line", 19)
 	u.focus_loop([safe, go])
 	safe.grab_focus()
 
@@ -156,7 +157,8 @@ func prepare(selected: String,launch: Callable,practice_menu:=false) -> void:
 		var start:Button=u.button(u.stage,Rect2(888,563,285,68),"开闸出勤",launch,"plate",26)
 		var practice:Button=u.button(u.stage,Rect2(616,574,214,50),"去试射台",prepare.bind(selected,launch,true),"line",20)
 		var back:Button=u.button(u.stage,Rect2(80,574,155,50),"返回",u.menu_requested.emit,"line",20)
-		u.focus_loop([start,practice,back])
+		var room:Button=u.button(u.stage,Rect2(326,574,236,50),"局域网联机",u.lan_requested.emit,"line",20)
+		u.focus_loop([start,room,practice,back])
 		start.grab_focus()
 		return
 	u.title(u.stage,Rect2(74,55,600,66),"试射台",43)
@@ -343,7 +345,7 @@ func show_result(won: bool, s: Dictionary) -> void:
 		u._label(p, Rect2(34, 404, 552, 24), line, 14, Style.DIM)
 	if not rush:
 		_loadout(p, Rect2(34, 446, 552, 30))
-	var again: Button = u.button(p, Rect2(34, 552, 180, 52), "再战", func(): u.restart_requested.emit(), "plate", 22)
+	var again: Button = u.button(p, Rect2(34, 552, 180, 52), "重新组队" if u.latest.get("lan",false) else "再战", func(): u.restart_requested.emit(), "plate", 22)
 	again.name = "Again"
 	var home: Button = u.button(p, Rect2(240, 556, 180, 44), "回主菜单", func(): u.menu_requested.emit(), "line", 19)
 	u.focus_loop([again, home])

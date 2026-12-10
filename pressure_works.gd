@@ -199,6 +199,7 @@ func _pulse(w,e:Dictionary,a:Vector3,d:Vector3,hero:Vector3,r:float) -> void:
 				impact(w,e,w.nearby(origin,wide),150)
 		"cyclone":
 			for m in w.nearby(origin,11.5*r):
+				if w.f.guest(): w.f.coop.control("vortex",m,e.at,.34)
 				m.vortex_center=e.at
 				m.vortex_until=w.f.clock+.34
 				if m.kind!=4: w.f.stagger(m,.38)

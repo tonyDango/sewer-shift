@@ -89,6 +89,7 @@ func dash_trail(from: Vector3,to: Vector3,back: bool) -> void:
 
 func pull(m,at: Vector3,dist: float) -> void:
 	if m.kind==4: return
+	if f.guest(): f.coop.control("pull",m,at,dist)
 	var start: Vector3=m.body.position
 	if m.altitude>0: at.y=start.y
 	var to:=start.move_toward(at,dist*(.45 if m.kind in [2,6] else 1.0))
