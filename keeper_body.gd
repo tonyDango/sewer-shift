@@ -13,7 +13,7 @@ const Head = preload("res://portrait_head.gd")
 const HEAD_PIVOT := Vector3(0,2.137,.006)
 const HEAD_SCALE := .90216
 const NECK_TAPER := .84
-const Uniform = preload("res://character/keeper_uniform.glb")
+const Uniform = preload("res://character/shift_uniform.glb")
 const SKIN = Color("#be8f74")
 const SHIRT = Color("#dedfdf")
 const HEM = Color("#cfd0cd")
@@ -440,31 +440,13 @@ static func make_hero(accent: Color = Color("#36d9bd")) -> Node3D:
 	var chest_pivot := _joint(rig,"TorsoPivot",Vector3(0,1.33,0))
 	var trunk := _joint(chest_pivot,"UpperBody",Vector3(0,-1.33,0))
 	var cloth_pose := _shirt(trunk)
-	var neckline := [
-		Vector4(2.044, 0.128, 0.11800, -0.02800),
-		Vector4(2.065, 0.130, 0.12250, -0.02650),
-		Vector4(2.079, 0.120, 0.11900, -0.03400),
-		Vector4(2.096, 0.112, 0.11500, -0.04200),
-		Vector4(2.116, 0.106, 0.10850, -0.05150),
-		Vector4(2.136, 0.104, 0.10450, -0.05850),
-		Vector4(2.152, 0.105, 0.10125, -0.06225),
-		Vector4(2.170, 0.107, 0.09850, -0.06450),
-		Vector4(2.184, 0.108, 0.09850, -0.06650),
-		Vector4(2.197, 0.105, 0.09500, -0.06800),
-		Vector4(2.215, 0.093, 0.08450, -0.07050),
-		Vector4(2.239, 0.073, 0.06550, -0.06950)]
-	var neck := _loft(trunk,"AnatomicalNeck",neckline,SKIN,"neck",1.0,60)
-	var neck_skin := _skin().duplicate() as ShaderMaterial
-	neck_skin.set_shader_parameter("nape",true)
-	neck_skin.set_shader_parameter("portrait_socket", Vector4(HEAD_PIVOT.x,HEAD_PIVOT.y,HEAD_PIVOT.z,HEAD_SCALE))
-	neck_skin.set_shader_parameter("clipper",preload("res://character/clipper_albedo.png"))
-	neck_skin.set_shader_parameter("keeper_pigment",preload("res://character/keeper_dermis.png"))
-	neck.material_override = neck_skin
 	var socket := _joint(trunk,"HeadSocket",HEAD_PIVOT)
 	socket.scale = Vector3.ONE*HEAD_SCALE
 	socket.set_script(preload("res://character/neck_socket.gd"))
-	socket.set("neck_skin",neck_skin)
-	socket.add_child(Head.make_head())
+	var portrait := Head.make_head()
+	socket.add_child(portrait)
+	var face := portrait.find_child("KeeperPortrait", true, false) as MeshInstance3D
+	socket.set("neck_skin", face.material_override)
 	var seat := [Vector4(1.098,0.015,0.031,0.001),Vector4(1.108,0.071,0.052,0.001),
 		Vector4(1.124,0.151,0.076,-0.001),Vector4(1.145,0.205,0.093,-0.002),Vector4(1.170,0.252,0.112,-0.006),
 		Vector4(1.209,0.277,0.143,-0.008),Vector4(1.263,0.282,0.155,-0.009),Vector4(1.32,0.274,0.147,-0.007),Vector4(1.346,0.266,0.145,-0.005)]

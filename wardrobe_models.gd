@@ -8,7 +8,6 @@ const LEG_SOCKETS := ["Hip", "Knee", "Ankle"]
 # Cache only outfits that have been tried on. Their immutable meshes and PBR
 # materials can be shared by the menu mannequin, player, and first-person arms.
 static var patterns: Dictionary = {}
-static var capped_groom: ShaderMaterial
 static var shoe_materials: Dictionary = {}
 
 static func _pattern(id: String) -> Dictionary:
@@ -76,18 +75,10 @@ static func apply(model: Node3D, id: String) -> void:
 	var upper: Node3D = model.get_meta("upper")
 	var tee := upper.get_node("CottonTee") as MeshInstance3D
 	var head: Node3D = model.get_meta("head_socket")
-	var hair := head.get_node("Portrait/CombedShortHair") as MeshInstance3D
-	if not hair.has_meta("uncapped"):
-		hair.set_meta("uncapped",hair.material_override)
-	var loose: ShaderMaterial = hair.get_meta("uncapped")
-	if pieces.has("Headwear") and id not in ["ronin","festival"]:
-		if capped_groom == null:
-			capped_groom = loose.duplicate() as ShaderMaterial
-			capped_groom.set_shader_parameter("under_crown",true)
-		hair.material_override = capped_groom
-	else:
-		hair.material_override = loose
-	_attach(head,pieces.get("Headwear"),head.get_node("Portrait/FittedFace"))
+	var portrait := head.get_node("Portrait").find_child("KeeperPortrait", true, false) as MeshInstance3D
+	var pigment := portrait.material_override as ShaderMaterial
+	pigment.set_shader_parameter("under_crown", pieces.has("Headwear") and id not in ["ronin", "festival"])
+	_attach(head, pieces.get("Headwear"), portrait)
 	tee.visible = original
 	_attach(upper,pieces.get("Body"),tee)
 	apply_arms(model.get_meta("arms"), id)
