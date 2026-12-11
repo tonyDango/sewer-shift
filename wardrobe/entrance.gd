@@ -107,7 +107,7 @@ func _hand_mark(mark: String, side: float) -> Vector4:
 		var head: Node3D = figure.get_meta("head_socket")
 		var point := Vector3(.112*side,.144,.123)
 		if mark=="brim":
-			point = Vector3((.185 if id=="frontier" else .147)*side,.257,.115)
+			point = Vector3(.195*side,.269,.154) if id=="frontier" else Vector3(.156*side,.269,.155)
 		var tip := upper.to_local(head.to_global(point))
 		return Vector4(tip.x+.154*side,tip.y+.002,tip.z+.010,-90*side)
 	var mark_data: Vector4 = HAND[mark]

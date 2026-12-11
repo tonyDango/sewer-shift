@@ -64,7 +64,7 @@ func run() -> void:
 			sample(1.91)
 			var palm: Node3D = game.mannequin.get_meta("arms")[1][2]
 			var head: Node3D = game.mannequin.get_meta("head_socket")
-			check(palm.to_global(Vector3(0,-.154,0)).distance_to(head.to_global(Vector3(.147,.257,.115)))<.045,"Detective's fingers should meet his brim")
+			check(palm.to_global(Vector3(0,-.154,0)).distance_to(head.to_global(Vector3(.156,.269,.155)))<.045,"Detective's fingers should meet his brim")
 		if id=="frontier":
 			sample(.60)
 			var seat: Node3D = entrance.props.horse

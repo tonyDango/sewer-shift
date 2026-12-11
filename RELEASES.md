@@ -33,6 +33,7 @@
 | [v4.5](https://github.com/tonyDango/sewer-shift/releases/tag/v4.5) | 同渠出勤。水枪生存支持 2–4 人局域网合作、独立构筑、按人数调整难度、救援和十种元素反应，新增伤害跳字。 | 从本版源码导出 |
 | [v4.6](https://github.com/tonyDango/sewer-shift/releases/tag/v4.6) | 主角按新的正、侧、背三视图重建。眼镜改为独立镜架，耳前、后颈与领口共用连续贴图。生存、连战和更衣室使用同一套模型。 | 从本版源码导出 |
 | [v4.7](https://github.com/tonyDango/sewer-shift/releases/tag/v4.7) | 主角面容精修。按同镜位正脸和侧脸重绘眼周、唇线与上排牙齿，重新拟合脸颊、耳垂和镜腿，镜片加入轻微镀膜反光。 | Windows x86-64 试玩版 |
+| [v4.8](https://github.com/tonyDango/sewer-shift/releases/tag/v4.8) | 参考真人照片和六张斜角图重建颅顶、颊面、双眼和耳廓，调整眼镜间隙，皮肤和发纹固定在模型表面。十一套帽子和头巾按新头围重裁，侦探和牛仔的扶帽动作随帽檐调整。 | Windows x86-64 试玩版 |
 
 ## 两个含有不同构建的版本
 

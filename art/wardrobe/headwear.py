@@ -2,6 +2,7 @@
 
 from math import cos, sin, pi, tau
 import numpy as np
+from portrait_fit import fit
 
 SHELL, SECOND, BAND, LINING, METAL, IVORY = (
     "shell",
@@ -264,4 +265,5 @@ def make(g, style):
         g.ellipsoid(BAND, (0, 0.395, Z), (0.012, 0.007, 0.012))
         if style == "signal":
             g.box(BAND, (0, 0.298, 0.12), (0.062, 0.019, 0.008))
+    fit(g, style)
     g.joint = "Body"
