@@ -4,7 +4,7 @@
 
 七号泵站正在倒灌。栈道下钻出会抡钳的 💩，管道顶上还有东西在飞。一把滋水枪，两根马桶搋子，两种截然不同的下井方式。
 
-**[下载 Windows 64 位试玩版 · v4.6](https://github.com/tonyDango/sewer-shift/releases/download/v4.6/SewerShift-v4.6-windows-x86_64.zip)**　·　[历代版本](RELEASES.md)
+**[下载 Windows 64 位试玩版 · v4.7](https://github.com/tonyDango/sewer-shift/releases/download/v4.7/SewerShift-v4.7-windows-x86_64.zip)**　·　[历代版本](RELEASES.md)
 
 解压 ZIP，双击 `SewerShift.exe` 即可开玩。打开游戏就站在七号泵站的夜班控制台旁，在分流指示牌上直接选模式。
 
