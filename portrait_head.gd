@@ -25,6 +25,8 @@ static func make_head() -> Node3D:
 		var finish := ShaderMaterial.new()
 		if part == "Eyes":
 			finish.shader = preload("res://character/cornea.gdshader")
+			var film := mesh.mesh.surface_get_material(0) as StandardMaterial3D
+			finish.set_shader_parameter("pigment", film.albedo_texture)
 		else:
 			finish.shader = preload("res://character/groom.gdshader")
 			finish.set_shader_parameter("brow", part == "Brows")

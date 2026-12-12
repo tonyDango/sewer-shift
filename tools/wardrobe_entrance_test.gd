@@ -45,7 +45,10 @@ func run() -> void:
 	for part in ["Eyes", "LidRoll", "KeeperPortrait", "Crop", "Brows", "PadPair", "Hinge"]:
 		var piece := portrait.find_child(part,true,false) as MeshInstance3D
 		check(piece != null and piece.material_override != null, "Missing portrait part " + part)
-		if piece != null and part in ["LidRoll", "Crop", "Brows"]:
+		if piece != null and part in ["Eyes", "LidRoll", "Crop", "Brows", "KeeperPortrait"]:
+			if part == "Eyes" or part == "LidRoll":
+				var film := (piece.material_override as ShaderMaterial).get_shader_parameter("pigment") as Texture2D
+				check(film != null and film.get_width() >= 3072, "Missing portrait texture on " + part)
 			var fmt: int = (piece.mesh as ArrayMesh).surface_get_format(0)
 			check((fmt & Mesh.ARRAY_FORMAT_TEX_UV2) != 0, "Secondary UVs missing on " + part)
 	check(entrance.id==worn,"Opening should cue the worn skin")

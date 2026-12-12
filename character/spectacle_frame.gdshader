@@ -1,6 +1,6 @@
 shader_type spatial;
 uniform vec4 graphite : source_color = vec4(0.118, 0.108, 0.115, 1.0);
-uniform vec4 lower_rim : source_color = vec4(0.28, 0.26, 0.26, 1.0);
+uniform vec4 lower_rim : source_color = vec4(0.219, 0.204, 0.202, 1.0);
 varying float graphite_weight;
 
 void vertex() {

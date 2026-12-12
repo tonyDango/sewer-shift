@@ -526,15 +526,15 @@ static func inspect_pose(model: Node3D, phase: float) -> void:
 		var s := float(i*2-1)
 		var arm: Array = model.get_meta("arms")[i]
 		var shoulder: Node3D = arm[0]
-		shoulder.rotation = Vector3(.03+breath*.004,.025*s,.205*s)
-		arm[1].rotation = Vector3(-.132,0.0,-.118*s)
-		arm[2].rotation = Vector3(.052,-.16*s,-.045*s)
+		shoulder.rotation = Vector3(.043+breath*.004,.037*s,.175*s)
+		arm[1].rotation = Vector3(-.188,0.0,-.161*s)
+		arm[2].rotation = Vector3(.065,-.28*s,-.036*s)
 		var pin := shoulder.transform.affine_inverse()*Transform3D(Basis.IDENTITY,shoulder.position)
 		arm[4].set_shader_parameter("joint_correction",pin)
 		var leg: Array = model.get_meta("legs")[i]
-		leg[0].rotation = Vector3(.021+s*.008,.055*s,.009*s)
+		leg[0].rotation = Vector3(.023+s*.009,.123*s,.022*s)
 		leg[1].rotation = Vector3(-.030,0.0,0.0)
-		leg[2].rotation = Vector3(.012,0.015*s,0.0)
+		leg[2].rotation = Vector3(.012,0.043*s,0.0)
 		var knee: Node3D = leg[1]
 		var following := knee.transform*Transform3D(Basis.IDENTITY,-knee.position)
 		leg[3].set_shader_parameter("joint_correction",following)

@@ -31,6 +31,8 @@ Windows 游戏程序嵌入 Godot Engine。引擎采用 MIT 许可。Copyright ©
 
 ## 人物模型
 
+v5.2 沿用项目原有的人物设定和 v5.1 网格，依据头部三视图和斜角参考重新拟合主角，在 Godot 中烘焙静态 UV 贴图。源码附有 Blender 工作文件和制作脚本，作为输入的原始人像与设定图不在公开包内。
+
 v5.1 在 v5.0 多角度人像贴图和既有造型的基础上，用 Blender 重建面部曲面、眼睑、角膜、眉发、眼镜配件与常服细节。制作脚本和可编辑网格随源码提供，照片原件不随包分发。
 
 v4.6 主角采用项目实拍参考衍生的三视图。制作时将校准后的参考图与 PSHuman 输出的六视角色彩及法线配准，在本地重建、修形和烘焙，独立制作镜架。高精度母模位于 `art/keeper-pshuman.glb`。PSHuman 由 Peng Li 等作者开发，使用了其公开的六视角模型权重。[项目与作者](https://github.com/pengHTYX/PSHuman) · [权重及 CC BY 4.0 许可](https://huggingface.co/pengHTYX/PSHuman_Unclip_768_6views) · [制作所用的 Space](https://huggingface.co/spaces/jonasgk/PSHuman-120)

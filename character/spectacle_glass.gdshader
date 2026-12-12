@@ -11,5 +11,5 @@ void fragment() {
 	vec2 offset = (lens_position.xy - glint_center) / vec2(0.038, 0.014);
 	float coating = exp(-dot(offset, offset)) * (1.0 - grazing);
 	ALBEDO = mix(vec3(0.56, 0.65, 0.70), vec3(0.47, 0.42, 0.70), coating);
-	ALPHA = 0.014 + 0.091 * grazing + 0.185 * coating;
+	ALPHA = 0.014 + 0.091 * grazing + 0.092 * coating;
 }
