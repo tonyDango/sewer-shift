@@ -2,22 +2,11 @@ shader_type spatial;
 render_mode unshaded, cull_back, depth_prepass_alpha, shadows_disabled;
 
 uniform float dissolve = 0.0;
-uniform bool is_cloth = false;
-uniform vec2 blend_zone = vec2(1.1,1.75);
-uniform mat4 joint_correction;
-uniform int cut = 0;
-uniform float sleeve_side = 1.0;
 varying vec3 world_p;
 float field(vec3 p) {
 	return .5 + .23*sin(p.y*12.9+p.z*7.1+sin(p.x*9.3)) + .15*sin(p.x*18.2-p.y*8.1+p.z*5.1) + .11*cos(p.x*11.0+p.y*16.8);
 }
 void vertex() {
-	if (is_cloth) {
-		float w = 1.0-smoothstep(blend_zone.x,blend_zone.y,VERTEX.y);
-		if (cut==2) w=(1.0-w)*mix(.24,1.,1.-smoothstep(-.072,.054,VERTEX.x*sleeve_side));
-		VERTEX = mix(VERTEX,(joint_correction*vec4(VERTEX,1.)).xyz,w);
-		NORMAL = normalize(mix(NORMAL,mat3(joint_correction)*NORMAL,w));
-	}
 	world_p = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 }
 void fragment() {

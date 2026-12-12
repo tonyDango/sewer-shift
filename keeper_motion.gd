@@ -234,10 +234,6 @@ static func animate(model: Node3D,phase: float,move: float,progress: float,stage
 	if action=="r" and sampler_time<0.36:
 		var closeup := smoothstep(0.0,0.10,sampler_time)*(1.0-smoothstep(0.26,0.36,sampler_time))
 		head.rotation_degrees += Vector3(9,18,-2)*closeup - Vector3(16,0,0)*smoothstep(0.16,0.195,sampler_time)*closeup
-	var upper_body := model.get_meta("upper") as Node3D
-	var hem_transform := (chest.transform*upper_body.transform).affine_inverse()
-	for cloth in model.get_meta("garment"):
-		cloth.set_shader_parameter("joint_correction",hem_transform)
 	for j in 2:
 		var s := -1.0 if j==0 else 1.0
 		var wrist_target: Vector3 = pose[j*2]
@@ -274,7 +270,5 @@ static func animate(model: Node3D,phase: float,move: float,progress: float,stage
 		elif active:
 			foot_target += _footwork(stage,s,sampler_time)
 		var shank := _bend_chain(hip,knee,foot,foot_target-offset-hip.position,Vector3(s*0.13,0.04,1.0))
-		var following := knee.transform*Transform3D(Basis.IDENTITY,-knee.position)
-		(legs[j][3] as ShaderMaterial).set_shader_parameter("joint_correction",following)
 		var roll := sin(cycle)*s*gait*0.12 + jump*0.12
 		foot.basis = shank.inverse()*Basis(Vector3.RIGHT,roll)

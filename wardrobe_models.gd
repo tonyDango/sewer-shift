@@ -1,133 +1,68 @@
 extends RefCounted
 
 const Catalog = preload("res://wardrobe_catalog.gd")
-const Body = preload("res://keeper_body.gd")
+const Driver = preload("res://character/keeper_rig.gd")
 const ATTACHMENT := &"WardrobeCut"
-const LEG_SOCKETS := ["Hip", "Knee", "Ankle"]
-
-# Cache only outfits that have been tried on. Their immutable meshes and PBR
-# materials can be shared by the menu mannequin, player, and first-person arms.
+static var cloth: ShaderMaterial
+# A small cache allows the player, menu and first-person arms to share mesh
+# resources. Retain only a few recently tried-on sets on low-memory machines.
 static var patterns: Dictionary = {}
-static var shoe_materials: Dictionary = {}
 
-static func _pattern(id: String) -> Dictionary:
-	if id == Catalog.DEFAULT_ID:
-		return {}
-	if not patterns.has(id):
-		var scene := load("res://character/outfits/%s.glb" % id) as PackedScene
-		if not scene:
-			return {}
-		var source := scene.instantiate()
-		var segments := {}
-		for part: MeshInstance3D in source.find_children("*", "MeshInstance3D", true, false):
-			segments[String(part.name)] = part.mesh
-		source.free()
-		patterns[id] = segments
-	return patterns[id]
+static func material() -> ShaderMaterial:
+	if cloth == null:
+		cloth = ShaderMaterial.new()
+		cloth.shader = preload("res://character/atelier.gdshader")
+		cloth.set_shader_parameter("cotton",preload("res://character/cotton_fabric.png"))
+		cloth.set_shader_parameter("twill",preload("res://character/twill_fabric.png"))
+		cloth.set_shader_parameter("emblem",preload("res://character/keeper_chest_ink.png"))
+		cloth.set_shader_parameter("dermis",preload("res://character/keeper_skin_detail.png"))
+		cloth.set_shader_parameter("fibre",preload("res://character/outfits/fibre.png"))
+	return cloth
 
-static func _attach(parent: Node3D, mesh: Mesh, reference: MeshInstance3D) -> void:
-	var garment := parent.get_node_or_null(NodePath(String(ATTACHMENT))) as MeshInstance3D
-	if mesh == null:
-		if garment != null:
-			garment.free()
-		return
-	if garment == null:
-		garment = MeshInstance3D.new()
-		garment.name = ATTACHMENT
-		parent.add_child(garment)
-	else:
-		for slot in garment.get_surface_override_material_count():
-			garment.set_surface_override_material(slot, null)
-	garment.layers = reference.layers
-	garment.cast_shadow = reference.cast_shadow
-	garment.mesh = mesh
-
-static func _pants_color(outfit: Dictionary) -> Color:
-	match outfit.id:
-		"relay", "festival", "regent", "diver":
-			return Color(outfit.primary).darkened(0.13)
-		"pilot":
-			return Color("#A68D67")
-		_:
-			return Color(outfit.secondary)
-
-static func _shoe(node: MeshInstance3D, id: String, color: Color) -> void:
-	if not node.has_meta("original_shoe"):
-		node.set_meta("original_shoe", node.material_override)
-	var base := node.get_meta("original_shoe") as ShaderMaterial
-	if id == Catalog.DEFAULT_ID:
-		node.material_override = base
-		return
-	var key := "%s:%s" % [base.get_instance_id(), color.to_html()]
-	if not shoe_materials.has(key):
-		var dyed := base.duplicate() as ShaderMaterial
-		dyed.set_shader_parameter("dye",color)
-		shoe_materials[key] = dyed
-	node.material_override = shoe_materials[key]
-
-static func apply(model: Node3D, id: String) -> void:
-	var outfit := Catalog.find_outfit(id)
-	id = outfit.id
+static func apply(model: Node3D, id: String, fp_arms: Array = []) -> void:
+	id = Catalog.find_outfit(id).id
 	if model.get_meta("outfit_id","") == id:
 		return
-	var pieces := _pattern(id)
-	var original := pieces.is_empty()
-	var upper: Node3D = model.get_meta("upper")
-	var tee := upper.get_node("CottonTee") as MeshInstance3D
-	var head: Node3D = model.get_meta("head_socket")
-	var portrait := head.get_node("Portrait").find_child("KeeperPortrait", true, false) as MeshInstance3D
-	var pigment := portrait.material_override as ShaderMaterial
-	var band := id in ["ronin", "festival"]
-	pigment.set_shader_parameter("under_crown", pieces.has("Headwear") and not band)
-	pigment.set_shader_parameter("under_band", band)
-	# A fitted cap compresses the loose cut down to its scalp layer.
-	var crop := head.get_node("Portrait").find_child("Crop", true, false) as MeshInstance3D
-	crop.visible = not pieces.has("Headwear")
-	_attach(head, pieces.get("Headwear"), portrait)
-	tee.visible = original
-	_attach(upper,pieces.get("Body"),tee)
-	apply_arms(model.get_meta("arms"), id)
-	var dye := Body.TROUSER if original else _pants_color(outfit)
-	var cargo_legs := original or id in ["pilot", "rescue", "polar", "signal"]
-	var gusset: MeshInstance3D = model.get_meta("rig").get_node("TrouserGusset")
-	(gusset.material_override as ShaderMaterial).set_shader_parameter("dye", dye)
-	var legs: Array = model.get_meta("legs")
-	for i in legs.size():
-		var leg: Array = legs[i]
-		var side := "L" if i == 0 else "R"
-		var trousers := leg[0].get_node("ArticulatedTrouserLeg") as MeshInstance3D
-		var cuff := leg[1].get_node("TrouserTurnup") as MeshInstance3D
-		trousers.visible = cargo_legs
-		cuff.visible = cargo_legs
-		(leg[3] as ShaderMaterial).set_shader_parameter("dye",dye)
-		(cuff.material_override as ShaderMaterial).set_shader_parameter("dye",dye)
-		for j in LEG_SOCKETS.size():
-			_attach(leg[j],pieces.get(LEG_SOCKETS[j]+side),trousers)
-		if not cargo_legs:
-			# Base and custom trousers share this character's knee correction.
-			var tailored := leg[0].get_node("WardrobeCut") as MeshInstance3D
-			for slot in tailored.mesh.get_surface_count():
-				if tailored.mesh.surface_get_material(slot).resource_name == "pants":
-					tailored.set_surface_override_material(slot, leg[3])
-		var ankle: Node3D = leg[2]
-		var trainer_visible := not pieces.has("Ankle"+side)
-		for item in ankle.get_children():
-			if item is MeshInstance3D and item.name != ATTACHMENT:
-				item.visible = trainer_visible
-		for name in ["MeshRunnerUpper","SuedeToeGuard","RearSuedeCounter","QuarterOverlay","HeelStabilizer"]:
-			var shade := dye.darkened(0.31) if name=="MeshRunnerUpper" else Color(outfit.secondary).darkened(0.19)
-			if name=="QuarterOverlay":
-				shade = Color(outfit.trim).darkened(0.12)
-			_shoe(ankle.get_node(name), id, shade)
+	if not patterns.has(id):
+		var pattern := load("res://character/outfits/%s.glb" % id) as PackedScene
+		if pattern==null: return
+		if patterns.size()>=4: patterns.erase(patterns.keys()[0])
+		patterns[id]=pattern
+	var source: Node3D = patterns[id].instantiate()
+	var hat := source.get_node_or_null("Headwear") as MeshInstance3D
+	var fp := not fp_arms.is_empty()
+	var parent: Node3D = model if fp else model.get_meta("rig")
+	var previous := parent.get_node_or_null("FittedBody")
+	var layer := 1
+	if fp:
+		source.get_node("Skeleton3D/Foundation").free()
+		if hat: hat.free()
+		layer = fp_arms[0][3][0].layers
+	else:
+		var head: Node3D = model.get_meta("head_socket")
+		var portrait := head.get_node("Portrait").find_child("KeeperPortrait",true,false) as MeshInstance3D
+		var pigment := portrait.material_override as ShaderMaterial
+		var band := id in ["ronin","festival"]
+		pigment.set_shader_parameter("under_crown",hat!=null and not band)
+		pigment.set_shader_parameter("under_band",band)
+		var crop := head.get_node("Portrait").find_child("Crop",true,false) as MeshInstance3D
+		crop.visible = hat==null
+		layer = portrait.layers
+		var old := head.get_node_or_null(NodePath(String(ATTACHMENT)))
+		if old: old.free()
+		if hat:
+			hat.owner=null
+			hat.name=ATTACHMENT
+			hat.reparent(head,false)
+			hat.layers=layer
+			hat.material_override=material()
+	for part: MeshInstance3D in source.find_children("*","MeshInstance3D",true,false):
+		part.layers=layer
+		part.material_override=material()
+		part.extra_cull_margin=1.55
+		if fp: part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if previous: previous.free()
+	var rig := Driver.new()
+	rig.bind(source,model,fp_arms)
+	parent.add_child(rig)
 	model.set_meta("outfit_id",id)
-
-static func apply_arms(arms: Array, id: String) -> void:
-	var pieces := _pattern(Catalog.find_outfit(id).id)
-	for arm: Array in arms:
-		var sleeve := arm[0].get_node("DropShoulderSleeve") as MeshInstance3D
-		var forearm := arm[1].get_node("Forearm") as MeshInstance3D
-		var side := "L" if float(arm[4].get_shader_parameter("sleeve_side")) < 0 else "R"
-		sleeve.visible = pieces.is_empty()
-		forearm.visible = pieces.is_empty() or id in ["ronin", "festival"]
-		_attach(arm[0],pieces.get("Shoulder"+side),sleeve)
-		_attach(arm[1],pieces.get("Elbow"+side),forearm)

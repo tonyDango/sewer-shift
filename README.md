@@ -4,7 +4,7 @@
 
 七号泵站正在倒灌。栈道下钻出会抡钳的 💩，管道顶上还有东西在飞。一把滋水枪，两根马桶搋子，两种截然不同的下井方式。
 
-**[下载 Windows 64 位试玩版 · v5.6](https://github.com/tonyDango/sewer-shift/releases/download/v5.6/SewerShift-v5.6-windows-x86_64.zip)**　·　[历代版本](RELEASES.md)
+**[下载 Windows 64 位试玩版 · v5.7](https://github.com/tonyDango/sewer-shift/releases/download/v5.7/SewerShift-v5.7-windows-x86_64.zip)**　·　[历代版本](RELEASES.md)
 
 解压 ZIP，双击 `SewerShift.exe` 即可开玩。在漫画封面上选「水枪生存」或「首领连战」。
 
@@ -73,7 +73,7 @@
 
 主菜单进入「更衣」，点布样看登场。雾灯侦探背身压低帽檐，插兜转向镜头。赤峡牛仔骑马甩着套索，翻身跃下马鞍。原装白衫和十三套主题服装各有自己的动作。
 
-**v5.6 太阳穴与镜腿轮廓调整**　在更衣室选「原装白衫」，点「近看」再点「特写」，拖动人物查看眉尾、镜腿与耳廓的衔接。[Blender 工作文件与制作说明](art/keeper56/)
+**v5.7 全身骨骼与十四套服装重制**　在更衣室拖动角色，可以看到工装裤的立体袋盖、飞行夹克的皮革和侦探风衣的开衩。重新点选一套服装即可回放进场动作。[全身模型与 Blender 制作说明](art/atelier/) · [头部模型](art/keeper56/)
 
 ![雾灯侦探与赤峡牛仔的更衣室实机登场动画](docs/previews/wardrobe-entrances-v3.4.webp)
 

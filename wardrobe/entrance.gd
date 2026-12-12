@@ -121,13 +121,7 @@ func _foot_mark(mark: String, side: float, root_y: float) -> Vector3:
 	return point
 
 func _grip(wrist: Node3D, closed: bool) -> void:
-	if bool(wrist.get_meta("show_grip",false))==closed: return
-	var open := wrist.get_node_or_null("RelaxedHand") as Node3D
-	if open==null: return
-	wrist.set_meta("show_grip",closed)
-	open.visible = not closed
-	for part in wrist.get_children():
-		if part is MeshInstance3D: part.visible = closed
+	wrist.set_meta("open_hand",not closed)
 
 func pose() -> void:
 	if id.is_empty(): return
@@ -167,10 +161,4 @@ func pose() -> void:
 			for j in 3:
 				arm[j].basis = idle_arm[j].slerp(arm[j].basis,weight)
 				leg[j].basis = idle_leg[j].slerp(leg[j].basis,weight)
-		arm[4].set_shader_parameter("joint_correction",shoulder.transform.affine_inverse()*Transform3D(Basis.IDENTITY,shoulder.position))
-		var knee: Node3D = leg[1]
-		leg[3].set_shader_parameter("joint_correction",knee.transform*Transform3D(Basis.IDENTITY,-knee.position))
-	var upper: Node3D = figure.get_meta("upper")
-	for cloth: ShaderMaterial in figure.get_meta("garment"):
-		cloth.set_shader_parameter("joint_correction",(chest.transform*upper.transform).affine_inverse())
 	props.update(figure,elapsed,weight)

@@ -119,7 +119,7 @@ void fragment() {
 	pose(0.0, 0.0, 0.0, 0.0, 1, false, false)
 
 func set_outfit(id: String) -> void:
-	Outfits.apply_arms(limbs, id)
+	Outfits.apply(self, id, limbs)
 	for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 

@@ -41,6 +41,7 @@
 | [v5.4](https://github.com/tonyDango/sewer-shift/releases/tag/v5.4) | 依照全身设定图调整头肩比例，收窄颅顶与斜侧轮廓，校正颈部、帽饰和发束。 | Windows x86-64 试玩版 |
 | [v5.5](https://github.com/tonyDango/sewer-shift/releases/tag/v5.5) | 重建主角耳后的短发层，调整侧脸、镜腿、耳廓和圆领，统一发束与头皮的颜色。 | Windows x86-64 试玩版 |
 | [v5.6](https://github.com/tonyDango/sewer-shift/releases/tag/v5.6) | 收窄主角眉尾至耳尖之间的太阳穴，修顺镜腿和鬓角，保留原有头高与五官间距。 | Windows x86-64 试玩版 |
+| [v5.7](https://github.com/tonyDango/sewer-shift/releases/tag/v5.7) | 重做全身骨架、手指与鞋履，重制全部 14 套服装的剪裁和材质，适配第一人称与闪避残影。 | Windows x86-64 试玩版 |
 
 ## 两个含有不同构建的版本
 

@@ -1,0 +1,38 @@
+# 主角全身骨骼和更衣室 · v5.7
+
+游戏直接加载 [十四套服装](../../character/outfits/) 和 [头部](../../character/shift_portrait.glb)。每套 GLB 都有完整的骨架、权重、衣服、手和鞋。各套装采用相同的绑定坐标和骨骼名，运行时共用一套动作。头和眼镜保留 v5.6 的比例，沿用独立的眨眼和发型材质。
+
+## 在 Blender 打开
+
+需要修改一套时，直接导入对应的 GLB 即可。要同时检查所有服装，在仓库根目录用 Blender 4.3 运行以下命令。输出路径请选一个尚未使用的文件名。
+
+```powershell
+blender -b --factory-startup --python-exit-code 1 --python art/atelier/studio.py -- "$env:TEMP/keeper-studio.blend"
+```
+
+打开生成的文件。大纲中保留 `Keeper` 骨架和 `Portrait`，逐一切换编号服装集合的可见性。每个集合内有身体和左右臂三件蒙皮网格，另有随头骨移动的帽饰。切换姿势模式并打开叠加层即可检查手指和关节。材质预览使用顶点色和烘焙阴影，眼镜、发束压缩、衣料光照和动态姿势以 Godot 更衣室为准。遇到 Windows 路径字符编码问题时，可将工程放在纯英文路径运行 Blender。
+
+## 重新裁剪和导出
+
+在 Python 3.12 环境中运行。仅使用已有的游戏资源无需安装这些工具。
+
+```powershell
+py -m pip install numpy scipy Pillow embreex
+py art/atelier/grain.py
+py art/atelier/tailor.py
+```
+
+- [tailor.py](tailor.py) 从横截面生成面料、褶皱、衣缝、袋盖、手指和鞋面。原有服装的纹章、配件和帽型来自 [wardrobe](../wardrobe/) 内的纸样。单独重建一套可在命令末尾加 `noir` 等服装 ID。指定环境变量 `CUT_DIR` 可把试样输出到工程外。
+- [skeleton.py](skeleton.py) 写入 57 根骨骼和逆绑定矩阵。每个顶点至多受四根骨骼影响。局部遮蔽默认每个顶点采样 40 条射线。可将 `RAYS` 设为 0 快速检查形状。
+- [grain.py](grain.py) 生成循环采样的皮纹、色差和绒毛数据。第一套 UV 指定布料坐标，第二套 UV 的两个分量分别保存材质编号和遮蔽值。修改网格时务必保留两套 UV、顶点色与顶点组。
+- [keeper_rig.gd](../../character/keeper_rig.gd) 将游戏求解的关节位置传给骨架，分配前臂扭转、肘膝弯曲和抓握姿势。长衣摆随骨盆和大腿运动，衣褶由裁片形状和权重控制，未使用实时布料碰撞模拟。
+
+## 复查
+
+使用 Godot 4.5.1 在根目录导入后运行。测试包含全部套装的顶点权重、手指弯曲、持握和脚步、第一人称手臂、闪避残影与试穿动作。
+
+```powershell
+godot --headless --import
+godot --headless -s res://tools/costume_test.gd -- --free-cursor
+godot --headless -s res://tools/wardrobe_entrance_test.gd -- --free-cursor
+```

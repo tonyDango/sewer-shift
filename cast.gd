@@ -208,8 +208,7 @@ static func _smile(p: Node3D, c: Color, teeth: bool) -> void:
 	_part(p,_arrays_mesh(verts,norms,indices),c,Vector3.ZERO)
 
 static func make_hero(accent: Color = Color("#36d9bd"), outfit: String = Catalog.DEFAULT_ID) -> Node3D:
-	var model := Wardrobe.make_hero(accent)
-	Outfits.apply(model, outfit)
+	var model := Wardrobe.make_hero(accent,outfit)
 	return model
 
 static func set_accent(model: Node3D, accent: Color) -> void:

@@ -269,7 +269,6 @@ func pose(hero: Node3D, pitch: float, ads: float, recoil: float, reload_progress
 		var target := gun.transform*grip-hand_basis*offset-shoulder.position
 		var fore := Motion._bend_chain(shoulder,elbow,wrist,target,Vector3(side*0.70,-0.82,-0.32))
 		wrist.basis = fore.inverse()*hand_basis
-		(arm[4] as ShaderMaterial).set_shader_parameter("joint_correction",shoulder.transform.affine_inverse()*Transform3D(Basis.IDENTITY,shoulder.position))
 	if dodging < 0.0:
 		head.rotation.x -= 0.35*pitch_angle+ads*0.07
 		head.rotation.z += ads*0.045

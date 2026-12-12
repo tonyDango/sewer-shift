@@ -11,7 +11,7 @@ def head_sections(under_crown):
     data = (Path(__file__).resolve().parents[2] / "character/shift_portrait.glb").read_bytes()
     size = struct.unpack_from("<I", data, 12)[0]
     doc = json.loads(data[20:20 + size])
-    mesh = next(m for m in doc["meshes"] if m["name"] == "KeeperPortrait")
+    mesh = doc["meshes"][next(n["mesh"] for n in doc["nodes"] if n["name"] == "KeeperPortrait")]
     attrs = mesh["primitives"][0]["attributes"]
 
     def floats(attr, dim):
@@ -21,7 +21,16 @@ def head_sections(under_crown):
         return np.frombuffer(data, "<f4", acc["count"] * dim, offset).reshape(-1, dim)
 
     uv = floats("TEXCOORD_0", 2)
-    positions = floats("POSITION", 3)
+    positions = floats("POSITION", 3).copy()
+    if "TEXCOORD_1" in attrs:
+        # Match the hair compression used in portrait_surface.gdshader.
+        def smooth(a,b):
+            t=np.clip((positions[:,1]-a)/(b-a),0,1)
+            return t*t*(3-2*t)
+        fit=smooth(.208,.252)
+        if not under_crown:
+            fit*=1-smooth(.281,.327)
+        positions[:,[0,2]] += fit[:,None]*((floats("TEXCOORD_1",2)-.5)*.992-positions[:,[0,2]])
     circle = np.linspace(-np.pi, np.pi, 181)
     sections = []
     for level in np.unique(uv[:, 1]):
@@ -62,7 +71,7 @@ def fit(pattern, style):
                 seat_height = np.clip(height, .245, .27)
                 width, depth = .148, .170
             k = np.clip(np.searchsorted(levels, seat_height) - 1, 0, len(levels)-2)
-            fraction = (seat_height-levels[k]) / (levels[k+1]-levels[k])
+            fraction = (seat_height-levels[k]) / np.maximum(1e-6,levels[k+1]-levels[k])
             col = (angle+np.pi)*(len(angles)-1)/(2*np.pi)
             j = np.clip(col.astype(int), 0, len(angles)-2)
             a = col-j
