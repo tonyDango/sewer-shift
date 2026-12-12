@@ -16,7 +16,7 @@ Windows 游戏程序嵌入 Godot Engine。引擎采用 MIT 许可。Copyright ©
 | 标题中文字形（v3.0 起） | 取自 Station Ledger Serif（Noto Serif SC 子集）的轮廓，经 `art/wordmark/build_wordmark.py` 加入手绘抖动和镂空桥后输出为 `ui/wordmark.svg`。Copyright © 2017–2023 Adobe。 | [SIL Open Font License 1.1](ui/type/OFL.txt) |
 | 标题中文字形（v1.4–v2.9） | Ma Shan Zheng，Copyright © 2018 The Ma Shan Zheng Project Authors。 | [SIL Open Font License 1.1](licenses/ma-shan-zheng-OFL.txt) |
 
-标题右侧的呕吐脸、搪瓷站牌、分流指示牌、六系喷头标志和界面图形均由项目代码绘制。界面正文、标题与数字随游戏内置。
+标题右侧的呕吐脸、路线标志和界面边框由项目代码绘制。v5.0 的漫画封面 `ui/cover.png` 与改装贴纸图集 `ui/stickers.png` 由 OpenAI ImageGen 辅助制作，封面使用项目角色参考。界面正文、标题与数字随游戏内置。
 
 ## 泵站材质
 

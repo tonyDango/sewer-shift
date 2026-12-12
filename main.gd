@@ -718,7 +718,7 @@ func _resume_local() -> void:
 
 func _offer(options: Array) -> void:
 
-	if lan.active and lan.hosting: lan.start_draft(not options.is_empty() and str(options[0].id).begins_with("boss_"))
+	if lan.active and lan.hosting and not lan.draft: lan.start_draft(not options.is_empty() and str(options[0].id).begins_with("boss_"))
 	state = "upgrade"
 	fight.process_mode = Node.PROCESS_MODE_DISABLED
 	ui.latest = fight.snapshot()
@@ -901,7 +901,7 @@ func _game_camera(dt: float, snap: bool = false) -> void:
 		var view_size:=camera.get_viewport().get_visible_rect().size
 		var half_width:=tan(deg_to_rad(camera.fov*.5))*view_size.aspect()
 		var depth:=minf(45.,54./sqrt(1.+half_width*half_width))
-		var tone:Color=[Color("#344943"),Color("#55495c"),Color("#69403b")][fight.tide.stage]
+		var tone:Color=[Color("#14333c"),Color("#3c324f"),Color("#5d2928")][fight.tide.stage]
 		sewer_air.fog_light_color=tone.lerp(Color("#070811"),mist)
 		sewer_air.background_mode=Environment.BG_SKY if fight.tide.stage>0 else Environment.BG_COLOR
 		if chapter_sky_mat.get_shader_parameter("inferno")!=(fight.tide.stage==2):

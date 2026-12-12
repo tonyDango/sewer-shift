@@ -216,6 +216,7 @@ func contact(fight, mob, at: Vector3) -> bool:
 	Bind.body_pose(fight.hero)
 	fight.duel.signal_contact(fight, "perfect_deflect" if perfect else "deflect", contact_point, (fight.hero.position-at).normalized())
 	strain(fight, 1.0 if perfect else 5.0, contact_point, incoming, not perfect)
+	if perfect: fight.duel.bank(fight)
 	fight.duel.add_pressure(fight, mob, (20.0 if perfect else 9.0) * clampf(float(beat[EnemyMoves.POWER]),0.76,1.42))
 	return true
 

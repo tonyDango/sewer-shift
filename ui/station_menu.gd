@@ -15,117 +15,30 @@ var u
 func _init(owner_ui) -> void:
 	u = owner_ui
 
-# Shared wear for enamel plates: chips show the white base coat ringing bare,
-# rusting iron, and bolts bleed short streaks down the face.
-class Enamel extends Control:
-	var seed_value := 7
-
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func plate(r: Rect2, fill: Color, border: Color, cut := 14.0) -> PackedVector2Array:
-		var p := r.position
-		var s := r.size
-		var shape := Style.blob(r, cut + 6.0, seed_value, 1.8)
-		Style.ink(self, shape, fill, Style.INK, 4.5, Vector2(8, 10))
-		# Domed sheen along the top third.
-		for j in 10:
-			var y := p.y + 4 + j * 2.0
-			draw_line(Vector2(p.x + cut, y), Vector2(p.x + s.x - cut, y), Color(1, 1, 1, 0.035 * (1.0 - j / 10.0)), 2.0)
-		var b := Style.blob(Rect2(p + Vector2(10, 10), s - Vector2(20, 20)), cut, seed_value + 4, 1.2)
-		b.append(b[0])
-		draw_polyline(b, border, 2.2, true)
-		return shape
-
-	func chips(r: Rect2, count: int, base: Color) -> void:
-		var rng := RandomNumberGenerator.new()
-		rng.seed = seed_value
-		for i in count:
-			var edge := rng.randi_range(0, 3)
-			var c: Vector2
-			match edge:
-				0: c = Vector2(rng.randf_range(r.position.x + 26, r.end.x - 26), r.position.y + rng.randf_range(9, 14))
-				1: c = Vector2(r.end.x - rng.randf_range(9, 14), rng.randf_range(r.position.y + 26, r.end.y - 26))
-				2: c = Vector2(rng.randf_range(r.position.x + 26, r.end.x - 26), r.end.y - rng.randf_range(9, 14))
-				_: c = Vector2(r.position.x + rng.randf_range(9, 14), rng.randf_range(r.position.y + 26, r.end.y - 26))
-			var radius := rng.randf_range(2.5, 6.0)
-			var ring := PackedVector2Array()
-			var core := PackedVector2Array()
-			var n := 9
-			for k in n:
-				var a := TAU * k / n
-				var wob := rng.randf_range(0.65, 1.25)
-				ring.append(c + Vector2.RIGHT.rotated(a) * radius * wob * 1.35)
-				core.append(c + Vector2.RIGHT.rotated(a) * radius * wob * 0.9)
-			draw_colored_polygon(ring, base)
-			draw_colored_polygon(core, Color("#20221e"))
-			draw_circle(c + Vector2(radius * 0.2, radius * 0.3), radius * 0.45, Color("#6e3a22a0"))
-
-	func bolt(c: Vector2, streak := 0.0) -> void:
-		if streak > 0.0:
-			for k in 5:
-				var x := c.x - 2.0 + k
-				var a := 0.20 - absf(k - 2.0) * 0.05
-				draw_line(Vector2(x, c.y + 4), Vector2(x + 0.6 * (k - 2), c.y + streak * (1.0 - absf(k - 2.0) * 0.22)), Color(0.45, 0.22, 0.11, a), 1.4)
-		draw_circle(c + Vector2(0.8, 1.2), 5.0, Color("#07090880"))
-		draw_circle(c, 4.4, Color("#5d5a4e"))
-		draw_circle(c - Vector2(0.8, 0.8), 3.0, Color("#8e8a78"))
-		draw_line(c + Vector2(-2.6, 1.4), c + Vector2(2.6, -1.4), Color("#3a3830"), 1.3, true)
-
-const IRON_EDGE := Color("#191b18")
-
-class StationSign extends Enamel:
-	var numeral_font: Font
-	var caption_font: Font
-
+# Full-bleed pulp cover. The particles are drawn in poster space, never
+# receive pointer events, and do not displace the actual button rectangles.
+class Cover extends Control:
+	var t:=0.
+	func _process(dt:float) -> void:
+		t+=dt
+		queue_redraw()
 	func _draw() -> void:
-		var r := Rect2(Vector2.ZERO, size)
-		plate(r, Color("#1d4f46"), Color("#e8dcbc"), 16.0)
-		# Station roundel: the number the night shift answers to.
-		var c := Vector2(92, size.y * 0.5)
-		draw_circle(c, 62, Color("#e8dcbc"))
-		draw_circle(c, 57, Color("#133a34"))
-		draw_arc(c, 51, 0, TAU, 48, Color("#e8dcbc"), 1.4, true)
-		if numeral_font:
-			var seven := "7"
-			var px := 92
-			var w := numeral_font.get_string_size(seven, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-			draw_string(numeral_font, Vector2(c.x - w * 0.5, c.y + 26), seven, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color("#efe5c9"))
-		if caption_font:
-			var cap := "号泵站"
-			var w2 := caption_font.get_string_size(cap, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-			draw_string(caption_font, Vector2(c.x - w2 * 0.5, c.y + 45), cap, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#c8bd9f"))
-		draw_line(Vector2(170, 30), Vector2(170, size.y - 30), Color("#e8dcbc80"), 1.0)
-		chips(r, 9, Color("#a9a493"))
-		for b in [Vector2(24, 24), Vector2(size.x - 24, 24), Vector2(24, size.y - 24), Vector2(size.x - 24, size.y - 24)]:
-			bolt(b, 26.0 if b.y < 40 else 14.0)
+		var art:=preload("res://ui/cover.png")
+		draw_texture_rect(art,Rect2(Vector2.ZERO,size),false)
+		for i in 52:
+			var k:=float(i)
+			var y:=fposmod(99.*k-t*(14.+float(i%6)*4.),720.)
+			var pos:=Vector2(fposmod(273.5*k,1280.)+sin(t+k)*6.,y)
+			var col:=Color("#ffdd78") if pos.x>620. else Color("#92ffed")
+			col.a=.24+.23*sin(k+t*1.3)
+			draw_line(pos,pos+Vector2(3,-4)*(1.+float(i%4)*.38),col,1.+float(i%2),true)
 
-# The diversion sign is the mode chooser: one trunk, two branches.
-class DiversionSign extends Enamel:
-	var branches: Array = []
-
+class Masthead extends Control:
 	func _draw() -> void:
-		var r := Rect2(Vector2.ZERO, size)
-		plate(r, Color("#cfa649"), Color("#1a1d1a"), 14.0)
-		chips(r, 10, Color("#e6dcbe"))
-		var lit := -1
-		for i in branches.size():
-			if branches[i].hot():
-				lit = i
-		# Trunk and fork.
-		var trunk_y := size.y * 0.5
-		var fork := Vector2(96, trunk_y)
-		draw_line(Vector2(30, trunk_y), fork, Color("#141a17"), 11.0)
-		for i in branches.size():
-			var b: Control = branches[i]
-			var tip_y := b.position.y + b.size.y * 0.5
-			var ink := Color("#141a17") if lit == -1 or lit == i else Color("#141a1766")
-			var pts := PackedVector2Array([fork, Vector2(fork.x + 24, tip_y), Vector2(b.position.x - 6, tip_y)])
-			draw_polyline(pts, ink, 11.0 if lit == i else 9.0, true)
-			var tip := Vector2(b.position.x + 6, tip_y)
-			draw_colored_polygon(PackedVector2Array([tip + Vector2(0, 0), tip + Vector2(-18, -14), tip + Vector2(-18, 14)]), ink)
-		for b in [Vector2(18, 18), Vector2(size.x - 18, 18), Vector2(18, size.y - 18), Vector2(size.x - 18, size.y - 18)]:
-			bolt(b, 18.0 if b.y < 40 else 0.0)
+		var points:=PackedVector2Array([Vector2(-90,12),Vector2(532,0),Vector2(508,18),Vector2(573,14),Vector2(537,132),Vector2(564,129),Vector2(488,162),Vector2(-90,174)])
+		Style.ink(self,points,Color("#09404a"),Color("#ffcf77"),5.,Vector2(3,10))
+		for i in 5:
+			draw_line(Vector2(0,168+i*3),Vector2(450-i*58,157+i*3),Color("#fea842"),2.,true)
 
 class Branch extends "res://ui/station_button.gd":
 	var mode_id := "shooter"
@@ -157,30 +70,26 @@ class Branch extends "res://ui/station_button.gd":
 		return highlighted
 
 	func _draw() -> void:
-		var on := hot()
-		var h := size.y
-		var sink := 1.0 if is_pressed() else 0.0
-		var ink := Color("#141a17") if on else Color("#141a17b0")
-		if on:
-			# Focus: a dark enamel slot behind the destination, the same notch as every button.
-			Style.ink(self, Style.blob(Rect2(14, 4, size.x - 14, h - 8), 14.0, 5 if mode_id == "shooter" else 9, 1.4), Color("#141a17"), Style.BRASS, 3.0, Vector2(3, 4))
-		if on:
-			var accent := Color("#86d8c0") if mode_id == "shooter" else Color("#f6a76a")
-			draw_line(Vector2(118,h-12),Vector2(200,h-12),accent,2.5,true)
-			for k in 3:
-				var a := Vector2(208+k*7,h-10)
-				draw_line(a,a+Vector2(4,-5),accent,2.0,true)
-		var fg := Color("#efe5c9") if on else ink
-		var icon_box := Rect2(30, (h - 46) * 0.5 + sink, 74, 46)
-		if mode_id == "shooter":
-			_gun(icon_box, fg)
-		else:
-			_plungers(icon_box, fg)
-		if face:
-			draw_string(face, Vector2(118 + sink, h * 0.5 + 6 + sink), heading, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, fg)
-		if small:
-			var tw := small.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-			draw_string(small, Vector2(size.x - tw - 16, h * 0.5 + 6 + sink), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#d8a95e") if on else Color("#141a1799"))
+		var on:=hot()
+		var h:=size.y
+		var sink:=3. if is_pressed() else 0.
+		var w:=size.x
+		var dark:=Color("#071b20")
+		var accent:=Color("#68f4dc") if mode_id=="shooter" else Color("#ff9b5b")
+		var fill:=accent if on else Color("#092832fa")
+		var fg:=dark if on else Color("#ffedc4")
+		draw_set_transform(Vector2(7 if on else 0,sink))
+		var points:=PackedVector2Array([Vector2(12,3),Vector2(w-8,0),Vector2(w-28,h*.55),Vector2(w-13,h*.51),Vector2(w-38,h-3),Vector2(0,h)])
+		Style.ink(self,points,fill,accent if not on else Color("#fff5ce"),3.,Vector2(6,7))
+		var box:=Rect2(26, (h-46)*.5,74,46)
+		if mode_id=="shooter": _gun(box,fg)
+		else: _plungers(box,fg)
+		draw_line(Vector2(113,13),Vector2(106,h-13),Color(fg,.4),2.,true)
+		draw_string(face,Vector2(124,h*.5+11),heading,HORIZONTAL_ALIGNMENT_LEFT,-1,34,fg)
+		draw_string(small,Vector2(291,h*.5+6),note,HORIZONTAL_ALIGNMENT_LEFT,-1,16,fg if on else accent)
+		for j in (2 if on else 1):
+			var at:=Vector2(w-72+j*12,h*.5)
+			draw_polyline(PackedVector2Array([at-Vector2(6,11),at+Vector2(4,0),at-Vector2(6,-11)]),fg,4.,true)
 
 	func _gun(r: Rect2, c: Color) -> void:
 		var s := r.size.x / 74.0
@@ -214,12 +123,15 @@ func show_menu(settings: Dictionary = {}) -> void:
 	u.config.merge(settings, true)
 	u._clear("menu")
 	var stage: Control = u.stage
-	var sign := StationSign.new()
-	sign.name = "StationSign"
-	sign.seed_value = 71
-	sign.numeral_font = u.display_font
-	sign.caption_font = u.bold
-	u._place(sign, stage, Rect2(46, 44, 640, 196))
+	u.backdrop.color=Color("#02141d")
+	var cover:=Cover.new()
+	cover.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	u._place(cover,stage,Rect2(0,0,1280,720))
+	var sign:=Masthead.new()
+	sign.name="StationSign"
+	sign.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	u._place(sign,stage,Rect2(0,83,580,184))
+	sign.rotation=-.076
 	var mark := TextureRect.new()
 	mark.name = "TitleWordmark"
 	mark.texture = preload("res://ui/wordmark.svg")
@@ -228,26 +140,28 @@ func show_menu(settings: Dictionary = {}) -> void:
 	mark.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mark.accessibility_name = "又是类涂"
-	u._place(mark, sign, Rect2(186, 30, 430, 136))
-	var board := DiversionSign.new()
-	board.name = "DiversionSign"
-	board.seed_value = 23
-	u._place(board, stage, Rect2(46, 438, 520, 182))
-	var shooter := _branch(board, Rect2(150, 22, 350, 66), "shooter", "水枪生存", "无限渠网")
-	shooter.name = "ShooterMode"
-	var rush := _branch(board, Rect2(150, 94, 350, 66), "boss_rush", "首领连战", "%d 场" % u.DuelBook.ROSTER.size())
-	rush.name = "BossRushMode"
-	board.branches = [shooter, rush]
+	u._place(mark,sign,Rect2(24,14,501,136))
+	var issue:Label=u.title(cover,Rect2(54,258,365,40),"VOL. 05   /   泵站争夺战",22,Color("#ffd475"))
+	issue.rotation=-.076
+	var board:=Control.new()
+	board.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	board.name="DiversionSign"
+	u._place(board,stage,Rect2(48,354,464,191))
+	var shooter:=_branch(board,Rect2(0,0,451,77),"shooter","水枪生存","1-4 人")
+	shooter.name="ShooterMode"
+	var rush:=_branch(board,Rect2(0,98,451,77),"boss_rush","首领连战","%d 场"%u.DuelBook.ROSTER.size())
+	rush.name="BossRushMode"
 	var row: Array = [shooter, rush]
 	var links := [["更衣", "Wardrobe", u.wardrobe.open], ["设置", "Settings", func(): show_settings("menu")],
 		["纪录", "Records", func(): show_records("menu")], ["操作速查", "FieldManual", func(): show_help("menu")],
 		["退出", "Quit", func(): u.get_tree().quit()]]
-	var rail := Switchboard.new()
+	var rail := Control.new()
+	rail.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	rail.name = "RightSwitchboard"
-	u._place(rail,stage,Rect2(1000,184,234,350))
+	u._place(rail,stage,Rect2(1102,405,178,294))
 	for i in links.size():
 		var link: Array = links[i]
-		var button: Button = u.button(rail,Rect2(16,30+i*59,202,48),link[0],link[2],"rail",23)
+		var button: Button = u.button(rail,Rect2(0,4+i*55,174,47),link[0],link[2],"ticket",21)
 		button.name = link[1]
 		row.append(button)
 	_menu_focus(row)
@@ -294,7 +208,7 @@ func _restore(name: String) -> void:
 # ---------------------------------------------------------------- quick reference
 
 const KEYS_SHOOTER := [
-	["左键", "按住连发，水枪第五次命中会溅射"], ["右键", "开镜蓄满后，命中会标记敌人"], ["R / C", "换水匣 / 绝技"],
+	["左键", "按住连发，基础水枪每五次命中溅射"], ["右键", "开镜蓄满后，命中会标记敌人"], ["R / C", "换水，黄区再按 R / 绝技"],
 	["Q", "二段冲刺，可转向"], ["E", "轰击准星，打中标记会加快 Q"], ["X", "持续水柱，五件同系改装触发异变"]]
 const KEYS_RUSH := [
 	["左键", "四段普攻；空中下砸；破势时近身处决"], ["右键", "点按弹刀，按住防御"],
@@ -314,7 +228,7 @@ func show_help(origin: String, _manual_mode: String = "") -> void:
 		u.keycap(p, Rect2(x, 476, cap_w, 26), entry[0])
 		u._label(p, Rect2(x + cap_w + 8, 474, 80, 30), entry[1], 16, Style.BONE)
 		x += cap_w + 100.0
-	u._label(p, Rect2(34, 514, 832, 26), "红光：右键弹刀　　蓝光：Shift 闪避", 16, Style.DIM)
+	u._label(p, Rect2(34, 514, 832, 26), "红光点右键，蓝光按 Shift。完美化解三次，下一次普攻破防反击。", 16, Style.DIM)
 	var notes: Button = u.button(p, Rect2(34, 566, 210, 42), "改装图谱", u.notebook.open.bind("help", "shooter"), "line", 18)
 	notes.name = "ShooterNotes"
 	var duels: Button = u.button(p, Rect2(270, 566, 210, 42), "首领招式簿", u.notebook.open.bind("help", "boss_rush"), "line", 18)

@@ -27,7 +27,7 @@ const DESIGN := Vector2(1280, 720)
 
 var config := {"accent": 0, "shake": true, "auto": false, "volume": 0.75, "music_volume": 0.78, "first_person": false, "sensitivity": 1.0}
 var gamepad:=false
-signal redraw_requested
+signal redraw_requested(keep: String)
 signal nozzle_selected(id: String)
 signal lan_requested
 signal training_requested

@@ -347,6 +347,10 @@ func draw(s:Dictionary,lv:int,rng:RandomNumberGenerator,health:float,previous:Ar
 		if not pools.has(r): pools[r]=[]
 		pools[r].append(id)
 	var hand:=[]
+	var keep:String=state.get("keep","")
+	if keep!="" and keep in previous and keep in pools.get(route(keep),[]):
+		hand.append(keep)
+		pools.erase(route(keep))
 	var ranks:={}
 	for id:String in s:
 		var r:=route(id)

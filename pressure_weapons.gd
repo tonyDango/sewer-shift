@@ -13,6 +13,33 @@ func reset() -> void:
 
 func launch(f,m,beat:Array,power:float) -> bool:
 	match str(m.move.get("tech","")):
+		"sluice":
+			# Alternate the gap between the centre and the flanks.
+			var start:Vector3=f.SurvivalTarget.mouth(m.body)
+			var aim:Vector3=m.attack_dir.slide(Vector3.UP).normalized()
+			for i in range(-4,5):
+				if (i==0 and m.beat_index==0) or (absi(i)==2 and m.beat_index>0): continue
+				var ray:=aim.rotated(Vector3.UP,i*.225)
+				var tip:=start+ray*maxf(4.,m.origin.distance_to(m.target))
+				tip.y=1.03
+				f._spawn_shot(start,start.direction_to(tip),8.2,power,m)
+			return true
+		"vespers","caldera":
+			# The first volley leaves the centre safe. The second punishes
+			# standing still, with a clear corridor perpendicular to the first.
+			var goal:Vector3=m.target.slide(Vector3.UP)
+			var side:Vector3=m.attack_dir.slide(Vector3.UP).normalized().cross(Vector3.UP)
+			var fire:bool=m.move.tech=="caldera"
+			var count:=6 if fire else 2
+			if m.beat_index==0:
+				for j in count:
+					var p:=goal+side.rotated(Vector3.UP,j*TAU/count)*(5.4 if fire else 3.4)
+					_drop(f,m,p,false,power,.06*j,fire)
+			else:
+				_drop(f,m,goal,false,power,0.,fire)
+				if not fire:
+					for signum in [-1,1]: _drop(f,m,goal+side.cross(Vector3.UP)*signum*4.,false,power,.14)
+			return true
 		"meteor":
 			var target:Vector3=m.target.slide(Vector3.UP)
 			var side:Vector3=m.attack_dir.cross(Vector3.UP).normalized()

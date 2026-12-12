@@ -224,6 +224,13 @@ class PumpButton extends "res://ui/station_button.gd":
 				ink = Color("#16201d") if not disabled else Color("#a7ada0")
 				x = 20.0
 				sink += lift
+			"ticket":
+				var offset:=8.*travel
+				var pts:=PackedVector2Array([Vector2(18-offset,1),Vector2(w,0),Vector2(w-3,h),Vector2(4-offset,h-3)])
+				PumpStyle.ink(self,pts,Color("#ffe095") if on else Color("#08222af5"),Color("#091619"),2.,Vector2(3,4))
+				ink=Color("#0e2428") if on else Color("#fff0cd")
+				PumpStyle.symbol(self,str(name),Vector2(40-offset,h*.5),ink)
+				x=66-offset
 			"rail":
 				var offset := 5.0 * travel
 				var rect := Rect2(4-offset, 2+sink, w-7, h-4)

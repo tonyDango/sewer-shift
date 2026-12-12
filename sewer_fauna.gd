@@ -61,6 +61,9 @@ const J=Moves.Form.STREAM
 # The same wind-up always leads to the same attack. Crossfire, mines and shells
 # are independent hazards left in the arena after their owner recovers.
 const MOVES={
+	"spill":["裂闸分流","stamp",2.65,1.1,[[.95,B,12.,0.,.68,Moves.Guard.BASIC],[1.7,B,12.,0.,.68,Moves.Guard.BASIC]],"sluice"],
+	"vespers":["丧钟回响","spit",2.4,.88,[[.82,B,13.,0.,.71,Moves.Guard.BASIC],[1.68,B,13.,0.,.79,Moves.Guard.BASIC]],"vespers"],
+	"caldera":["地狱火环","royal",2.5,1.03,[[1.08,B,13.,0.,.87,Moves.Guard.BASIC],[2.03,B,13.,0.,.93,Moves.Guard.BASIC]],"caldera"],
 	"rake":["清淤横耙","cut",2.,.6,[[.78,C,3.3,104,.82,Moves.Guard.BASIC]]],
 	"wrench":["压阀重敲","stamp",2.65,.7,[[1.05,R,2.65,0.,.96,Moves.Guard.BASIC]]],
 	"rat":["钻渠追咬","dash",1.9,.62,[[.67,D,3.5,.67,.86,Moves.Guard.BASIC],[1.20,C,2.4,81,.70,Moves.Guard.BASIC]]],
@@ -112,7 +115,9 @@ const SETS={
 }
 static func select(breed:int,step:int,enraged:bool) -> Dictionary:
 	var list:Array=SETS[breed]
-	if breed==HEART and enraged: list=["edict","rainfire","last","wheel","siphon","scour","pyre","breach"]
+	if breed==WARDEN and enraged: list=["spill","press","breach","quake","claws"]
+	if breed==RAY and enraged: list=["vespers","plunge","refract","bombard","dragon","wing"]
+	if breed==HEART and enraged: list=["caldera","edict","rainfire","last","wheel","siphon","scour","pyre","breach"]
 	var item:Array=MOVES[list[posmod(step,list.size())]]
 	return {"name":item[0],"style":item[1],"wait":item[2],"rest":item[3],"beats":item[4],"tech":item[5] if item.size()>5 else "","duration":1.30}
 
@@ -127,6 +132,7 @@ static func decorate(m,breed:int) -> void:
 	var kit:=Node3D.new()
 	p.add_child(kit)
 	kit.scale=Vector3.ONE*scale_factor
+	if breed>=21: preload("res://foundry.gd").new().mount(kit,str(breed))
 	if breed not in [SIREN,EEL]: preload("res://chapter_creatures.gd").mount(kit,breed)
 	if float(SPEC[breed][5])>0: preload("res://fauna_shell.gd").mount(kit,breed)
 	if breed==DREDGER:

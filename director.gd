@@ -39,6 +39,10 @@ const LIMIT := 21.0
 const DURATION := 720.0
 const COLORS := [Color("#75e4ca"), Color("#ffcb72"), Color("#f1a7cd")]
 const UPGRADE_DATA := {
+	"counter_tide":["乘势追击","反击命中后，Q 和 E 的冷却各缩短 4 秒。","反击"],
+	"counter_flow":["借力回压","每次打出反击都能为大招蓄力 18 点。","反击"],
+	"counter_edge":["破阵","反击伤害从普通攻击的 1.75 倍升至 2.35 倍。","反击"],
+	"counter_shell":["稳住阵脚","受伤时只失去一格反击蓄力。","反击"],
 	"force": ["重锤手柄", "全部攻击伤害提高 20%。", "强袭"],
 	"reach": ["伸缩长柄", "近战攻击距离提高 15%。", "强袭"],
 	"tempo": ["滚珠握把", "普攻间隔缩短，攻速提高 8%。", "连击"],
@@ -56,7 +60,7 @@ const UPGRADE_DATA := {
 	"rim": ["加固钢圈", "全部攻击伤害提高 3%。", "储备"]
 }
 const WaterBuilds = preload("res://water_builds.gd")
-const UNIQUE_UPGRADES := ["blades","blast","capacitor"]
+const UNIQUE_UPGRADES := ["counter_tide","counter_flow","counter_edge","counter_shell","blades","blast","capacitor"]
 const RESERVE_UPGRADES := ["patch","rim"]
 const SPEED_BASE := [2.55, 4.13, 1.60, 2.16, 1.90, 3.06, 2.22, 2.52]
 const XP_BASE := [2.0, 2.0, 7.0, 4.0, 60.0, 4.0, 6.0, 5.0]
@@ -260,6 +264,7 @@ func _lock_direction(mob: Mob) -> Vector3:
 
 func upgrade_title(id: String) -> String:
 	if is_shooter():
+		if id in water.cores.DATA: return water.cores.DATA[id][0]
 		return str(water.works.Relic.data(id)[0]) if id.begins_with("boss_") else WaterBuilds.title(id)
 	return str(UPGRADE_DATA[id][0]) if UPGRADE_DATA.has(id) else id
 
@@ -464,6 +469,7 @@ func snapshot() -> Dictionary:
 			var relative:=m.body.position-hero.position
 			contacts.append([Vector2(relative.dot(right),-relative.dot(flat)),m.kind,m.altitude>0.01])
 		out.radar=contacts
+		out.contract=water.contract.describe(self,flat,right)
 		if linked():
 			var allies:=[]
 			for id in coop.poses:
@@ -484,6 +490,13 @@ func choose_upgrade(id: String) -> void:
 	if running or not chosen_ids.has(id):
 		return
 	chosen_ids.clear()
+	if is_shooter() and id in water.cores.DATA:
+		water.cores.owned.append(id)
+		water.cores.pending=false
+		running=true
+		grace_time=.35
+		_offer_if_ready()
+		return
 	if is_shooter() and id.begins_with("boss_"):
 		water.works.relic.choose(id)
 		running=true
@@ -532,6 +545,13 @@ func _offer_if_ready() -> void:
 		water.suspend()
 		upgrades_offered.emit(offers)
 		return
+	if is_shooter() and running and water.cores.pending and not tide.final_down:
+		var offers:Array=water.cores.hand(stacks,deck_rng)
+		for c in offers: chosen_ids.append(c.id)
+		running=false
+		water.suspend()
+		upgrades_offered.emit(offers)
+		return
 	if xp < xp_next or not running or skill_id == "r" or (is_shooter() and tide.final_down):
 		return
 	xp -= xp_next
@@ -551,14 +571,15 @@ func _offer_if_ready() -> void:
 	feedback.emit("level",0.8)
 	upgrades_offered.emit(cards)
 
-func _deal(redraw: bool) -> Array:
-	var ids:=deck.draw(stacks,level,deck_rng,hp/max_hp,chosen_ids if redraw else [],clock,{"missing_water":water.capacity-water.ammo,"capacity":water.capacity,"reload_left":water.reload_length-water.reload_elapsed if water.reload_elapsed>=0. else -1.,"pressure_room":0. if water.no_charge_until>clock else 100.-ult,"q":q_cd,"e":e_cd})
+func _deal(redraw: bool, keep: String="") -> Array:
+	var ids:=deck.draw(stacks,level,deck_rng,hp/max_hp,chosen_ids if redraw else [],clock,{"keep":keep,"missing_water":water.capacity-water.ammo,"capacity":water.capacity,"reload_left":water.reload_length-water.reload_elapsed if water.reload_elapsed>=0. else -1.,"pressure_room":0. if water.no_charge_until>clock else 100.-ult,"q":q_cd,"e":e_cd})
 	water.log_event("offer",{"level":level,"hp":hp,"water":water.ammo,"hand":ids,"redraw":redraw,"build":stacks.keys()})
 	return ids.map(func(id): return WaterBuilds.card(id,stacks))
 
-func redraw_hand() -> void:
+func redraw_hand(keep: String="") -> void:
 	if running or not is_shooter() or chosen_ids.is_empty() or deck.rerolls<=0 or water.works.relic.queue>0: return
-	var cards:=_deal(true)
+	if chosen_ids[0].begins_with("core_") or chosen_ids[0].begins_with("boss_"): return
+	var cards:=_deal(true,keep)
 	chosen_ids.clear()
 	for c in cards: chosen_ids.append(c.id)
 	upgrades_offered.emit(cards)
@@ -619,6 +640,7 @@ func _physics_process(dt: float) -> void:
 	if chain_timer <= 0:
 		combo = 0
 	if not is_shooter():
+		duel.counter_flash=maxf(0.,duel.counter_flash-dt)
 		duel.result_left = maxf(0.0,duel.result_left-dt)
 		if duel.execution_target != null:
 			duel.tick_execution(self,dt)
@@ -640,6 +662,7 @@ func _physics_process(dt: float) -> void:
 		_tick_skills(dt)
 		_tick_blades(dt)
 	if practice and is_shooter(): return
+	if is_shooter() and not guest(): water.contract.tick(self,dt)
 	if not guest(): _tick_mobs(dt)
 	if not running:
 		return
@@ -893,7 +916,10 @@ func _use_capacitor(point: Vector3) -> void:
 		_gain_pressure(12.0)
 		_arc(point,atk_dir,1.5,180,Color("#eefba0"),0.36,0.32)
 
+var resolving_light:=false
+
 func _light_contact() -> void:
+	resolving_light=true
 	var index := attack_stage-1
 	var reach: float = REACHES[index] * (1.0+0.15*_rank("reach"))
 	var origin := hero.position
@@ -909,6 +935,7 @@ func _light_contact() -> void:
 			if _rank("blades") > 0:
 				for spread in [-0.17,0.17]:
 					_spawn_blade(origin,atk_dir.rotated(Vector3.UP,spread))
+	resolving_light=false
 	feedback.emit("light",0.30+0.065*index)
 
 func _land_slam() -> void:
@@ -985,7 +1012,9 @@ func _hit(mob: Mob, damage: float, impulse: Vector3, charge := true, heavy_strik
 	if not is_shooter():
 		if duel.execution_target != null or mob.break_left > 0.0 or rush.transition_left > 0.0:
 			return
-		if duel.defends(self,mob,damage):
+		if duel.beats==3 and resolving_light:
+			damage*=duel.spend(self,mob)
+		elif duel.defends(self,mob,damage):
 			return
 		damage *= rush.punish_scale(mob)
 		mob.defense_streak = 0
@@ -1021,6 +1050,7 @@ func _finish_mob(mob: Mob, hit_dir: Vector3, charge: bool, heavy_strike: bool) -
 	if charge:
 		_gain_pressure(18.0 if mob.kind == 4 else 1.6)
 	_drop(Vector3(mob.body.position.x,0,mob.body.position.z),XP_BASE[mob.kind])
+	water.contract.defeated(self,mob)
 	tide.boss_felled(self,mob)
 	if mob.kind == 4:
 		_arc(mob.body.position,Vector3.FORWARD,3,180,Color("#ffb369"),0.6,0.5)
@@ -1213,6 +1243,7 @@ func _take_damage(amount: float, pierce_dodge: bool = false, toward_source := Ve
 	else:
 		hp = maxf(0,hp-amount)
 		if not is_shooter():
+			duel.beats=maxi(0,duel.beats-1) if _rank("counter_shell")>0 else 0
 			guard.strain(self,amount*.54,hero.position+Vector3.UP*1.1,toward_source.normalized())
 	var strength := clampf(0.28 + amount / max_hp * 2.8, 0.28, 1.0)
 	struck.emit(toward_source, strength, absorbed)
@@ -1288,7 +1319,7 @@ func _tick_mobs(dt: float) -> void:
 		var delta := prey-mob.body.position
 		if is_shooter(): delta.y=0
 		var distance := delta.length()
-		if network!=null and distance>54 and not (tide.night() and mob==tide.active_crown):
+		if network!=null and distance>54 and mob!=water.contract.target and not (tide.night() and mob==tide.active_crown):
 			EnemyWarning.clear(mob.body)
 			if mob.kind!=4:
 				mob.body.queue_free()
@@ -1415,7 +1446,17 @@ func _begin_enemy_attack(mob: Mob) -> void:
 	var distance := mob.origin.distance_to(mob.target)
 	mob.attack_dir = mob.origin.direction_to(mob.target) if distance > 0.002 else Vector3.FORWARD
 	if is_shooter():
-		mob.move = Fauna.select(mob.breed,mob.pattern,mob.hp<mob.life*.5) if Fauna.SPEC.has(mob.breed) else EnemyMoves.choose(mob.kind,mob.pattern,distance,mob.hp<mob.life*0.5,wave)
+		var enraged:=mob.hp<mob.life*.5
+		if mob.breed in Fauna.BOSSES and enraged and not mob.body.has_meta("second_wind"):
+			mob.body.set_meta("second_wind",true)
+			mob.pattern=0
+			water.viz.nova(water.center(mob),4.,Color("#ff794b"))
+			hazard_sounded.emit("seismic_windup",mob.body.position)
+		mob.move = Fauna.select(mob.breed,mob.pattern,enraged) if Fauna.SPEC.has(mob.breed) else EnemyMoves.choose(mob.kind,mob.pattern,distance,enraged,wave)
+		if mob==water.contract.target and mob.pattern%3==0:
+			var tech:String=["spill","vespers","caldera"][tide.stage]
+			var item:Array=Fauna.MOVES[tech]
+			mob.move={"name":item[0],"style":item[1],"wait":item[2],"rest":item[3],"beats":item[4],"tech":item[5],"duration":1.30}
 	else:
 		mob.move = rush.commit(distance)
 	mob.pattern += 1

@@ -29,7 +29,7 @@ func world_frame(f) -> Array:
 	var drops:=[]
 	for d in f.drops: drops.append([d.uid,d.body.position,d.value])
 	frame_id+=1
-	return [f.tide.stage,f.clock,f.tide.started_at,f.tide.night_at,f.tide.crossing,f.tide.center,f.tide.radius,f.kills,f.xp,mobs,drops,lan.poses,frame_id]
+	return [f.tide.stage,f.clock,f.tide.started_at,f.tide.night_at,f.tide.crossing,f.tide.center,f.tide.radius,f.kills,f.xp,mobs,drops,lan.poses,frame_id,f.water.contract.packet()]
 
 func sync(f,data:Array) -> void:
 	if data[0]<f.tide.stage or int(data[12])<=last_frame: return
@@ -80,6 +80,7 @@ func sync(f,data:Array) -> void:
 		f.mobs.erase(m)
 		m.body.queue_free()
 		mirrors.erase(id)
+	f.water.contract.sync(f,data[13],mirrors)
 	if f.tide.night():
 		if not is_instance_valid(f.tide.border):
 			f.tide.border=preload("res://night_boundary.gd").new()

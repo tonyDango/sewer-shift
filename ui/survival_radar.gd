@@ -1,5 +1,7 @@
 extends Control
 
+var task:Dictionary={}
+
 var contacts: Array=[]
 var allies: Array=[]
 var zone_center:=Vector2.ZERO
@@ -33,6 +35,15 @@ func _draw() -> void:
 		elif contact.size()>2 and contact[2]:
 			draw_polyline(PackedVector2Array([p+Vector2(-3,2),p+Vector2(0,-2),p+Vector2(3,2)]),Color("#a9f7f4"),1.8,true)
 		else: draw_circle(p,2.2,Color("#ff9776"),true,-1,true)
+	if not task.is_empty():
+		var p:Vector2=c+(Vector2(task.offset)/RANGE).limit_length(1.)*(r-8)
+		var gold:=Color("#ffda61")
+		if task.event==1: draw_arc(p,5.*(r-5)/RANGE,0,TAU,32,Color(gold,.65),1.5,true)
+		draw_circle(p,7.,Color("#0b161e"),true,-1,true)
+		for i in 4:
+			var d:=Vector2.RIGHT.rotated(i*PI*.5)
+			draw_line(p+d*2,p+d*6,gold,2.8,true)
+		draw_circle(p,3.,gold,true,-1,true)
 	for ally in allies:
 		var pos:Vector2=c+(Vector2(ally[0])/RANGE).limit_length(1)*(r-5)
 		draw_circle(pos,4.5,Color("#15242a"),true,-1,true)

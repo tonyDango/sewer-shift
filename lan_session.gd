@@ -1,7 +1,7 @@
 extends Node
 
 const PORT:=29455
-const VERSION:="4.5"
+const VERSION:="5.0"
 const TINTS:=[Color("#69d4cf"),Color("#f4b550"),Color("#ce93de"),Color("#94dd83")]
 const ELEMENTS:=preload("res://element_mix.gd").COLORS
 var game
@@ -133,6 +133,7 @@ func _disconnected(id:int) -> void:
 	poses.erase(id)
 	down.erase(id)
 	rescue.erase(id)
+	if ended: return
 	roster_sync.rpc(roster)
 	if active:
 		down_sync.rpc(down)
@@ -217,8 +218,10 @@ func pose_update(data:Array) -> void:
 	poses[id]=data
 
 @rpc("authority","call_remote","unreliable_ordered",2)
-func snapshot(data:Array) -> void:
-	if active and not ended: world.sync(f,data)
+func snapshot(packet:PackedByteArray) -> void:
+	if not active or ended: return
+	var data=bytes_to_var(packet.decompress_dynamic(1048576,FileAccess.COMPRESSION_DEFLATE))
+	if data is Array and data.size()==14: world.sync(f,data)
 
 func _physics_process(dt:float) -> void:
 	if timeout>0.:
@@ -233,7 +236,7 @@ func _physics_process(dt:float) -> void:
 	send_left=.074
 	if hosting:
 		poses[1]=pose_now()
-		snapshot.rpc(world.world_frame(f))
+		snapshot.rpc(var_to_bytes(world.world_frame(f)).compress(FileAccess.COMPRESSION_DEFLATE))
 	else: pose_update.rpc_id(1,pose_now())
 
 func update_hud() -> void:
@@ -254,10 +257,10 @@ func start_draft(relic:bool) -> void:
 	draft_no+=1
 	waiting.clear()
 	for id in roster: waiting[id]=true
-	draft_begin.rpc(draft_no,relic,f.level,f.xp_next,f.xp,world.world_frame(f))
+	draft_begin.rpc(draft_no,relic,f.level,f.xp_next,f.xp,world.world_frame(f),f.chosen_ids[0].begins_with("core_"))
 
 @rpc("authority","reliable")
-func draft_begin(seq:int,relic:bool,level:int,cost:float,xp:float,frame:Array) -> void:
+func draft_begin(seq:int,relic:bool,level:int,cost:float,xp:float,frame:Array,core:bool) -> void:
 	if not active or ended or seq<=draft_no: return
 	world.sync(f,frame)
 	draft_no=seq
@@ -265,7 +268,7 @@ func draft_begin(seq:int,relic:bool,level:int,cost:float,xp:float,frame:Array) -
 	f.level=level
 	f.xp_next=cost
 	f.xp=xp
-	var cards:Array=f.water.works.relic.hand(f.deck_rng) if relic else f._deal(false)
+	var cards:Array=f.water.works.relic.hand(f.deck_rng) if relic else (f.water.cores.hand(f.stacks,f.deck_rng) if core else f._deal(false))
 	f.chosen_ids.clear()
 	for c in cards: f.chosen_ids.append(c.id)
 	f.running=false

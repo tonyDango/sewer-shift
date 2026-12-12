@@ -21,6 +21,8 @@ func setup(source,cell: Vector2i,run_seed: int,chapter:=0) -> void:
 	for key in ["floor_mat","brick","brick_vault","masonry","iron","enamel","water","falling","meshes","materials","metal_cache"]:
 		set(key,source.get(key))
 
+static var canal_floor:ShaderMaterial
+
 func _ready() -> void:
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=layout_seed
@@ -28,6 +30,15 @@ func _ready() -> void:
 	if stage>0:
 		preload("res://chapter_land.gd").build(self,stage,rng)
 		return
+	for z in [-8.,8.]:
+		preload("res://foundry.gd").new().mount(self,"vault",Vector3(0,0,z))
+		for side in [-1,1]:
+			_at("cube",Color("#ffc361"),Vector3(6*side,6.31,z),Vector3(.33,.44,.33),Vector3.ZERO,Transform3D.IDENTITY,3.)
+	_omni(Vector3(5,4.,6.),Color("#ffac5b"),2.1,10.)
+	if canal_floor==null:
+		canal_floor=floor_mat.duplicate()
+		canal_floor.set_shader_parameter("conduit",true)
+	floor_mat=canal_floor
 	var light_color:=Color(PAINT[room_kind])
 	# Slabs flank two real recessed waterways. Gratings join all four exits.
 	var width:=2.4

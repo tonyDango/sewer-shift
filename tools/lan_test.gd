@@ -98,6 +98,11 @@ func run() -> void:
 		f.xp=f.xp_next-1.
 		f._drop(distant,2.)
 	await wait_for(func():return game.state=="upgrade" and f.chosen_ids.size()==3,"private draft")
+	var sequence:int=lan.draft_no
+	var held:String=f.chosen_ids[0]
+	game.ui._choose(held)
+	game.ui.sheets.redraw.pressed.emit()
+	check(sequence==lan.draft_no and f.chosen_ids[0]==held,"private reroll maintains draft")
 	var permanent:Array=f.chosen_ids.filter(func(id):return not id.begins_with("supply_"))
 	var choice:String=permanent[(seat-1)%permanent.size()] if not permanent.is_empty() else f.chosen_ids[0]
 	game.ui._choose(choice)
@@ -110,6 +115,19 @@ func run() -> void:
 	mark("choice",choice)
 	if seat==2: f.hero.position=Vector3(1.3,0,0)
 	await barrier("upgraded")
+	if seat==1: f.clock=f.tide.started_at+22.
+	await wait_for(func():return f.water.contract.event==1,"shared station")
+	await barrier("station")
+	if seat==1:
+		f.hero.position=f.water.contract.at
+		f.water.contract.progress=.998
+	await wait_for(func():return game.state=="upgrade" and f.chosen_ids.size()==3,"pump draft")
+	check(f.chosen_ids[0].begins_with("core_"),"personal cores")
+	game.ui._choose(f.chosen_ids[(seat-1)%3])
+	game.ui.sheets.confirm.pressed.emit()
+	await wait_for(func():return not lan.draft and game.state=="play","cores confirmed")
+	check(f.water.cores.owned.size()==1,"individual core awarded")
+	await barrier("pump_done")
 	if seat==1: f.clock=f.tide.started_at+240.
 	await wait_for(func():return f.tide.active_crown!=null,"first night boss")
 	await barrier("night")

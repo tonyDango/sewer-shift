@@ -97,6 +97,7 @@ func perfect(fight, blue := false) -> void:
 	if fight.mode == "boss_rush":
 		if not blue: return
 		fight.guard.restore(10.0)
+		fight.duel.bank(fight)
 		fight._gain_pressure(6.0)
 	if fight.is_shooter(): fight.water.perfect()
 	rewarded = true

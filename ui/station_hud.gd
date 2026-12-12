@@ -40,6 +40,8 @@ class Sight extends Control:
 	var ammo := 0
 	var capacity := 1
 	var reload := -1.0
+	var missed:=false
+	var boost:=0.
 	var endless := false
 	var font: Font
 	var locked := false
@@ -96,6 +98,9 @@ class Sight extends Control:
 		var a1 := deg_to_rad(-52.0)
 		var low := not endless and reload < 0.0 and ammo <= maxi(2, capacity / 4)
 		var full_col := Color("#f0a648") if low else Color("#eee6cf")
+		if boost>0 and reload<0.:
+			arc(c,r+7,a1,a1+(a0-a1)*clampf(boost/3.2,0.,1.),Color("#ffcb4d"),3.5)
+			full_col=Color("#ffdc6e")
 		if endless:
 			arc(c, r, a1, a0, Color("#081110c0"), 9.0)
 			arc(c, r, a1, a0, Style.BRASS, 3.5)
@@ -114,13 +119,20 @@ class Sight extends Control:
 			var frac := float(ammo) / capacity
 			arc(c, r, a0 - (a0 - a1) * frac, a0, full_col, 3.5)
 		if reload >= 0.0:
-			arc(c, r, a0 - (a0 - a1) * reload, a0, Color("#9fe0c8"), 5.0)
+			var point:=lerpf(a0,a1,reload)
+			var gold:=Color("#ffcf39")
+			arc(c,r,point,a0,Color("#eb7866") if missed else Color("#74f6d9"),5.)
+			if not missed:
+				arc(c,r,lerpf(a0,a1,.74),lerpf(a0,a1,.5),gold,9.)
+				var head:=c+Vector2.from_angle(point)*r
+				draw_circle(head,5.,Style.INK,true,-1,true)
+				draw_circle(head,3.6,Color.WHITE,true,-1,true)
 		if font:
-			var label := "∞" if endless else ("换匣" if reload >= 0.0 else str(ammo))
-			var px := 13 if reload >= 0.0 else 18
+			var label := "∞" if endless else (("×" if missed else "R") if reload >= 0.0 else str(ammo))
+			var px := 19
 			var at := c + Vector2(r + 12.0, 7.0)
 			draw_string_outline(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 4, Color("#0b1110d0"))
-			draw_string(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, px, full_col if reload < 0.0 else Color("#9fe0c8"))
+			draw_string(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, px, full_col if reload < 0.0 else (Color("#ff7051") if missed else Color("#ffee83")))
 
 	# Left of the crosshair while scoped: the focus charge. A full charge closes the ring.
 	func _focus_ring(c: Vector2) -> void:
@@ -553,8 +565,10 @@ func show_hud() -> void:
 	w.target_name = _text(u.stage, Rect2(490, 402, 300, 22), "", 13, Style.BONE, "", HORIZONTAL_ALIGNMENT_CENTER)
 	# Health, bottom left.
 	var vital := _group(Rect2(36, 644, 360, 50), Vector2(-1, 1))
+	u._rect(vital,Rect2(-10,7,325,45),Color("#081a23d1"))
+	u._rect(vital,Rect2(-10,7,4,45),Color("#e66f45"))
 	w.hp = _text(vital, Rect2(0, 14, 58, 32), "", 26, Style.CREAM, "number", HORIZONTAL_ALIGNMENT_RIGHT)
-	w.health = _bar(vital, Rect2(68, 26, 230, 8), Style.VITAL)
+	w.health = _bar(vital, Rect2(68, 23, 230, 13), Style.VITAL,false,6)
 	w.shield_tag = _text(vital, Rect2(306, 16, 40, 28), "盾", 15, Color("#9fe6ee"))
 	w.shield_tag.hide()
 	# Skills, bottom right.
@@ -613,13 +627,25 @@ func _shooter_layout(w: Dictionary) -> void:
 	radar.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	u._place(radar,housing,Rect2(0,0,138,138))
 	w.radar=radar
+	var task:=_group(Rect2(1026,173,221,80),Vector2(1,-1))
+	w.task=task
+	u._rect(task,Rect2(0,0,221,77),Color("#071820ec"))
+	u._rect(task,Rect2(0,0,4,76),Color("#ffc64d"))
+	w.task_name=_text(task,Rect2(15,4,134,29),"",20,Color("#ffda73"),"title")
+	w.deadline=_text(task,Rect2(137,4,70,29),"",18,Style.CREAM,"number",HORIZONTAL_ALIGNMENT_RIGHT)
+	w.task_state=_text(task,Rect2(15,32,191,24),"",15,Style.CREAM)
+	w.task_bar=_bar(task,Rect2(15,61,191,6),Style.BRASS)
+	task.hide()
 	var xp := _bar(u.stage, Rect2(0, 0, 1280, 4), Style.XP)
 	xp.set_meta("xp", true)
 	w.xp_bar = xp
 	var level := _group(Rect2(36, 14, 300, 30), Vector2(-1, -1))
+	u._rect(level,Rect2(-9,0,180,34),Color("#06171ec9"))
 	w.level = _text(level, Rect2(0, 0, 70, 30), "", 20, Style.CREAM, "number")
 	w.xp_left = _text(level, Rect2(60, 2, 200, 28), "", 14, Style.DIM)
 	var clock := _group(Rect2(490, 12, 300, 64), Vector2(0, -1))
+	u._rect(clock,Rect2(72,-2,156,65),Color("#06171ece"))
+	u._rect(clock,Rect2(72,61,156,2),Style.BRASS)
 	w.clock = _text(clock, Rect2(0, 0, 300, 36), "04:00", 30, Style.CREAM, "number", HORIZONTAL_ALIGNMENT_CENTER)
 	w.wave = _text(clock, Rect2(0, 36, 300, 22), "", 14, Style.DIM, "", HORIZONTAL_ALIGNMENT_CENTER)
 	var boss := _group(Rect2(430, 84, 420, 40), Vector2(0, -1))
@@ -664,6 +690,8 @@ func _rush_layout(w: Dictionary) -> void:
 	u._place(w.beats, boss, Rect2(140, 62, 340, 30))
 	w.opening = _text(boss, Rect2(60, 92, 500, 24), "", 15, Style.BRASS, "", HORIZONTAL_ALIGNMENT_CENTER)
 	var stance := _group(Rect2(490, 676, 300, 30), Vector2(0, 1))
+	w.counter=_text(stance,Rect2(-40,-44,380,35),"",18,Style.BRASS,"title",HORIZONTAL_ALIGNMENT_CENTER)
+	Style.ink_outline(w.counter,4,Style.INK)
 	w.posture = _bar(stance, Rect2(0, 0, 300, 5), Style.POSTURE, true)
 	w.posture_note = _text(stance, Rect2(0, 8, 300, 20), "", 13, Style.POSTURE, "", HORIZONTAL_ALIGNMENT_CENTER)
 	var combo := ComboPips.new()
@@ -728,6 +756,16 @@ func _update_shooter(s: Dictionary, w: Dictionary) -> void:
 	if q.charges!=charges:
 		q.charges=charges
 		q.queue_redraw()
+	var contract:Dictionary=s.get("contract",{})
+	w.radar.task=contract
+	w.task.visible=not contract.is_empty()
+	if w.task.visible:
+		var distance:=Vector2(contract.offset).length()
+		var capture:bool=contract.event==1
+		w.task_name.text="抢占泵站" if capture else "追猎金冠"
+		w.deadline.text=u._time(contract.left)
+		w.task_state.text=("守住泵站   %d%%"%int(contract.progress*100.) if capture and distance<=5. else "距目标 %d 米   ·   泵芯"%ceili(distance))
+		w.task_bar.set_value(contract.progress if capture else 1.-contract.progress,Style.BRASS if capture else Color("#ff825e"))
 	w.radar.contacts=s.get("radar",[])
 	w.radar.allies=s.get("allies",[])
 	w.radar.zone_radius=s.get("night_circle",0.) if s.get("night_age",-1.)>=0. else 0.
@@ -797,6 +835,8 @@ func _update_shooter(s: Dictionary, w: Dictionary) -> void:
 	sight.ammo = int(s.get("ammo", 24))
 	sight.capacity = maxi(1, int(s.get("capacity", 24)))
 	sight.reload = float(s.get("reload_progress", -1.0))
+	sight.missed=s.get("mistimed",false)
+	sight.boost=s.get("boost",0.)
 	sight.endless = s.get("spraying_beam", false)
 	sight.queue_redraw()
 	var boss_max := float(s.get("boss_max", 0.0))
@@ -829,6 +869,8 @@ func _update_rush(s: Dictionary, w: Dictionary) -> void:
 	var broken := stagger > 0.0 or str(s.get("guard_state", "")) == "broken"
 	w.posture.set_value(1.0 if broken else own, Style.POSTURE_HOT if broken or own >= 0.8 else Style.POSTURE, own >= 0.8 or broken)
 	w.posture_note.text = "崩势" if broken else ""
+	var beats:=int(s.get("counter_beats",0))
+	w.counter.text="反击命中" if s.get("counter_flash",0.)>0. else ("左键  ·  破防反击" if beats==3 else ("反击    %d / 3"%beats if beats>0 else ""))
 	var stance := str(s.get("boss_state", "approach"))
 	w.beats.show_beats(s.get("boss_pattern", []) if stance in ["stance", "combo"] and not opened else [], int(s.get("boss_beat", -1)))
 	var opening := ""

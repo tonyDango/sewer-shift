@@ -51,6 +51,24 @@ func _clip_arm(pivot: Vector3, wanted: Vector3) -> Vector3:
 	var fraction := clampf((-b + sqrt(maxf(0.0, b*b-a*c))) / a, 0.0, 1.0)
 	return pivot.lerp(wanted, fraction)
 
+# Cosmetic geometry between the shoulder and the lens must not become a
+# full-screen obstruction. Keep the controller, telegraph and hit mesh alive.
+func clear_lens(fight,eye:Vector3,direction:Vector3,player:Vector3) -> void:
+	var depth:=direction.dot(player-eye)
+	for m in fight.mobs:
+		if m.hp<=0.: continue
+		var body:Node3D=m.body
+		var delta:Vector3=body.global_position+Vector3.UP*m.size-eye
+		var along:=delta.dot(direction)
+		var width:=maxf(.95,m.size*1.48)
+		var behind:=along<depth-.38 and along<width+.75 and along> -width*1.4
+		var puppet:Node3D=body.get_meta("puppet")
+		puppet.visible=not (behind and delta.slide(direction).length_squared()<width*width)
+	var objective=fight.water.contract
+	if objective.event==1 and is_instance_valid(objective.prop):
+		var delta:Vector3=objective.at+Vector3.UP*1.6-eye
+		objective.prop.visible=delta.dot(direction)>depth-.25 or delta.slide(direction).length()>1.55
+
 func update(camera: Camera3D, fight, dt: float, first: bool, shake: float, clock: float, snap: bool) -> void:
 	var shooting: bool = fight.is_shooter()
 	var scoped := 1.0 if shooting and fight.water.aiming else 0.0
@@ -85,9 +103,9 @@ func update(camera: Camera3D, fight, dt: float, first: bool, shake: float, clock
 	if first:
 		eye = player + Vector3.UP*(EYE_HEIGHT + height) + flat*0.09
 	else:
-		var shoulder := lerpf(RIGHT_SHOULDER,0.60,scope_blend)+beam_frame*lerpf(0.69,0.20,scope_blend)
+		var shoulder := lerpf(1.04 if shooting else RIGHT_SHOULDER,0.72,scope_blend)+beam_frame*lerpf(0.69,0.20,scope_blend)
 		var pivot := follow + right*shoulder + Vector3.UP*(0.24*scope_blend+0.12*beam_frame)
-		var desired:=pivot-direction*lerpf(BOOM,1.55,scope_blend)+Vector3.UP*.20
+		var desired:=pivot-direction*lerpf(3.65 if shooting else BOOM,1.85,scope_blend)+Vector3.UP*.20
 		if fight.network!=null:
 			var contact:Dictionary=fight.water.solid(pivot,desired)
 			eye=Vector3(contact.position).move_toward(pivot,.20) if not contact.is_empty() else desired
@@ -111,6 +129,7 @@ func update(camera: Camera3D, fight, dt: float, first: bool, shake: float, clock
 		var bearing := eye.direction_to(lock_focus)
 		if bearing.length_squared()>0.5:
 			direction = direction.slerp(bearing,lock_weight).normalized()
+	if shooting: clear_lens(fight,eye,direction,player)
 	camera.position = eye
 	camera.look_at(eye + direction, Vector3.UP)
 	# Aim originates at the centre reticle. Converge the fighter's strike on the

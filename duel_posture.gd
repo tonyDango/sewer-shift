@@ -13,6 +13,31 @@ var execution_target
 var elapsed := 0.0
 var landed := false
 var deathblows := 0
+var beats:=0
+var counter_flash:=0.
+
+func bank(fight) -> void:
+	if beats>=3: return
+	beats+=1
+	if beats==3:
+		fight._arc(fight.hero.position,Vector3.FORWARD,1.6,180,Color("#ffda74"),1.,.35)
+		fight.feedback.emit("level",.55)
+
+func spend(fight,mob) -> float:
+	beats=0
+	counter_flash=.48
+	fight.guard.restore(16.)
+	var p:Vector3=mob.body.position
+	var d:Vector3=fight.hero.position.direction_to(p)
+	fight._arc(p,-d,2.6,155,Color("#ffd776"),1.,.26)
+	signal_contact(fight,"perfect_deflect",p+Vector3.UP,d)
+	if fight._rank("counter_tide")>0:
+		fight.q_cd=maxf(0.,fight.q_cd-4.)
+		fight.e_cd=maxf(0.,fight.e_cd-4.)
+	if fight._rank("counter_flow")>0:
+		fight._gain_pressure(18.)
+	return 2.35 if fight._rank("counter_edge")>0 else 1.75
+
 var approach_from := Vector3.ZERO
 var execution_spot := Vector3.ZERO
 var last_result := ""
@@ -23,6 +48,8 @@ func reset() -> void:
 	elapsed = 0.0
 	landed = false
 	deathblows = 0
+	beats=0
+	counter_flash=0.
 	result_left = 0.0
 	last_result = ""
 
@@ -196,7 +223,7 @@ func defends(fight, mob, damage: float) -> bool:
 
 func describe(fight) -> Dictionary:
 	var m = fight.mobs[0] if not fight.mobs.is_empty() else null
-	return {"posture":fight.guard.posture, "max_posture":fight.guard.CAPACITY,
+	return {"counter_beats":beats,"counter_flash":counter_flash,"posture":fight.guard.posture, "max_posture":fight.guard.CAPACITY,
 		"deathblows":deathblows, "parries":fight.guard.perfect_count, "deflections":fight.guard.count,
 		"player_stagger":fight.guard.broken, "clash_result":last_result if result_left > 0.0 else "",
 		"guard_state":fight.guard.state_name(), "blocks":fight.guard.blocks,

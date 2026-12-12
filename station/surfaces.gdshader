@@ -9,6 +9,7 @@ uniform float saturation = 0.85;
 uniform float metalness = 0.0;
 uniform bool arch_coords = false;
 uniform bool traffic_floor = false;
+uniform bool conduit = false;
 uniform bool painted = false;
 varying vec3 world_pos;
 varying vec3 world_normal;
@@ -56,6 +57,20 @@ void fragment(){
 		float seam=smoothstep(.008,.034,min(edge.x,edge.y));
 		col*=mix(.74,1.,seam)*mix(1.0,.88,wet);
 		// Reflections of the overhead work lights break across the wet aggregate.
+		if(conduit){
+			// Paint and pools share world coordinates so the stripes line up across chunks.
+			vec2 channel=abs(mod(w.xz+16.,32.)-16.);
+			float d=min(channel.x,channel.y);
+			float along=channel.x<channel.y?w.z:w.x;
+			float wear=smoothstep(.12,.56,field(w.xz*7.)*.58+scuff*.64+grain.y*.11);
+			float stripe=1.-smoothstep(.09,.13,abs(d-1.65));
+			float slash=smoothstep(.47,.53,fract((along+d)*1.36));
+			float dash=1.-smoothstep(.025,.05,abs(d-1.97));
+			col=mix(col,vec3(.95,.46,.078),(.24+.73*wear)*(stripe*slash+dash)*.79);
+			float lamp=pow(max(0.,cos(w.x*.51+.32*grain.x)),24.)*pow(max(0.,cos(w.z*.39+.34*grain.y)),5.);
+			col+=(1.-abs(dot(normalize(NORMAL),normalize(VIEW))))*(.12+lamp)*vec3(.04,.25,.25)*pools;
+			col+=vec3(.028,.085,.092)*pow(1.-smoothstep(1.,4.,d),2.);
+		}
 		float beam=pow(max(0.,cos(w.x*.77+grain.x*1.5+sin(w.z*.47)*.65)),24.);
 		float falloff=pow(1.-clamp(dot(normalize(NORMAL),normalize(VIEW)),0.,1.),2.2);
 		col+=mix(vec3(.060,.104,.098),vec3(.150,.089,.040),field(w.xz*.13))*pools*falloff*(.08+.24*beam);

@@ -8,6 +8,9 @@ var rig:=Rig.new()
 var ammo:=24
 var capacity:=24
 var shots_fired:=0
+var cores:=preload("res://pump_cores.gd").new()
+var contract:=preload("res://salvage_shift.gd").new()
+var mistimed:=false
 var branches:=preload("res://mod_reactions.gd").new()
 var aiming:=false
 var ads:=0.0
@@ -69,6 +72,8 @@ func start(fight) -> void:
 	suspend()
 
 func enter_map() -> void:
+	cores.clear_stage()
+	contract.reset()
 	pools.clear()
 	rounds.clear()
 	echoes.clear()
@@ -91,6 +96,7 @@ func suspend() -> void:
 	if run_log: run_log.flush()
 
 func stop() -> void:
+	contract.reset()
 	works.stop()
 	if is_instance_valid(fx): fx.queue_free()
 	if run_log: run_log.close()
@@ -142,6 +148,7 @@ func grant(_fight,id: String) -> void:
 func active(key: String) -> bool: return float(mod_times.get(key,-1))>f.clock
 
 func pickup(value: int) -> void:
+	cores.on_pickup(self,value)
 	branches.pickup(self,value)
 	log_event("pickup",{"xp":value,"level":f.level,"health":f.hp,"ammo":ammo})
 	salvage+=value
@@ -199,6 +206,7 @@ func injury_details(direction: Vector3,source) -> Dictionary:
 	return event
 
 func hurt(amount: float,shielded: bool) -> void:
+	if amount>0 or shielded: cores.on_hurt(self)
 	interaction=f.clock
 	if amount>0:
 		recoverable=minf(f.max_hp*.18,recoverable+amount*.36)
@@ -219,6 +227,7 @@ func hurt(amount: float,shielded: bool) -> void:
 			for m in nearby(f.hero.position+Vector3.UP,Tuning.JF.radius).slice(0,Tuning.JF.limit): heat(m,Tuning.JF.layers,"联动燃烧",root_id)
 
 func perfect() -> void:
+	cores.on_evade(self)
 	branches.trigger(self,"evade")
 	if has("V0"):
 		var origin:Vector3=f.evade.origin+Vector3.UP
@@ -256,10 +265,32 @@ func reload(_fight,manual:=true) -> bool:
 	var local_filter:bool=has("DB") and buoy.size()>0 and f.hero.position.distance_to(buoy.base)<=float(Tuning.DB.radius)
 	reload_length=maxf(.85,1.48/(1.0+(float(Tuning.R0.speed_pct)*.01 if has("R0") else 0.0)+(float(Tuning.DB.speed_pct)*.01 if local_filter else 0.0)))
 	reload_elapsed=0
+	mistimed=false
 	focus=0
 	memory=0
 	fx.sound("reload")
 	log_event("reload",{"manual":manual,"effective":effective,"ammo":ammo,"duration":reload_length})
+	return true
+
+# A second press stakes this reload. Letting it run normally never incurs a penalty.
+func pump_tap() -> bool:
+	if reload_elapsed<0: return reload(f)
+	if mistimed or lock>0 or dash_elapsed>=0 or f.evade.busy(): return false
+	var progress:=reload_progress()
+	if progress<.50 or progress>.74:
+		mistimed=true
+		reload_length+=.28
+		fx.sound("lock")
+		notice("错过黄区")
+		return true
+	effective=true
+	finish_reload()
+	mod_times.boost=f.clock+3.2
+	prepared_focus=true
+	cores.on_reload(self)
+	fx.sound("overdrive")
+	viz.splash(muzzle(),1.65,Color("#ffcc57"))
+	notice("完美换水  ·  射速提升")
 	return true
 
 func finish_reload() -> void:
@@ -314,6 +345,7 @@ var pump_hits:=0
 
 func qualified(s: Dictionary,m) -> void:
 	branches.hit(self,s,m)
+	if not cores.owned.is_empty(): cores.on_hit(self,s,m)
 	direct_pressure(s.cost)
 	if nozzle=="W":
 		pump_hits+=1
@@ -361,7 +393,7 @@ func fire(_fight) -> bool:
 	log_event("shot",{"root":root_id,"before":ammo,"cost":cost,"ads":aiming,"focus":s.focus,"dir":str(d)})
 	for key in ["first","ratchet","corner"]: mod_times.erase(key)
 	ammo-=cost
-	cooldown+=(Builds.BASE_INTERVAL if Builds.nozzle(f.stacks)=="" else float(SPEC[nozzle][1]))/(1.0+float(Tuning.WB.speed_pct)*.01 if has("WB") else 1.0)
+	cooldown+=(.68 if active("boost") else 1.)*(Builds.BASE_INTERVAL if Builds.nozzle(f.stacks)=="" else float(SPEC[nozzle][1]))/(1.0+float(Tuning.WB.speed_pct)*.01 if has("WB") else 1.0)
 	focus=0
 	memory=0
 	recoil=1
@@ -506,6 +538,7 @@ func cast(_fight,id: String) -> bool:
 			if not works.cast_r(self,a,d): return false
 			lock=.2
 		_: return false
+	cores.on_cast(self,id,a,d)
 	if id=="r": branches.trigger(self,"x")
 	elif id=="e": branches.trigger(self,"e")
 	if f.linked(): f.coop.local_fx(id,a,d,nozzle)
@@ -517,6 +550,7 @@ func notice(msg: String) -> void:
 	mod_times.hint=f.clock+1.2
 
 func landed() -> void:
+	cores.on_land(self)
 	dash_trail(dash_from,dash_to,returning)
 	branches.trigger(self,"q")
 	if returning: branches.trigger(self,"turn")
@@ -569,6 +603,7 @@ func tick(_fight,dt: float) -> void:
 		if has("HK") and f.hp<f.max_hp*.5: f.hp=minf(f.max_hp,f.hp+Tuning.HK.heal)
 	hit_flash=maxf(0,hit_flash-dt)
 	kill_flash=maxf(0,kill_flash-dt)
+	if not cores.events.is_empty(): cores.tick(self)
 	cooldown=maxf(-dt*.99,cooldown-dt)
 	lock=maxf(0,lock-dt)
 	recoil=move_toward(recoil,0,dt*9)
@@ -602,7 +637,7 @@ func tick(_fight,dt: float) -> void:
 			if pair[0] not in block_inputs and Input.is_action_just_pressed(pair[0]) and cast(f,pair[1]):
 				took=true
 				break
-	if not took and "reload" not in block_inputs and Input.is_action_just_pressed("reload"): took=reload(f)
+	if not took and "reload" not in block_inputs and Input.is_action_just_pressed("reload"): took=pump_tap()
 	var stick:=Input.get_vector("move_left","move_right","move_up","move_down")
 	var flat: Vector3=f._view_direction()
 	if not dodge:
@@ -680,4 +715,4 @@ func snapshot() -> Dictionary:
 	elif loaded_e and status.is_empty(): status="下一次 E 已强化"
 	elif nozzle=="W" and pump_hits==4 and status.is_empty(): status="下一枪：水锤"
 	elif nozzle=="L" and status.is_empty(): status="电量 "+"●".repeat(electric)+"○".repeat(maxi(0,3-electric))
-	return {"relic":works.relic.form,"relic_part":works.relic.part,"relic_cd":maxf(0.,works.relic.ready_at-f.clock),"e_cycle":9.0 if skill_element("E") in ["R","H"] else 11.0,"ammo":ammo,"capacity":capacity,"reload_progress":reload_progress(),"aiming":aiming,"spraying_beam":spraying_beam(),"x_time":x_time_left(),"x_duration":4.6 if Builds.mutation(f.stacks,"X")=="" else 5.2,"water_hit":hit_flash,"water_kill":kill_flash,"water_shots":shots_fired,"water_nozzle":nozzle,"water_focus":focus,"water_skill_q":"Q","water_skill_e":"E","water_skill_x":"X","water_routes":route_snapshot,"water_status":status,"water_primary":"基础水枪" if Builds.nozzle(f.stacks).is_empty() else Builds.NAMES.get(nozzle,""),"anchor_live":not anchor.is_empty(),"rerolls":f.deck.rerolls}
+	return {"cores":cores.owned.duplicate(),"mistimed":mistimed,"boost":maxf(0.,float(mod_times.get("boost",0.))-f.clock),"relic":works.relic.form,"relic_part":works.relic.part,"relic_cd":maxf(0.,works.relic.ready_at-f.clock),"e_cycle":9.0 if skill_element("E") in ["R","H"] else 11.0,"ammo":ammo,"capacity":capacity,"reload_progress":reload_progress(),"aiming":aiming,"spraying_beam":spraying_beam(),"x_time":x_time_left(),"x_duration":4.6 if Builds.mutation(f.stacks,"X")=="" else 5.2,"water_hit":hit_flash,"water_kill":kill_flash,"water_shots":shots_fired,"water_nozzle":nozzle,"water_focus":focus,"water_skill_q":"Q","water_skill_e":"E","water_skill_x":"X","water_routes":route_snapshot,"water_status":status,"water_primary":"基础水枪" if Builds.nozzle(f.stacks).is_empty() else Builds.NAMES.get(nozzle,""),"anchor_live":not anchor.is_empty(),"rerolls":f.deck.rerolls}

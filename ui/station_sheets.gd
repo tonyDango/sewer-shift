@@ -17,6 +17,12 @@ var u
 var cards: Array = []
 var pending_card:=""
 var confirm:Button
+var redraw:Button
+const Sticker=preload("res://ui/ink_sticker.gd")
+const Cores=preload("res://pump_cores.gd")
+const DUEL_ART:={"counter_tide":"V","counter_flow":"L","counter_edge":"F","counter_shell":"H",
+	"force":"F","reach":"plunger","tempo":"V","vital":"H","repair":"H","speed":"M",
+	"charge":"R","skill":"L","crush":"M","blades":"W","capacitor":"L","patch":"H"}
 
 func _init(owner_ui) -> void:
 	u = owner_ui
@@ -56,6 +62,20 @@ func show_pause() -> void:
 	items.append(u.button(p, Rect2(34, 438, 352, 46), "回主菜单", func(): u._confirm_leave(false), "line", 19))
 	if not rush:
 		_loadout(p, Rect2(34, 520, 352, 70))
+	var inventory:Array=u.latest.get("cores",[])
+	if not rush and not inventory.is_empty():
+		var notes:Control=u.panel(u.stage,Rect2(500,44,730,632),"泵芯")
+		var rig:Dictionary=u.latest.get("build",{})
+		for i in inventory.size():
+			var id:String=inventory[i]
+			var row:Array=Cores.DATA[id]
+			var hot:=Cores.linked(id,rig)
+			var y:=98+i*85
+			Sticker.stamp(u,notes,Rect2(33,y,63,63),row[1])
+			u.title(notes,Rect2(114,y,170,26),row[0],19,Style.BRASS)
+			u._label(notes,Rect2(296,y,396,25),"已共鸣" if hot else Cores.socket_text(id,rig),15,Style.WATER if hot else Style.DIM)
+			u._label(notes,Rect2(114,y+26,583,22),row[3],15,Style.CREAM)
+			u._label(notes,Rect2(114,y+49,583,22),row[4],15,Style.WATER if hot else Style.DIM)
 	u.focus_loop(items)
 	resume.grab_focus()
 
@@ -67,9 +87,9 @@ func _loadout(p: Control, r: Rect2) -> void:
 		var n:=Builds.points(id,rig)
 		if n==0: continue
 		any=true
-		var at:=r.position+Vector2((count%2)*172,(count/2)*30)
+		var at:=r.position+Vector2((count%4)*88,(count/4)*30)
 		u.route_seal(p,Rect2(at,Vector2(23,23)),id)
-		u._label(p,Rect2(at+Vector2(29,0),Vector2(140,25)),"%s %d"%[RouteSeal.NAMES[id],n],14,RouteSeal.ink(id,true))
+		u._label(p,Rect2(at+Vector2(29,0),Vector2(140,25)),"× %d"%n,14,RouteSeal.ink(id,true))
 		count+=1
 	if not any:
 		u._label(p, r, "还没装改装件", 14, Style.FAINT)
@@ -94,6 +114,7 @@ func confirm_leave(again: bool) -> void:
 # band is the colour at full strength with the school's sticker logo on it.
 class ModCard extends "res://ui/station_button.gd":
 	var route := ""
+	var core:=false
 	var face: Font
 	var tilt := 0.0
 	var slide: Tween
@@ -124,18 +145,26 @@ class ModCard extends "res://ui/station_button.gd":
 		var h := size.y
 		var sink := 2.0 if is_pressed() else 0.0
 		var hue := RouteSeal.ink(route, true)
-		var body := Color("#122824").lerp(hue, 0.16)
-		Style.ink(self, Style.blob(Rect2(0, sink, w, h), 24.0, seed_value, 2.0), body, Style.INK, 4.0, Vector2(8, 12) if on else Vector2(4, 6))
-		if on:
-			for side in [-1,1]:
-				var edge := 8.0 if side == -1 else w-8
-				var corner := Vector2(edge,h-10+sink)
-				draw_polyline(PackedVector2Array([corner+Vector2(-side*38,0),corner,corner+Vector2(0,-20)]),hue,4,true)
+		var paper:=Color("#fff0c6") if core else Color("#f8efd6")
+		var edge:=Color("#ffc249") if core else hue
+		var rim:=Style.blob(Rect2(0,sink,w,h),13.,seed_value,1.2)
+		Style.ink(self,rim,paper,Style.INK,5.,Vector2(7,9))
+		if on or selected:
+			draw_polyline(rim,Color("#ffffff") if on and not selected else edge,6.,true)
+		var sky:=Color("#091a25")
+		var field:=PackedVector2Array([Vector2(6,7),Vector2(w-6,7),Vector2(w-6,168),Vector2(6,187)])
+		draw_colored_polygon(field,sky)
+		for i in 16:
+			var x:=18.+19.*i
+			draw_line(Vector2(x+23,30),Vector2(x,162),Color(edge,.11),1.5,true)
+		for j in 3:
+			draw_line(Vector2(16,125+9*j),Vector2(82+22*j,121+9*j),Color(edge,.8),3.,true)
+		draw_line(Vector2(6,188),Vector2(w-6,169),edge,7.,true)
+		draw_circle(Vector2(w-31,h-30),13.,Style.INK,true,-1,true)
 		if selected:
-			draw_circle(Vector2(w-28,h-28),14.,hue,true,-1,true)
-			draw_polyline(PackedVector2Array([Vector2(w-35,h-28),Vector2(w-30,h-23),Vector2(w-21,h-34)]),Style.INK,3.,true)
-		var band := Style.blob(Rect2(10, 10 + sink, w - 20, 92), 18.0, seed_value + 3, 1.6)
-		Style.ink(self, band, hue, Style.INK, 3.0, Vector2.ZERO)
+			draw_circle(Vector2(w-31,h-30),11.,edge,true,-1,true)
+			draw_polyline(PackedVector2Array([Vector2(w-37,h-30),Vector2(w-33,h-25),Vector2(w-24,h-35)]),Style.INK,3.,true)
+		else: draw_circle(Vector2(w-31,h-30),10.,paper,true,-1,true)
 
 static func links(id: String, stacks: Dictionary) -> Array:
 	var out:=[]
@@ -146,14 +175,21 @@ static func links(id: String, stacks: Dictionary) -> Array:
 func prepare(selected: String,launch: Callable,practice_menu:=false) -> void:
 	u._clear("prepare",.74)
 	if not practice_menu:
-		u.title(u.stage,Rect2(80,68,900,70),"水枪生存",45)
-		u.rule(u.stage,Rect2(80,158,1100,8))
-		var samples:=["R","O","M","D","F","I","P","L"]
-		for i in samples.size():
-			u.route_seal(u.stage,Rect2(140+i*133,221,68,68),samples[i])
-		u._label(u.stage,Rect2(120,343,1040,55),"穿过下水道与古堡，击败地狱之主",29,Style.CREAM,true,HORIZONTAL_ALIGNMENT_CENTER)
-		u._label(u.stage,Rect2(95,407,1090,42),"同系改装集齐五件，X 发生异变。击败第一位首领，自选 C 绝技。",21,Style.BONE,false,HORIZONTAL_ALIGNMENT_CENTER)
-		u._label(u.stage,Rect2(95,473,1090,34),"每章四分钟。入夜后留在雷达紫圈内，击败首领才能前进。",17,Style.DIM,false,HORIZONTAL_ALIGNMENT_CENTER)
+		u.title(u.stage,Rect2(80,44,900,70),"水枪生存",45)
+		u._label(u.stage,Rect2(80,115,900,34),"每章四分钟，入夜后留在紫圈内击败首领。",20,Style.CREAM)
+		var pages:=[["W","七号下水道","抢占泵站","守住金色齿轮周围 9 秒，挑一枚泵芯。离开太久会丢失进度。"],["L","大便古堡","追猎金冠","每章后半段追击金冠精英。限时击败它，额外再拿一枚泵芯。"],["F","狗屎地狱","泵芯共鸣","在泵芯标记的任一路线装上两种部件，就能激活它的第二种效果。"]]
+		for i in pages.size():
+			var x:=80+382*i
+			var row:Array=pages[i]
+			var tint:=RouteSeal.ink(row[0],true)
+			u._rect(u.stage,Rect2(x,181,348,292),Color("#0a1c24ed"))
+			u._rect(u.stage,Rect2(x,181,348,5),tint)
+			u.title(u.stage,Rect2(x+24,212,165,40),"0%d /"%[i+1],30,tint)
+			u.title(u.stage,Rect2(x+24,263,216,36),row[1],25,Style.CREAM)
+			Sticker.stamp(u,u.stage,Rect2(x+194,198,135,135),row[0])
+			u.title(u.stage,Rect2(x+24,332,269,35),row[2],22,tint)
+			u._paragraph(u.stage,Rect2(x+24,378,301,90),row[3],17,Style.CREAM)
+		u._label(u.stage,Rect2(80,493,1112,37),"换水指针进黄区再按 R，可立刻装满并加速射击。     同系五件触发 X 异变，首领掉落 C 绝技。",18,Style.CREAM)
 		var start:Button=u.button(u.stage,Rect2(888,563,285,68),"开闸出勤",launch,"plate",26)
 		var practice:Button=u.button(u.stage,Rect2(616,574,214,50),"去试射台",prepare.bind(selected,launch,true),"line",20)
 		var back:Button=u.button(u.stage,Rect2(80,574,155,50),"返回",u.menu_requested.emit,"line",20)
@@ -205,19 +241,27 @@ func select_card(id:String) -> void:
 		cards[i].selected=u.upgrade_keys[i]==id
 		cards[i].queue_redraw()
 	confirm.disabled=false
+	if is_instance_valid(redraw):
+		redraw.text="保留这张重抽 ×%d"%int(u.latest.get("rerolls",0))
+		redraw.accessibility_name=redraw.text
 
 func show_upgrades(options: Array) -> void:
-	u._clear("upgrade", 0.58)
+	u._clear("upgrade", 0.78)
+	redraw=null
 	u.upgrade_keys.clear()
 	cards.clear()
 	pending_card=""
 	var rig: Dictionary = u.latest.get("build", {})
 	var boss_reward:=not options.is_empty() and str(options[0].id).begins_with("boss_")
-	u.title(u.stage, Rect2(80, 40, 400, 48), ("绝技" if u.latest.get("relic","")=="" else "绝技改装") if boss_reward else "改装", 34)
-	if boss_reward: u._label(u.stage,Rect2(80,88,600,24),"C",16,Style.BRASS)
-	if u.mode=="shooter" and not boss_reward:
+	var core:=not options.is_empty() and str(options[0].id) in Cores.DATA
+	var heading:="绝技" if u.latest.get("relic","")=="" else "绝技改装"
+	if not boss_reward: heading="泵芯" if core else ("战后整备" if u.mode=="boss_rush" else "水枪改装")
+	u.title(u.stage,Rect2(80,34,456,63),heading,42,Style.BRASS if core else Style.CREAM)
+	if core:
+		u._label(u.stage,Rect2(226,48,920,40),"任选一条标记路线，装上两种部件激活共鸣。",19,Style.BONE)
+	if u.mode=="shooter" and not boss_reward and not core:
 		var n:=int(u.latest.get("rerolls",0))
-		var redraw:Button=u.button(u.stage,Rect2(955,48,240,54),"整手重抽 ×%d"%n,u.redraw_requested.emit,"plate",20)
+		redraw=u.button(u.stage,Rect2(955,41,240,50),"整手重抽 ×%d"%n,func(): u.redraw_requested.emit(pending_card),"plate",19)
 		redraw.disabled=n==0
 	var shown := options.slice(0, 3)
 	for i in shown.size():
@@ -226,20 +270,21 @@ func show_upgrades(options: Array) -> void:
 		u.upgrade_keys.append(id)
 		var card := ModCard.new()
 		card.route = _route_of(o)
+		card.core=core
 		card.tilt = [-0.022, 0.012, -0.014][i]
 		card.seed_value = 11 + i * 5
 		card.name = "IssueOption%d" % (i + 1)
 		card.accessibility_name = "%d　%s　%s" % [i + 1, str(o.get("title", "")), str(o.get("desc", ""))]
-		u._place(card, u.stage, Rect2(80 + i * 384, 136, 352, 330))
+		u._place(card, u.stage, Rect2(80 + i * 384, 131, 352, 422))
 		_card_face(card, o, rig, i)
 		card.pressed.connect(func():
 			u.click()
 			u._choose(id))
 		cards.append(card)
-	confirm=u.button(u.stage,Rect2(958,586,240,64),"确认",func(): u.confirm_upgrade(pending_card),"plate",24)
+	confirm=u.button(u.stage,Rect2(958,606,240,64),"确认",func(): u.confirm_upgrade(pending_card),"plate",24)
 	confirm.name="ConfirmUpgrade"
 	confirm.disabled=true
-	_hand(Rect2(80, 500, 1120, 30), rig)
+	_hand(Rect2(80, 599, 840, 30), rig)
 	if not cards.is_empty():
 		for i in cards.size():
 			var c: Control = cards[i]
@@ -252,22 +297,42 @@ func show_upgrades(options: Array) -> void:
 func _card_face(card: Control, o: Dictionary, rig: Dictionary, index: int) -> void:
 	var route := _route_of(o)
 	var ink := RouteSeal.ink(route, true)
-	var mark: Control = u.route_seal(card, Rect2(card.size.x - 128, card.size.y - 124, 108, 108), route)
-	mark.modulate.a = 0.13
-	mark.rotation = 0.18
-	u.route_seal(card, Rect2(18, 16, 78, 78), route)
-	var path_name: String = RouteSeal.NAMES.get(route, str(o.get("route", "")))
-	if str(o.id).begins_with("boss_"): path_name="绝技改装" if u.latest.get("relic","")!="" else "绝技"
-	u.title(card, Rect2(106, 22, 180, 38), path_name, 28, Style.INK)
+	var id:String=o.id
+	var core:=id in Cores.DATA
+	if core: ink=Color("#ffd57b")
+	Sticker.stamp(u,card,Rect2(133,12,160,160),route)
+	var path_name:String=RouteSeal.NAMES.get(route,str(o.get("route","")))
+	if u.mode=="boss_rush": path_name=o.get("tag","双搋")
+	if id.begins_with("boss_"): path_name="绝技  C"
+	if core: path_name="泵芯"
+	u.title(card,Rect2(21,18,148,40),path_name,23,ink)
 	var badge:=LayerBadge.new()
-	badge.rank=Builds.layer(str(o.id))
-	badge.tint=Style.INK
+	badge.rank=4 if core else Builds.layer(id)
+	badge.tint=ink
 	badge.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	u._place(badge,card,Rect2(109,64,88,20))
-	u.keycap(card, Rect2(300, 24, 26, 26), "A" if u.gamepad else str(index + 1))
-	u.title(card, Rect2(26, 112, 300, 40), str(o.get("title", "")), 26, Style.CREAM)
-	u.rule(card, Rect2(26, 158, 300, 10), true, ink)
-	u._paragraph(card, Rect2(26, 182, 304, 130), str(o.get("desc", "")), 17, Style.CREAM)
+	u._place(badge,card,Rect2(23,63,96,20))
+	u.keycap(card,Rect2(302,20,27,27),"A" if u.gamepad else str(index+1))
+	var heading:String=o.get("title","")
+	u.title(card,Rect2(23,197,305,43),heading,27 if heading.length()<11 else 21,Style.INK)
+	var desc:String=o.get("desc","")
+	u._paragraph(card,Rect2(24,250,302,112),desc,18 if desc.length()<=50 else 16,Color("#1c393b"))
+	if core:
+		var linked:=Cores.linked(id,rig)
+		var tag:=Color("#006c55") if linked else Color("#885323")
+		u._rect(card,Rect2(24,314,302,2),Color(tag,.55))
+		u._label(card,Rect2(24,319,300,29),"已共鸣" if linked else Cores.socket_text(id,rig),16,tag,true)
+		u._paragraph(card,Rect2(24,354,275,63),Cores.DATA[id][4],16,tag)
+	elif u.mode=="shooter" and not id.begins_with("boss_") and not id.begins_with("supply_"):
+		var matches:=[]
+		for key:String in u.latest.get("cores",[]):
+			var row:Array=Cores.DATA[key]
+			if route in [row[1],row[2]] and not Cores.linked(key,rig) and not rig.has(id):
+				matches.append(row[0])
+		if not matches.is_empty():
+			var n:=Cores.depth(rig,route)+1
+			u._label(card,Rect2(23,370,276,32),"%s  %s"%["共鸣" if n>=2 else "1/2","、".join(matches.slice(0,2))],16,Color("#805220"),true)
+		elif route in Builds.NOZZLES and Builds.mutation_points(rig,route)<Builds.MUTATION_COST:
+			u._label(card,Rect2(23,370,278,32),"X 异变    %d / 5"%mini(Builds.MUTATION_COST,Builds.mutation_points(rig,route)+1),16,Color("#066453"),true)
 
 class LayerBadge extends Control:
 	var rank:=1
@@ -281,7 +346,7 @@ class LayerBadge extends Control:
 func _route_of(o: Dictionary) -> String:
 	if o.has("route_id"):
 		return str(o.route_id)
-	return "plunger" if u.mode == "boss_rush" else "service"
+	return DUEL_ART.get(str(o.id),"plunger") if u.mode=="boss_rush" else "service"
 
 func _hand(r: Rect2, rig: Dictionary) -> void:
 	var x := r.position.x
@@ -296,7 +361,10 @@ func _hand(r: Rect2, rig: Dictionary) -> void:
 		any = true
 		u.route_seal(u.stage, Rect2(x, r.position.y + 2, 24, 24), id)
 		u._label(u.stage, Rect2(x + 30, r.position.y, 80, 28), "%s %d" % [RouteSeal.NAMES[id], n], 14, RouteSeal.ink(id, true))
-		x += 145
+		x += 135
+		if x>r.end.x-135:
+			x=r.position.x+50
+			r.position.y+=34
 
 # ------------------------------------------------------------------ result
 
