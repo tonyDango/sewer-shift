@@ -74,6 +74,12 @@ def skin(group, v, tri=None):
         add("Chest", top * (1 - belt) - strap)
         for i, ss in [("L", -1), ("R", 1)]:
             add("Clavicle" + i, strap * (x * ss >= 0))
+    elif group == "Bustle":
+        sweep = 0.84 * eased(1.29, 0.997, y)
+        left = eased(0.075, -0.075, x)
+        add("Pelvis", 1 - sweep)
+        add("HipL", left * sweep)
+        add("HipR", (1 - left) * sweep)
     elif kind in ("Sleeve", "Arm", "Hand"):
         # Ease the sleeve cap across the clavicle and back panel.
         cap = eased(1.803, 2.023, y) * (1 - 0.46 * eased(0.25, 0.38, abs(x))) if kind == "Sleeve" else 0

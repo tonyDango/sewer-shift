@@ -4,7 +4,7 @@
 
 七号泵站正在倒灌。栈道下钻出会抡钳的 💩，管道顶上还有东西在飞。一把滋水枪，两根马桶搋子，两种截然不同的下井方式。
 
-**[下载 Windows 64 位试玩版 · v5.8](https://github.com/tonyDango/sewer-shift/releases/download/v5.8/SewerShift-v5.8-windows-x86_64.zip)**　·　[历代版本](RELEASES.md)
+**[下载 Windows 64 位试玩版 · v5.9](https://github.com/tonyDango/sewer-shift/releases/download/v5.9/SewerShift-v5.9-windows-x86_64.zip)**　·　[历代版本](RELEASES.md)
 
 解压 ZIP，双击 `SewerShift.exe` 即可开玩。在漫画封面上选「水枪生存」或「首领连战」。
 
@@ -71,9 +71,11 @@
 
 ## 更衣室与泵站配乐
 
-主菜单进入「更衣」，点布样看登场。雾灯侦探背身压低帽檐，插兜转向镜头。赤峡牛仔骑马甩着套索，翻身跃下马鞍。原装白衫和十三套主题服装各有自己的动作。
+从主菜单进入「更衣」，点布样看登场，再点一次就能重播。转动或放大角色可以随时打断，点「穿上」才会保存。
 
-**v5.8 头颈姿态与双手重塑**　转到侧面看收回的下巴和自然垂落的手指。14 套服装共用新手模，握住水枪和木柄时，拇指会从另一侧扣住握把。[全身模型与 Blender 制作说明](art/atelier/) · [头部模型](art/keeper56/)
+**v5.9 · 十六套时装登场秀**　性感兔女郎腾身转圈，把手里的红心牌抛向空中。风情牛郎从衣领取出玫瑰，俯身献花。也可以试试弧光竞速的冲线、白金司仪的抛杖谢幕和赤峡牛仔的纵马套索。每套都配了独立动作和音效。
+
+[全身模型与 Blender 制作说明](art/atelier/) · [头部模型](art/keeper56/)
 
 ![雾灯侦探与赤峡牛仔的更衣室实机登场动画](docs/previews/wardrobe-entrances-v3.4.webp)
 

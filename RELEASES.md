@@ -43,6 +43,7 @@
 | [v5.6](https://github.com/tonyDango/sewer-shift/releases/tag/v5.6) | 收窄主角眉尾至耳尖之间的太阳穴，修顺镜腿和鬓角，保留原有头高与五官间距。 | Windows x86-64 试玩版 |
 | [v5.7](https://github.com/tonyDango/sewer-shift/releases/tag/v5.7) | 重做全身骨架、手指与鞋履，重制全部 14 套服装的剪裁和材质，适配第一人称与闪避残影。 | Windows x86-64 试玩版 |
 | [v5.8](https://github.com/tonyDango/sewer-shift/releases/tag/v5.8) | 调整头颈姿态和领口过渡，重塑双手，按衣摆宽度调整垂手站姿，分别校准水枪和双搋子的握姿。 | Windows x86-64 试玩版 |
+| [v5.9](https://github.com/tonyDango/sewer-shift/releases/tag/v5.9) | 新增性感兔女郎和风情牛郎。重编十六套时装的登场动作、道具、镜头和音效，修正翻腕、压弯脱把和抬臂时关节扭转。 | Windows x86-64 试玩版 |
 
 ## 两个含有不同构建的版本
 

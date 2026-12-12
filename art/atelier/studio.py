@@ -140,6 +140,8 @@ bpy.ops.wm.save_as_mainfile(filepath=str(output), compress=True)
 bpy.ops.wm.open_mainfile(filepath=str(output), load_ui=False)
 rig = bpy.data.objects["Keeper"]
 assert len(rig.data.bones) == 59 and len([o for o in bpy.data.objects if o.type == "ARMATURE"]) == 1
-assert sum(any(m.type == "ARMATURE" and m.object == rig for m in o.modifiers) for o in bpy.data.objects) == 42
+assert sum(
+    any(m.type == "ARMATURE" and m.object == rig for m in o.modifiers) for o in bpy.data.objects
+) == 3 * len(entries)
 assert abs(bpy.data.objects["KeeperPortrait"].matrix_world.translation.z - 2.1245) < 0.001
 print("STUDIO OK", output, flush=True)

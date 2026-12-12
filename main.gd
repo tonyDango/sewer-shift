@@ -621,9 +621,13 @@ func _menu_camera() -> void:
 		var mid := minf(wardrobe_zoom, 1.0)
 		var close := maxf(0., wardrobe_zoom-1.)
 		var distance := lerpf(4.7, 2.6, mid) + frame.x
-		var high_hat: bool = ui.wardrobe.selection in ["regent", "frontier", "noir", "harbor", "polar"]
+		var high_hat: bool = ui.wardrobe.selection in ["regent", "frontier", "noir", "harbor", "polar", "bunny"]
 		var aim_y := lerpf(1.13, 1.91, mid) + frame.y + close * (.386 if high_hat else .336)
-		var half_angle := lerpf(20.5, 9.65 if high_hat else 7.79, close)
+		var long_ears: bool = ui.wardrobe.selection=="bunny"
+		if long_ears:
+			aim_y+=.085+.064*close
+			distance+=.27-.13*mid
+		var half_angle := lerpf(20.5, 11.8 if long_ears else 9.65 if high_hat else 7.79, close)
 		camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(half_angle)) * bounds.size.y / design_height))
 		camera.position = MENU_ORIGIN + Vector3(0, aim_y + 0.08, distance)
 		camera.look_at(MENU_ORIGIN + Vector3(0, aim_y, 0))

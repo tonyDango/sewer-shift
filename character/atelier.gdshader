@@ -13,6 +13,20 @@ varying float fuzz;
 varying float gloss;
 varying vec3 reflectance;
 
+// Only the plush ear panels have material code 12. Keep the roots on
+// the band and give the two tips different spring phases after landing.
+uniform float ear_swing = 0.0;
+void vertex(){
+	if (abs(UV2.x-12.)<.5) {
+		float h=clamp((VERTEX.y-.375)/.265,0.,1.);
+		float side=sign(VERTEX.x);
+		float spring=ear_swing*(1.+.2*side)+.06*sin(TIME*3.8+side*1.8);
+		VERTEX.x+=.038*h*h*spring;
+		VERTEX.y-=.016*h*h*abs(spring);
+		VERTEX.z+=.078*h*h*spring;
+	}
+}
+
 void fragment() {
 	float type = floor(UV2.x + .5);
 	bool hide = type == 3.;
@@ -21,7 +35,7 @@ void fragment() {
 	bool skin = type == 7. || type == 8.;
 	bool wool = type == 2. || type == 9.;
 	bool denim = type == 1.;
-	bool silk = type == 4.;
+	bool silk = type == 4. || type==12.;
 	vec3 pigment = COLOR.rgb;
 	vec2 coord = UV * 6.4;
 	vec3 yarn = texture(cotton,coord).rgb;
@@ -70,6 +84,16 @@ void fragment() {
 		normal_power=mix(.000115,.000048,polish);
 	}
 	if(silk) finish=.52;
+	if(type==13.){
+		vec2 f=(vec2(UV.x+UV.y,UV.x-UV.y))*36.36;
+		vec2 dist=abs(fract(f+.5)-.5);
+		vec2 aa=clamp(fwidth(f)*.48,vec2(.01),vec2(.5));
+		vec2 mesh=vec2(1.)-smoothstep(.055-aa,.055+aa,dist);
+		float embroidery=max(mesh.x,mesh.y);
+		pigment*=1.-.63*embroidery;
+		height+=.48*embroidery;
+		finish=.55;
+	}
 	if(type==10.){
 		height+=.2*sin(UV.x*2000.);
 	}

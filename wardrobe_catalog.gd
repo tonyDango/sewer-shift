@@ -15,7 +15,9 @@ const OUTFITS := [
 	{"id": "signal", "name": "紫电信使", "desc": "亮檐骑行帽配荧光斜带，扣住紫黑邮包，一侧手臂覆着护板。", "material": "尼龙 · 织带", "primary": "#624E83", "secondary": "#2B2942", "trim": "#B5D954"},
 	{"id": "festival", "name": "赤鲤祭", "desc": "朱红祭典头巾配靛蓝短褂束朱红腰封，转身可见背上的赤鲤。", "material": "印花棉 · 绳带", "primary": "#263C61", "secondary": "#B63E3F", "trim": "#F3CA76"},
 	{"id": "regent", "name": "白金司仪", "desc": "高顶礼帽配象牙白双尾礼服挂着金绳肩穗，孔雀蓝绶带斜过前襟。", "material": "礼服呢 · 金线", "primary": "#E4DDC9", "secondary": "#24686D", "trim": "#C89F50"},
-	{"id": "frontier", "name": "赤峡牛仔", "desc": "卷檐毡帽缀着银扣，赭色皮马甲搭配靛蓝衬衣、赭红领巾和高筒马靴。", "material": "毡呢 · 鞍革 · 丹宁", "primary": "#98643F", "secondary": "#344F61", "trim": "#A8412E"}
+	{"id": "frontier", "name": "赤峡牛仔", "desc": "卷檐毡帽缀着银扣，赭色皮马甲搭配靛蓝衬衣、赭红领巾和高筒马靴。", "material": "毡呢 · 鞍革 · 丹宁", "primary": "#98643F", "secondary": "#344F61", "trim": "#A8412E"},
+	{"id": "bunny", "name": "性感兔女郎", "desc": "缎面兔耳、红心领结和层叠燕尾裙，腰后藏着一团白绒。", "material": "黑缎 · 玫瑰绸 · 绒球", "primary": "#251C35", "secondary": "#EE5685", "trim": "#EAC384"},
+	{"id": "host", "name": "风情牛郎", "desc": "酒红戗驳领礼服配白绸衫，胸前别着金链和一朵玫瑰。", "material": "丝绒 · 提花缎 · 金链", "primary": "#821C3E", "secondary": "#221923", "trim": "#EABE71"}
 ]
 
 static func find_outfit(id: String) -> Dictionary:

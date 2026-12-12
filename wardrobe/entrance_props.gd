@@ -6,6 +6,8 @@ const IVORY := Color("#f6e5b5")
 const GOLD := Color("#daaa54")
 const INK := Color("#293038")
 
+var accents := preload("res://wardrobe/showpieces.gd").new()
+var foley := AudioStreamPlayer.new()
 var style: String
 var hand_item: Node3D
 var vehicle: Node3D
@@ -32,6 +34,13 @@ func _ring(p: Node3D, color: Color, inner: float, outer: float, at: Vector3) -> 
 
 func build(id: String) -> void:
 	style = id
+	add_child(accents)
+	# Tie the sound lifetime to the stage so replacing a costume also
+	# cancels any hoofbeats, tosses or landings that have not happened yet.
+	foley.stream = load("res://audio/atelier/%s.wav" % style)
+	foley.volume_db = -11.
+	add_child(foley)
+	if DisplayServer.get_name()!="headless": foley.play()
 	hand_item = Art._group(self,"HandProp",Vector3.ZERO)
 	match id:
 		"frontier":
@@ -174,6 +183,7 @@ func update(model: Node3D, seconds: float, strength: float) -> void:
 	var hand: Node3D = arms[1][2]
 	var palm := to_local(hand.to_global(Vector3(0,-.088,.017)))
 	var other_palm := to_local((arms[0][2] as Node3D).to_global(Vector3(0,-.09,0)))
+	accents.play(style,seconds,palm,other_palm,model)
 	hand_item.position = palm
 	hand_item.scale = Vector3.ONE*maxf(.001,strength)
 	var yaw := model.rotation.y
@@ -218,7 +228,9 @@ func update(model: Node3D, seconds: float, strength: float) -> void:
 				var end := palm.lerp(anchor,retract)
 				_rope(rope_mesh,PackedVector3Array([anchor,anchor.lerp(grip,.46)+Vector3.DOWN*.055,grip,end,end+Vector3(.035,-.26,.055)*(1-retract)]),.02)
 		"regent":
-			hand_item.rotation = Vector3(0,yaw,TAU*2*smoothstep(.08,1.08,seconds)-.18)
+			var toss:=clampf((seconds-.51)/.62,0.,1.)
+			hand_item.position+=Vector3(.32,.47,.16)*sin(PI*toss)
+			hand_item.rotation=Vector3(0,.45*sin(yaw),TAU*2.*toss-.18)
 		"polar":
 			hand_item.rotation = Vector3(.12,yaw,.16+.23*(1-smoothstep(.16,.49,seconds)))
 		"ronin":
@@ -227,10 +239,10 @@ func update(model: Node3D, seconds: float, strength: float) -> void:
 			hand_item.scale.y *= maxf(.01,draw)
 		"festival":
 			hand_item.rotation = Vector3(-.18,.34*sin(yaw),.53*sin(seconds*3.1))
-			hand_item.scale.x *= .14+.86*smoothstep(.12,.57,seconds)
+			hand_item.scale.x *= .09+.91*smoothstep(.21,.58,seconds)*(1.-smoothstep(1.72,2.18,seconds))
 		"signal":
 			var toss := clampf((seconds-1.52)/.56,0,1)
-			hand_item.position += Vector3(.10,.53,0)*sin(PI*toss)
+			hand_item.position += Vector3(.28,.43,.37)*sin(PI*toss)
 			hand_item.rotation = Vector3(0,TAU*toss,.23)
 		"diver":
 			for i in bubbles.size():

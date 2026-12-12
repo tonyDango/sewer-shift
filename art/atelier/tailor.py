@@ -10,12 +10,16 @@ import numpy as np
 from numpy import sin, cos, exp, abs
 from scipy.interpolate import PchipInterpolator, CubicSpline
 from anatomy import hands
+from couture import evening, stage_legs, stage_sleeve, STAGE
 from skeleton import unit, skin, bake, save, eased as S
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "art" / "wardrobe"))
 from cut_patterns import Garment, CUTS, detail, fit_headwear  # noqa: E402
 from cloth_mesh import Pattern  # noqa: E402
+
+
+CUTS.update(STAGE)
 
 
 def G(x, w):
@@ -44,6 +48,8 @@ def profile(x, rows):
 
 
 def cloth(style):
+    if style in STAGE:
+        return 4 if style == "bunny" else 2
     if style in ("frontier", "pilot", "rider"):
         return 3
     if style in ("harbor", "noir", "regent"):
@@ -69,13 +75,15 @@ def palette(entry):
         original="A29783",
         noir="4F473F",
         frontier="364D62",
+        host="211C2C",
+        bunny="503246",
     ).get(k, c2)
     return dict(
         shell=(c1, cloth(k)),
         second=(c2, {"frontier": 1, "pilot": 9, "noir": 2, "regent": 2}.get(k, cloth(k))),
-        band=(c3, 6 if k in ["regent", "harbor", "diver"] else 0),
+        band=(c3, 6 if k in ["regent", "harbor", "diver", "bunny", "host"] else 0),
         ivory=("E8DFCB", 0),
-        metal=("D2AB65" if k in ["regent", "harbor", "pilot", "diver"] else "B4BBC2", 6),
+        metal=("D2AB65" if k in ["regent", "harbor", "pilot", "diver", "bunny", "host"] else "B4BBC2", 6),
         lining=("262529", 3),
         cotton=("DFDFE1", 11),
         rib=("DDDDE0", 10),
@@ -229,7 +237,7 @@ def tshirt(g):
     tee = g.tee
     hem, ease = (1.179, 0.004) if tee else CUTS[k][:2]
     width = 0.30 + ease
-    fit = k in ("relay", "diver", "rider")
+    fit = k in ("relay", "diver", "rider", "bunny", "host")
     rows = [
         (hem, width * 1.018, 0.208 + ease * 0.43, -0.001),
         (hem + 0.029, width * 1.009, 0.203 + ease * 0.43, 0.0),
@@ -243,6 +251,11 @@ def tshirt(g):
         (2.038, 0.169, 0.111, -0.033),
         (2.053, 0.106, 0.089, -0.040),
     ]
+    if k in STAGE:
+        for j in (2, 3, 4):
+            y, w, d, z = rows[j]
+            pinch = (0.9 if k == "bunny" else 0.96) if j != 4 else 0.99
+            rows[j] = (y, w * pinch, d * pinch, z)
     body = spline(rows)
 
     def shape(y, a, push=0):
@@ -473,17 +486,19 @@ def sleeves(g, side, s):
         if k == "regent":
             for angle in np.linspace(-0.72, 0.72, 14):
                 g.pipe("band", shell(np.linspace(1.732, 1.845, 12), angle, 0.008), 0.0034, 7)
+    if k in STAGE:
+        stage_sleeve(g, s, shell, band, loop)
     hands(g, side, s)
 
 
 def trousers(g, side, s):
     g.bind = "Leg" + side
     k = g.style
-    narrow = k in ("diver", "rider", "relay")
-    formal = k in ("harbor", "noir", "regent")
+    narrow = k in ("diver", "rider", "relay", "bunny")
+    formal = k in ("harbor", "noir", "regent", "host")
     wide = k in ("festival", "ronin")
     cargo = k in ("original", "pilot", "polar", "rescue", "signal", "diver")
-    tall = k in ("frontier", "rescue", "diver", "rider", "polar")
+    tall = k in ("frontier", "rescue", "diver", "rider", "polar", "bunny")
     calf = 0.113 if not narrow else 0.089
     foot = 0.102 if not narrow else 0.082
     if wide:
@@ -572,7 +587,10 @@ def trousers(g, side, s):
         :, None
     ]
     v = surface(y, a)
-    g.grid("pants", v, flip=s < 0)
+    if k in STAGE:
+        stage_legs(g, s, surface, y, a, v)
+    else:
+        g.grid("pants", v, flip=s < 0)
     for th in [0.012, -0.025]:
         g.seam("pants", surface(y[:, 0], th, 0.001), 0.0016, 0.78)
     for h in [bottom, bottom + 0.023]:
@@ -637,7 +655,7 @@ def footwear(g, side, s):
     k = g.style
     runner = k in ("original", "relay", "signal")
     cowboy = k == "frontier"
-    tall = k in ("frontier", "diver", "rescue", "polar", "rider")
+    tall = k in ("frontier", "diver", "rescue", "polar", "rider", "bunny")
     boot = "sneaker" if runner else "boot"
     mid = "sole" if runner else "rubber"
     height = 0.418 if cowboy else 0.32 if tall else 0.183
@@ -1027,7 +1045,9 @@ class Accessories(Garment):
 def build(entry):
     g = Tailor(entry)
     tshirt(g)
-    if not g.tee:
+    if g.style in STAGE:
+        evening(g, Accessories(g))
+    elif not g.tee:
         Accessories(g).finish()
     for side, sign in [("L", -1), ("R", 1)]:
         sleeves(g, side, sign)

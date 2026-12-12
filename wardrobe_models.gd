@@ -43,10 +43,10 @@ static func apply(model: Node3D, id: String, fp_arms: Array = []) -> void:
 		var portrait := head.get_node("Portrait").find_child("KeeperPortrait",true,false) as MeshInstance3D
 		var pigment := portrait.material_override as ShaderMaterial
 		var band := id in ["ronin","festival"]
-		pigment.set_shader_parameter("under_crown",hat!=null and not band)
+		pigment.set_shader_parameter("under_crown",hat!=null and not band and id!="bunny")
 		pigment.set_shader_parameter("under_band",band)
 		var crop := head.get_node("Portrait").find_child("Crop",true,false) as MeshInstance3D
-		crop.visible = hat==null
+		crop.visible = hat==null or id=="bunny"
 		layer = portrait.layers
 		var old := head.get_node_or_null(NodePath(String(ATTACHMENT)))
 		if old: old.free()
@@ -55,7 +55,7 @@ static func apply(model: Node3D, id: String, fp_arms: Array = []) -> void:
 			hat.name=ATTACHMENT
 			hat.reparent(head,false)
 			hat.layers=layer
-			hat.material_override=material()
+			hat.material_override=material().duplicate() if id=="bunny" else material()
 	for part: MeshInstance3D in source.find_children("*","MeshInstance3D",true,false):
 		part.layers=layer
 		part.material_override=material()

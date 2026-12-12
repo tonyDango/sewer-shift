@@ -8,7 +8,7 @@ var failures := 0
 var snapshots := ""
 const PEAK := {"original":1.48,"harbor":1.91,"relay":.64,"rescue":.63,"ronin":.94,
 	"pilot":.49,"polar":.52,"noir":1.92,"diver":.68,"rider":.58,"signal":.81,
-	"festival":1.04,"regent":1.62,"frontier":.84}
+	"festival":1.04,"regent":1.62,"frontier":.84,"bunny":1.72,"host":2.25}
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -27,6 +27,45 @@ func shot(label: String) -> void:
 	await RenderingServer.frame_post_draw
 	var img := root.get_texture().get_image()
 	img.save_png(snapshots.path_join(label+".png"))
+
+# Sample between keys as well. A flipped pole can look fine at both ends
+# while rolling a wrist by a quarter turn in a single rendered frame.
+func sweep(id: String) -> void:
+	var model: Node3D = game.mannequin
+	var clip = game.wardrobe_entrance
+	var prev := {}
+	var maximum := 0.
+	var worst := ""
+	var handle_error := 0.
+	var visible_cue := false
+	for frame in ceili(clip.duration()*60.):
+		var sec := frame/60.
+		clip.elapsed = sec
+		preload("res://keeper_body.gd").inspect_pose(model,sec)
+		clip.pose()
+		visible_cue = visible_cue or clip.props.accents.ink.get_surface_count()>0
+		for group in ["arms","legs"]:
+			for chain in model.get_meta(group):
+				for i in 3:
+					var joint: Node3D = chain[i]
+					var rotation := joint.quaternion
+					if prev.has(joint):
+						var change := rad_to_deg(rotation.angle_to(prev[joint]))
+						if change>maximum:
+							maximum=change
+							worst="%s at %.3fs" % [joint.name,sec]
+					prev[joint]=rotation
+					if not joint.global_transform.is_finite() or absf(joint.basis.determinant()-1.)>.002:
+						check(false,"Invalid pose "+id+" "+str(sec))
+						return
+		if id=="rider" and sec<=1.:
+			for j in 2:
+				var hand: Node3D = model.get_meta("arms")[j][2]
+				var bar: Vector3 = clip.props.vehicle.to_global(Vector3((j*2-1)*.31,1.36,.38))
+				handle_error=maxf(handle_error,hand.to_global(Vector3(0,-.088,.017)).distance_to(bar))
+	check(maximum<31., "%s discontinuous %s (%.2f degrees)" % [id,worst,maximum])
+	check(handle_error<.01, "Lost contact with handlebars "+str(handle_error))
+	check(visible_cue, "Missing stage cue "+id)
 
 func run() -> void:
 	for arg in OS.get_cmdline_user_args():
@@ -82,7 +121,7 @@ func run() -> void:
 		var id: String = entry.id
 		room.samples[id].pressed.emit()
 		check(entrance.id==id and entrance.elapsed==0,"Select "+id)
-		check(crop.visible == (socket.get_node_or_null("WardrobeCut") == null), "Hair under headwear " + id)
+		check(crop.visible == (id=="bunny" or socket.get_node_or_null("WardrobeCut") == null), "Hair under headwear " + id)
 		if locks != null:
 			check(locks.is_visible_in_tree() == crop.is_visible_in_tree(),"Rear layers under headwear " + id)
 		check(game.mannequin.get_meta("outfit_id")==id,"Real mannequin outfit "+id)
@@ -93,6 +132,9 @@ func run() -> void:
 				for chain in game.mannequin.get_meta(group):
 					for j in 3:
 						check(chain[j].global_transform.is_finite(),"Invalid joint "+id)
+		var audio: AudioStream = entrance.props.foley.stream
+		check(audio!=null and audio.get_length()<=entrance.duration(),"Sound cue "+id)
+		sweep(id)
 		sample(PEAK[id])
 		await shot(id)
 		if id in ["frontier","noir"] and not snapshots.is_empty():
@@ -153,7 +195,7 @@ func run() -> void:
 		room.open()
 		for item: Dictionary in Catalog.OUTFITS:
 			room.samples[str(item.id)].pressed.emit()
-		var equip_id := "signal" if worn=="frontier" else "frontier"
+		var equip_id := "host" if worn=="bunny" else "bunny"
 		room.samples[equip_id].pressed.emit()
 		room.equip_button.pressed.emit()
 		check(game.prefs.outfit==equip_id and room.equip_button.disabled,"Equip during entrance")

@@ -133,7 +133,7 @@ func _build() -> void:
 		tag.face = u.bold
 		tag.accessibility_name = str(item.name)
 		tag.pressed.connect(_select.bind(str(item.id)))
-		u._place(tag, u.stage, Rect2(46 + col * 164, 96 + row * 52, 156, 44))
+		u._place(tag, u.stage, Rect2(46 + col * 164, 88 + row * 47, 156, 39))
 		samples[str(item.id)] = tag
 		buttons.append(tag)
 		i += 1

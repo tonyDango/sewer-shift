@@ -1,6 +1,6 @@
-# 主角全身骨骼和更衣室 · v5.8
+# 主角全身骨骼和更衣室 · v5.9
 
-游戏直接加载 [十四套服装](../../character/outfits/) 和 [头部](../../character/shift_portrait.glb)。每套 GLB 都有完整的骨架、权重、衣服、手和鞋。各套装采用相同的绑定坐标和骨骼名，运行时共用一套动作。头和眼镜保留 v5.6 的比例，沿用独立的眨眼和发型材质。
+游戏直接加载 [十六套服装](../../character/outfits/) 和 [头部](../../character/shift_portrait.glb)。每套 GLB 都有完整的骨架、权重、衣服、手和鞋。各套装采用相同的绑定坐标和骨骼名，共用战斗动作，更衣室为每套服装单独编排登场动作。头和眼镜保留 v5.6 的比例，沿用独立的眨眼和发型材质。
 
 ## 在 Blender 打开
 
@@ -18,10 +18,13 @@ blender -b --factory-startup --python-exit-code 1 --python art/atelier/studio.py
 
 ```powershell
 py -m pip install numpy scipy Pillow embreex scikit-image fast-simplification
+py art/atelier/foley.py
 py art/atelier/grain.py
 py art/atelier/tailor.py
 ```
 
+- [couture.py](couture.py) 生成兔耳、燕尾裙、缎面绑带、礼服驳领和胸花等新裁片。[foley.py](foley.py) 按登场节拍合成音效，输出到 `audio/atelier/`。
+- [entrance_clips.gd](../../wardrobe/entrance_clips.gd) 记录每个动作的重心、朝向、躯干和手脚目标。[entrance_motion.gd](../../wardrobe/entrance_motion.gd) 求解关节与缓动曲线。[showpieces.gd](../../wardrobe/showpieces.gd) 按相同时间轴绘制纸牌、玫瑰、彩带等道具。
 - [tailor.py](tailor.py) 从横截面生成面料、褶皱、衣缝、袋盖和鞋面。原有服装的纹章、配件和帽型来自 [wardrobe](../wardrobe/) 内的纸样。单独重建一套可在命令末尾加 `noir` 等服装 ID。指定环境变量 `CUT_DIR` 可把试样输出到工程外。
 - [anatomy.py](anatomy.py) 构造从前臂延伸到指尖的连续曲面。先在腕部局部坐标系内融合掌垫、指蹼与指节，再提取等值面，简化、平滑并检查封闭性。指尖 UV 定位甲床和关节纹，顶点色的透明通道控制指背细节。
 - [skeleton.py](skeleton.py) 写入 59 根骨骼和逆绑定矩阵。每个顶点至多受四根骨骼影响。局部遮蔽默认每个顶点采样 40 条射线。可将 `RAYS` 设为 0 快速检查形状。

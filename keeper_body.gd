@@ -143,6 +143,8 @@ static func inspect_pose(model: Node3D, phase: float) -> void:
 	match model.get_meta("outfit_id","original"):
 		"ronin","regent","noir": flare=.093
 		"polar": flare=.085
+		"bunny": flare=.078
+		"host": flare=.025
 		"festival","rescue","harbor","signal": flare=.061
 		"rider","diver","frontier","pilot","relay": flare=.016
 	for i in 2:
