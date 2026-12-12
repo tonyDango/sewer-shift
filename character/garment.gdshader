@@ -55,7 +55,7 @@ void fragment(){
 		float rib = sin(atan(rest_point.z+.062,rest_point.x)*158.);
 		relief += rib*.000083*collar;
 		shadow -= collar*(.015-.016*rib);
-		shadow -= .060*smoothstep(1.914,2.055,rest_point.y)*(1.-smoothstep(.15,.245,u));
+		shadow -= .019*smoothstep(1.914,2.055,rest_point.y)*(1.-smoothstep(.15,.245,u));
 		shadow -= .103*smoothstep(.225,.327,abs(rest_point.x))*exp(-abs(rest_point.y-1.758)*6.);
 	} else if (cut==2) {
 		shadow -= .148*(1.-smoothstep(-.119,-.03,rest_point.x*sleeve_side));
@@ -68,7 +68,7 @@ void fragment(){
 	if(cotton_panel) pigment*=vec3(.993,.99,1.022);
 	float sky=dot(normalize(cloth_n),normalize(vec3(-.38,.78,.56)));
 	ALBEDO=pigment*(cotton_panel?.49:.605);
-	EMISSION=pigment*(cotton_panel?.444+.016*sky:.284+.020*sky);
+	EMISSION=pigment*(cotton_panel?.492+.016*sky:.284+.020*sky);
 	ROUGHNESS=clamp((cotton_panel?.83:.80)+.18*(weave.b-.50),.72,.97);
 	SPECULAR=cotton_panel?.20:.17;
 	vec3 dx=dFdx(VERTEX),dy=dFdy(VERTEX);

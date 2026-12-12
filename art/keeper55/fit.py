@@ -145,23 +145,23 @@ def loft(grid):
     h=mix(pole+.145*row**2,height,s(0,12,row))
     # Blend into the original vertical sampling before the brow.
     h=mix(h,312-grid[:,:,1]*750,s(102,148,h))
-    half=radius(h,[(pole,0),(26,46.8),(45,72.2),(68,94.5),(92,109.1),
-                   (118,115.8),(135,116.6),(157,113.4),(183,106.6),
+    half=radius(h,[(pole,0),(26,47.5),(45,72.9),(68,94.9),(92,108.6),
+                   (118,115.4),(135,116.6),(157,115.4),(183,109.6),
                    (215,101.1),(241,98),(266,94),(291,85),(314,81),
                    (338,82),(361,90),(391,96)])
     ahead=radius(h,[(pole,0),(22,49.0),(35,83),(56,111.5),(78,127),
                     (97,130.6),(111,130.5),(129,129.5),(149,129),(181,128),(220,132)])
-    behind=radius(h,[(pole,0),(22,49.5),(40,84.5),(62,115),(90,136.7),
+    behind=radius(h,[(pole,0),(22,49.5),(40,84.7),(62,115.3),(90,137.1),
                      (118,148.4),(143,151.6),(166,151),(193,146),
                      (218,136),(243,121),(266,112),(292,102),
                      (312,99),(331,100),(354,112),(380,115)])
-    pivot=778.+6.0*g(h-25,35)
+    pivot=778.+6.0*g(h-25,35)+.9*g(h-80,36)
     # Anchor each meridian at its own azimuth. This also holds the UV seam
     # behind the head and avoids twisting each section as its width changes.
     # The inherited UVs already allocate extra columns across the face.
     phi=t+.042*sin(t)-.022*sin(2.*t)
     c=cos(phi)
-    x=half*sin(phi)+1.05-2.3*g(h-22,31)+1.35*s(147,221,h)
+    x=half*sin(phi)+1.05-2.3*g(h-22,31)+1.35*s(147,221,h)-1.18*g(h-103,46)
     # Reduce the volume hidden in the diagonal views. Three orthographic
     # silhouettes alone do not constrain the radius between the cardinal axes.
     corner=sin(2*phi)**2*g(h-75,76)*.033
@@ -211,6 +211,26 @@ def loft(grid):
     v[:,:,2]-=.0028*g(y-184,19)*g(a-43,16)
     v[:,:,2]+=.0043*g(y-296,21)*g(a-37,21)
     v[:,:,2]+=.0038*g(y-148,13)*g(a-26,24)
+    # Fit the mastoid under the root of the ear. The former recess left
+    # the helix floating, especially in the three-quarter rear view.
+    d=774.-750*v[:,:,2]
+    v[:,:,0]+=np.sign(v[:,:,0])*(.0041*g(d-843,19)*g(y-224,30)
+                                  +.0037*g(d-848,31)*g(y-247,26))
+    v[:,:,2]-=.0059*g(y-250,29)*s(842,889,d)
+    # Round the lip return, lift the incisor plane and soften the groove
+    # between the nose and the lip as seen from the profile.
+    x=v[:,:,0]*750.-2.
+    front=g(x,21)*s(689,660,d)
+    v[:,:,2]+=front*(.0019*g(y-229,5.4)+.0031*g(y-251,3.95)-.0021*g(y-240,3.9)
+                     +.0016*g(y-277,6)-.0012*g(y-219,3.5))
+    v[:,:,2]+=.0020*g(y-311,7.)*g(x,34)*s(700,655,d)
+    v[:,:,2]+=.0035*g(y-318,7.)*g(x,34)*s(710,652,d)
+    v[:,:,2]+=front*(.0021*g(y-241,5.)-.0014*g(y-229,4.)+.0015*g(y-276,6.))
+    # A shallow curved dental arch instead of a pinched V in profile.
+    v[:,:,2]+=(.0028*g(y-254,3.5)*g(x,14.)-.0031*g(y-251.,6.)*g(abs(x)-19.,8.))*s(689,660,d)
+    v[:,:,2]-=.0030*g(y-227,8)*s(879,905,d)
+    v[:,:,2]-=.0046*g(y-273,11)*s(848,877,d)
+    v[:,:,2]+=.0034*g(y-333,11)*s(786,705,d)
     head[:-21]=np.concatenate([v,v[:,:1]],axis=1)
     return head
 
@@ -267,6 +287,13 @@ ANCHOR=2.1245
 seat=s(-.003,-.079,grid[:,:,1])
 grid*=1.+(.90216/SCALE-1.)*seat[...,None]
 grid[:,:,1]+=(2.137-ANCHOR)/SCALE*seat
+# A narrow neck should continue down to the shirt without flaring above
+# the band. Keep the final rings inside the garment for animated turns.
+height=312.-750*grid[:,:,1]
+depth=774.-750*grid[:,:,2]
+grid[:,:,0]*=1.-.108*s(306,345,height)*s(410,357,height)
+grid[:,:,2]+=.012*s(312,357,height)*s(416,372,height)*s(811,887,depth)
+grid[:,:,2]+=.0033*g(height-345,14)*s(798,709,depth)
 validate_shell(grid)
 # Smooth unit normals across the rear UV join.
 t=np.roll(grid[:,:-1],-1,axis=1)-np.roll(grid[:,:-1],1,axis=1)
@@ -311,10 +338,10 @@ for part in ['Eyes','LidRoll']:
     u=((abs(v[:,0])-np.where(left,.0553,.0565))/.024).clip(-1,1)
     x=(np.where(left,218.15,304.65)+np.where(left,-1,1)*u*17.84-261)/750
     shape=np.maximum(.00001,1-u*u)**.80
-    mid=np.where(left,172.-.10*u,167.3-1.15*u)+.53*u*u
+    mid=np.where(left,172.4-.10*u,167.3-1.15*u)+.41*u*u
     oldmid=np.where(left,.1883,.19010)+.00075*u-.00065*u*u
-    upper=mid-shape*(3.22-.4*u)
-    lower=mid+shape*2.13
+    upper=mid-shape*(3.53-.36*u)
+    lower=mid+shape*2.48
     if part=='Eyes':
         t=((oldmid+.00485*shape*(1-.13*u)-v[:,1])/np.maximum(.000001,shape*(.00485*(1-.13*u)+.0033))).clip(0,1)
         h=mix(upper,lower,t)
@@ -389,6 +416,15 @@ for part in ['Crop','Brows']:
         end=np.where(back,rand(147.,180.)*np.where(j%2==0,1.,-1.),end)
         theta=abs(end)
         last=np.where(back,rand(72.,143.),last)
+        # A short swept crest breaks up the triangular peak at the front
+        # parting in profile. It does not alter the underlying convex hull.
+        crest=(j>=2790)&(j<3050)
+        end=np.where(crest,rand(-29.,29.),end)
+        last=np.where(crest,rand(29.,51.),last)
+        plume=(j>=3050)&(j<3200)
+        end=np.where(plume,rand(155.,180.)*np.where(j%2==0,1.,-1.),end)
+        last=np.where(plume,rand(67.,84.),last)
+        theta=abs(end)
         first=np.maximum(pole+.15,last-rand(18,52)*(1.-s(120,202,last)*.40))
         first=np.where(bangs,rand(38.,68.),first)
         y=first+(last-first)*t
@@ -415,18 +451,29 @@ for part in ['Crop','Brows']:
         lift*=1.-s(27,43,theta)*s(85,63,theta)*s(92,138,y)*.96
         # Release the tips from the forehead and let them fall in front of
         # the temples. Vary rail pitch to keep the hair visible edge-on.
-        lift*=.74
+        lift*=.66
         depth=rand(.0062,.011)+.001*sin(guide*2.18)
-        width*=np.where(bangs,.49,.92)
+        width*=np.where(bangs,.37,.80)
         lift=np.where(bangs,depth*s(0.,.9,t)*(.76+.26*g(roots,61)),lift)
         crown=(last<85.) & ~bangs
-        lift+=crown*rand(.0003,.0044)*sin(pi*t)
-        lift+=taper*rand(.0013,.0049)*s(.05,.88,t)
+        lift+=crown*rand(.0003,.0044)*sin(pi*t)+.0014*g(y-16.,9.)*sin(pi*t)
+        lift+=.0062*g(y-73.,10.)*g(theta-173.,18.)*sin(pi*t)
+        lift+=crest*rand(.002,.007)*g(y-34.,7.)*s(.2,.74,t)
+        lift+=plume*rand(.001,.0048)*g(y-70.,16.)*s(.15,.86,t)
+        lift*=1.-.42*g(y-46.,10.)*s(137.,168.,theta)
+        lift*=1.-.44*g(y-16.,7.)*s(68.,25.,theta)
+        lift+=.0028*bangs*g(y-115.,9.)*s(27.,8.,theta)
+        lift+=.0020*g(y-161.,14.)*g(theta-86.,16.)*s(0.,.72,t)
+        lift+=taper*rand(.0011,.0043)*s(.05,.88,t)
         lift+=back*rand(.002,.0068)*s(0.,.75,t)
         width*=np.where(taper,.85,1.)
         pitch=rand(-.65,.65)
         rail_axis=side*cos(pitch)[:,:,None]+normal*sin(pitch)[:,:,None]
-        v=(pos+normal*(lift-.00085)[:,:,None]+rail_axis*(width*rail)[:,:,None]).reshape(-1,3)
+        strand=pos+normal*(lift-.00085)[:,:,None]+rail_axis*(width*rail)[:,:,None]
+        # Do not let the free tips overhang the upper occipital curve.
+        strand[:,:,2]+=.0023*g(y-46.,12.)*s(131.,167.,theta)*s(.05,.81,t)
+        v=strand.reshape(-1,3)
+        uv(obj,1,np.stack([param,col],axis=-1).reshape(-1,2))
         set_mesh(obj,v,(normal+side*(rail*.21)[:,:,None]).reshape(-1,3))
         continue
     else:
@@ -436,6 +483,66 @@ for part in ['Crop','Brows']:
     orig=np.empty(len(v)*3,'f');obj.data.vertices.foreach_get('normal',orig)
     n=orig.reshape(-1,3)[:,[0,2,1]]*[1,1,-1]
     set_mesh(obj,v,n)
+def rear_locks():
+    """Cut tapered, swept locks across the parietal ridge, behind the ears.
+
+    Each strip starts inside the surface. The rails follow the tangent of
+    the skull in depth. Their outer, pigmented faces overlap like shingles.
+    Geometry is fixed in head space, independent of camera and animation.
+    """
+    rng=np.random.default_rng(2026)
+    count,steps=2600,8
+    def noise(a,b):return rng.uniform(a,b,(count,1))
+    side=np.where(np.arange(count)[:,None]%2==0,-1.,1.)
+    t=np.broadcast_to(np.linspace(0.,1.,steps),(count,steps))
+    end=noise(0.,1.)**1.09*163.+13.
+    outer=np.arange(count)[:,None]<1350
+    deg=np.where(outer,noise(92.,103.),noise(101.,127.))
+    end+=np.minimum(30.,(deg-94.)*.94)*s(125.,169.,end)
+    end-=s(152.,176.,end)*g(deg-101.,7.)*4.7
+    y0=np.maximum(pole+.24,end-noise(19,45))
+    h=mix(y0,end,t)
+    angle=deg+(1.-t)*noise(3.,10.)+sin(pi*t)*noise(-1.4,1.4)
+    param=.5+side*angle/360.
+    row=np.interp(h,312.-750*grid[:,:,1].mean(1),vs)
+    base=lookup(grid,param,row)
+    normal=unit(lookup(ns,param,row))
+    # Measured gap between the short temple cut and the longer rear layer.
+    thickness=cubic(h,[(14,4.9),(30,7.6),(46,8.3),(70,10.7),(90,11.0),
+                       (115,9.1),(133,8.),(147,7.4),(158,7.9),(170,8.4),
+                       (183,5.),(215,0.)])
+    lift=(thickness*noise(.64,1.15)+noise(-.9,1.4))*s(128,101,angle)*s(14,20,h)
+    lift=(lift*s(0.,.67,t)-.85)/750.
+    center=base+normal*lift[:,:,None]
+    width=noise(.38,1.52)*(.06+.94*s(1.,.47,t))/750.
+    rail=np.stack([np.ones_like(t),np.zeros_like(t),
+                   side*(noise(.2,.62)+s(98.,133.,angle)*.92)*np.ones_like(t)],axis=-1)
+    offset=unit(rail)*width[:,:,None]
+    verts=np.stack([center-offset,center+offset],axis=2).reshape(-1,3)
+    i=np.arange(count*steps).reshape(-1,steps)[:,:-1].reshape(-1)*2
+    quads=np.stack([i,i+1,i+3,i+2],axis=1)
+    mesh=bpy.data.meshes.new('Occipital taper')
+    mesh.from_pydata(xyz(verts).tolist(),[],quads.tolist())
+    mesh.update()
+    obj=bpy.data.objects.new('BackLocks',mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.parent=face['Crop']
+    face[obj.name]=obj
+    mat=bpy.data.materials.new('Short rear layers')
+    mat.diffuse_color=(.021,.017,.017,1.)
+    mat.use_backface_culling=True
+    obj.data.materials.append(mat)
+    u=noise(0.,32.)+t*.13
+    coords=np.stack([np.stack([u,t],axis=-1),np.stack([u+.42,t],axis=-1)],axis=2)
+    uv(obj,0,coords.reshape(-1,2))
+    # A second UV set follows the underlying photographed strand directions
+    # through the parting. Match both rails, not just the root of the lock.
+    foot=np.stack([param,row],axis=-1)
+    span=width/(2*pi*np.maximum(.028,abs(base[:,:,0])))
+    adjust=np.stack([-span,np.zeros_like(t)],axis=-1)
+    uv(obj,1,np.stack([foot-adjust,foot+adjust],axis=2).reshape(-1,2))
+    set_mesh(obj,verts,np.repeat(normal.reshape(-1,3),2,axis=0))
+rear_locks()
 obj=face['Auricles']; v=vertices(obj)
 x,y,z=v.copy().T
 v[:,0]=x*(1.-.044*s(.124,.152,abs(x)))+.0030
@@ -450,6 +557,30 @@ v[:,2]-=.0048*s(.112,.155,abs(x))
 v[:,0]-=np.sign(x)*s(.123,.159,abs(x))*(.0028+.0045*g(y-.106,.016))
 v[:,1]+=.0004*s(.14,.10,y)
 v[:,0]+=.0012*np.sign(x)*g(y-.107,.013)
+# Turn in the upper helix, broaden the lower lobe and seat its inner
+# surface in the skin. Retain the asymmetric ear heights in the plate.
+ear_y=312.-v[:,1]*750
+ear_z=774.-v[:,2]*750
+v[:,0]+=np.sign(x)*(.0042*g(ear_y-228,18)+.0011*g(ear_y-185,17))
+v[:,0]+=np.sign(x)*.0015*g(ear_y-205,26)*g(ear_z-813,22)
+v[:,0]-=np.sign(x)*.015*s(.149,.131,abs(x))*g(ear_y-229,10.5)*s(841.,809.,ear_z)
+v[:,0]+=np.sign(x)*.0035*g(ear_y-213,10)*s(.134,.151,abs(x))
+v[:,1]-=.0034*g(ear_y-169,20)
+v[:,2]+=.0025*g(ear_z-806,15)*g(ear_y-230,16)
+v[:,2]-=.0021*g(ear_z-851,13)
+# The lower crus merges with the face. Pull just the outer edge of the
+# left ear towards the temple and give the back of the lobe a round return.
+v[:,0]+=.0034*(x<0)*g(ear_y-206.,27.)
+v[:,0]+=np.sign(x)*.0026*g(ear_y-238.,7.)*s(.129,.145,abs(x))
+v[:,1]-=.0033*(x>0)*g(ear_y-244.,8.)
+v[:,2]-=.0021*g(ear_y-238.,9.)*g(ear_z-823.,13.)
+v[:,0]-=np.sign(x)*.0024*g(ear_y-213,17)*s(.131,.146,abs(x))
+v[:,0]+=np.sign(x)*.0028*g(ear_y-242.,8.)*s(.12,.139,abs(x))
+v[:,2]+=.0038*g(ear_y-207,20)*g(ear_z-848,12)*s(.15,.128,abs(x))
+v[:,0]+=np.sign(x)*.0014*g(ear_y-213,15)*s(819,849,ear_z)
+v[:,0]-=np.sign(x)*.0011*g(ear_y-231,11)*s(809,827,ear_z)
+v[:,0]-=np.sign(x)*.0027*g(ear_y-233,9)*s(825,804,ear_z)
+v[:,1]-=.0025*g(ear_y-242,6.)*s(805,825,ear_z)
 set_mesh(obj,v)
 for part in ['OpticalFrame','OpticalLenses','PadPair','Hinge']:
     obj=face[part]; v=vertices(obj)
@@ -459,7 +590,7 @@ for part in ['OpticalFrame','OpticalLenses','PadPair','Hinge']:
     # Independent hinge zones retain the original thickness and curved temples.
     u=np.abs(x*750+3.6)
     h=312-y*750
-    target=649.9+.175*(h-172)+.225*(u-41)+.00075*(u-44)**2
+    target=649.9+.105*(h-172)+.232*(u-41)+.00075*(u-44)**2
     target-=g(u,15)*5.2+2.3
     blend=s(703,670,depth)
     if part=='PadPair':
@@ -471,12 +602,16 @@ for part in ['OpticalFrame','OpticalLenses','PadPair','Hinge']:
         v[:,1]+=s(0.,.142,z)*s(670,715,depth)*.0018
     v[:,0]-=np.sign(x)*.0097*s(.125,.152,abs(x))*s(.056,-.011,z)
     v[:,1]+=.0009*s(.11,-.012,z)
+    v[:,0]-=.0024*np.sign(x)*s(.079,.11,abs(x))*s(727.,668.,depth)
+    v[:,1]-=.0020*g(depth-789.,54)
+    v[:,0]+=np.sign(x)*.0049*s(.128,.146,abs(x))*s(689.,748.,depth)*s(829.,814.,depth)
+    v[:,1]-=.0016*s(671.,769.,depth)
     set_mesh(obj,v)
 # The v5.1 pigment remains the fallback during the first projection pass.
 if (p/'atlas.png').exists() and 'neutral' not in sys.argv:
     img=bpy.data.images.load(str(p/'atlas.png'))
     img.pack()
-    img.filepath='//keeper54.png'
+    img.filepath='//keeper55.png'
     mat=face['KeeperPortrait'].data.materials[0]
     for node in mat.node_tree.nodes:
         if node.type=='TEX_IMAGE':node.image=img
@@ -512,6 +647,13 @@ if 'neutral' not in sys.argv:
             v[:,2]+=.008*g(y-2.07,.084)*s(-.106,-.185,z)
             v[:,2]+=.012*g(y-1.217,.23)*s(-.127,-.218,z)
             v[:,0]*=1.+.007*s(1.945,2.078,y)
+            # Round crew-neck, taller over the trapezius and dipped in
+            # front. Deform seam, inner return and main panel together.
+            rib=s(1.962,2.052,y)*s(.216,.100,w)
+            v[:,1]+=.009*rib*s(.057,-.061,z)+.006*s(1.965,2.051,y)*g(w-.216,.108)
+            v[:,0]*=1.-.161*s(1.964,2.044,y)*s(.248,.145,w)
+            v[:,2]+=.011*rib*s(-.059,-.157,z)
+            v[:,1]+=.011*s(1.98,2.026,y)*s(.035,.100,w)*s(.223,.132,w)*s(-.12,.045,z)
             # The lower edge remains broad and falls almost flat over the pockets.
             v[:,1]-=g(y-1.183,.123)*(.006*sin(x*13.+z*6.)-.004*cos(24.*x)+.004*x)
         elif 'Sleeve' in name:
@@ -541,6 +683,7 @@ if 'neutral' not in sys.argv:
         set_mesh(obj,v)
     save('shift_uniform',suit)
     for obj in face.values():
+        if obj.parent is not None:continue
         obj.location=xyz([0,ANCHOR,.006]);obj.scale=[SCALE]*3
     for name,o in suit.items():
         side=-1 if name.endswith('L') else 1
@@ -559,4 +702,4 @@ if 'neutral' not in sys.argv:
     for image in list(bpy.data.images):
         if not image.users:bpy.data.images.remove(image)
     bpy.ops.file.pack_all()
-    bpy.ops.wm.save_as_mainfile(filepath=str(out/'keeper54.blend'),compress=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(out/'keeper55.blend'),compress=True)

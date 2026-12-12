@@ -42,10 +42,12 @@ func run() -> void:
 	var socket: Node3D = game.mannequin.get_meta("head_socket")
 	var portrait := socket.get_node("Portrait")
 	var crop := portrait.find_child("Crop",true,false) as MeshInstance3D
-	for part in ["Eyes", "LidRoll", "KeeperPortrait", "Crop", "Brows", "PadPair", "Hinge"]:
+	var locks := portrait.find_child("BackLocks",true,false) as MeshInstance3D
+	check(locks != null and locks.get_parent() == crop, "Rear hair must follow the cut under a hat")
+	for part in ["Eyes", "LidRoll", "KeeperPortrait", "Crop", "BackLocks", "Brows", "PadPair", "Hinge"]:
 		var piece := portrait.find_child(part,true,false) as MeshInstance3D
 		check(piece != null and piece.material_override != null, "Missing portrait part " + part)
-		if piece != null and part in ["Eyes", "LidRoll", "Crop", "Brows", "KeeperPortrait"]:
+		if piece != null and part in ["Eyes", "LidRoll", "Crop", "BackLocks", "Brows", "KeeperPortrait"]:
 			if part == "KeeperPortrait":
 				# The full-body turnaround gives a head width near 64/612.
 				# Measure in the socket's rest frame, excluding hats and hair tips.
@@ -53,7 +55,10 @@ func run() -> void:
 				var stature := socket.position.y + socket.scale.y * head_box.end.y
 				var fraction := head_box.size.x * socket.scale.x / stature
 				check(fraction > .099 and fraction < .11,"Head width outside sheet proportions")
-			if part == "Eyes" or part == "LidRoll":
+				if locks != null:
+					var extra_width := locks.get_aabb().size.x / head_box.size.x
+					check(extra_width > 1.025 and extra_width < 1.105,"Rear hair taper outside sheet proportions")
+			if part in ["Eyes", "LidRoll", "Crop", "BackLocks"]:
 				var film := (piece.material_override as ShaderMaterial).get_shader_parameter("pigment") as Texture2D
 				check(film != null and film.get_width() >= 3072, "Missing portrait texture on " + part)
 			var fmt: int = (piece.mesh as ArrayMesh).surface_get_format(0)
@@ -65,6 +70,8 @@ func run() -> void:
 		room.samples[id].pressed.emit()
 		check(entrance.id==id and entrance.elapsed==0,"Select "+id)
 		check(crop.visible == (socket.get_node_or_null("WardrobeCut") == null), "Hair under headwear " + id)
+		if locks != null:
+			check(locks.is_visible_in_tree() == crop.is_visible_in_tree(),"Rear layers under headwear " + id)
 		check(game.mannequin.get_meta("outfit_id")==id,"Real mannequin outfit "+id)
 		check(game.display_set.get_node_or_null("EntranceProps")==entrance.props,"One prop set for "+id)
 		for beat: Array in Clips.CLIPS[id]:

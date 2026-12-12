@@ -4,6 +4,7 @@ uniform sampler2D detail : filter_linear_mipmap, repeat_enable;
 uniform int part = 0;
 varying vec3 rest;
 varying vec3 n;
+varying float luster;
 
 uniform mat4 collar_from_head = mat4(1.0);
 uniform bool under_crown = false;
@@ -62,7 +63,11 @@ void fragment() {
 	}
 	if(part==1) {
 		float inner=1.-smoothstep(.119,.146,abs(rest.x));
-		skin*=vec3(.957,.933,.939)*(1.-.18*inner);
+		float back=1.-smoothstep(-.95,-.15,n.z);
+		vec2 f=vec2((abs(rest.x)-.141)/.012,(rest.y-.139)/.027);
+		float fold=exp(-dot(f,f));
+		skin*=vec3(1.028,.996,.993)*(1.-.10*inner);
+		skin*=mix(vec3(1.),vec3(.91,.735,.675)*(1.-.21*fold),back);
 	}
 	float throat=1.-smoothstep(-.037,.058,rest.y);
 	skin*=mix(vec3(.973,1.008,1.026),vec3(1.,1.,1.),throat);
@@ -77,7 +82,15 @@ void fragment() {
 	ambient+=.118*face*exp(-length(vec2(ax/.057,(rest.y-.121)/.019)));
 	ALBEDO=skin*(1.029-ambient);
 	EMISSION=skin*ambient;
+	if (part==0) {
+		float upper=smoothstep(.23,.30,rest.y);
+		float rear=1.-smoothstep(-.08,.06,rest.z);
+		float hair=max(upper,rear*smoothstep(.028,.112,rest.y));
+		float strands=1.-smoothstep(.21,.345,skin.r);
+		EMISSION+=mix(vec3(.055,.05,.05),vec3(.034,.032,.032),rear)*hair*strands;
+	}
 	ROUGHNESS=.67-.15*face*exp(-length(vec2(ax/.032,(rest.y-.151)/.073)));
+	luster=mix(.004,.012,smoothstep(.106,.252,skin.r));
 }
 void light(){
 	float nl=dot(NORMAL,LIGHT);
@@ -86,5 +99,5 @@ void light(){
 	vec3 incident=LIGHT_COLOR*.31831*ATTENUATION;
 	DIFFUSE_LIGHT+=diffuse*incident;
 	float shine=pow(max(dot(NORMAL,normalize(LIGHT+VIEW)),0.),mix(90.,25.,ROUGHNESS));
-	SPECULAR_LIGHT+=incident*shine*max(nl,0.)*.014;
+	SPECULAR_LIGHT+=incident*shine*max(nl,0.)*luster;
 }

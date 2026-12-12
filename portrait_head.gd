@@ -20,16 +20,24 @@ static func make_head() -> Node3D:
 		pigment.set_shader_parameter("part", 2 if part == "LidRoll" else (1 if part == "Auricles" else 0))
 		surface.material_override = pigment
 
-	for part in ["Eyes", "Crop", "Brows"]:
+	var scalp := head.find_child("KeeperPortrait", true, false) as MeshInstance3D
+	var skin := scalp.material_override as ShaderMaterial
+	for part in ["Eyes", "Crop", "BackLocks", "Brows"]:
 		var mesh := head.find_child(part, true, false) as MeshInstance3D
 		var finish := ShaderMaterial.new()
 		if part == "Eyes":
 			finish.shader = preload("res://character/cornea.gdshader")
 			var film := mesh.mesh.surface_get_material(0) as StandardMaterial3D
 			finish.set_shader_parameter("pigment", film.albedo_texture)
+		elif part == "BackLocks":
+			finish.shader = preload("res://character/rear_locks.gdshader")
+			finish.set_shader_parameter("pigment", skin.get_shader_parameter("pigment"))
+			mesh.visibility_range_end = 11.0
+			mesh.visibility_range_end_margin = .3
 		else:
 			finish.shader = preload("res://character/groom.gdshader")
 			finish.set_shader_parameter("brow", part == "Brows")
+			finish.set_shader_parameter("pigment", skin.get_shader_parameter("pigment"))
 			mesh.visibility_range_end = 11.0
 			mesh.visibility_range_end_margin = .3
 		mesh.material_override = finish

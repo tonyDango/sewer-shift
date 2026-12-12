@@ -78,7 +78,9 @@ void fragment(){
 	float hair_weight=(1.-smoothstep(.31,.65,root.r))*sideburn*smoothstep(35.,52.,theta);
 	float strand_mask=band(52.,80.,10.,theta)*band(104.,159.,29.,y);
 	float apply_side=side*inside(cheek)*edge_weight*(1.-ear)*(1.-temple);
-	vec2 back_uv=vec2(1285.-rest.x*750.,y);
+	// Centre the whorl over the ear axis. Account for the wider crop
+	// in the rear plate without reprojecting the ears into the hair.
+	vec2 back_uv=vec2(1288.-rest.x*782.,y+2.7*smoothstep(222.,277.,y)-.8);
 	vec3 back=sample_sheet(back_uv);
 	float rear=smoothstep(116.,153.,theta)*inside(back);
 	// Preserve the back neckline at the lower edge of the rear projection.
@@ -90,6 +92,21 @@ void fragment(){
 	out_color=mix(out_color,back,rear*max(crop,below_fade));
 	out_color=mix(out_color,front,use_front*crop*max(inside(front),central));
 	out_color=mix(out_color,root,max(hair_weight*.98,strand_mask*sideburn*inside(root)*.76));
+	// Avoid the reflected lower rim on the zygoma. At grazing angles the
+	// front plate sees the lens instead of the uncovered skin underneath.
+	vec3 bare_cheek=texture(oblique,(px+vec2(512.,0.))/vec2(1536.,1024.)).rgb;
+	float cheekbone=band(52.,79.,15.,theta)*band(179.,210.,13.,y)*band(687.,729.,15.,z);
+	out_color=mix(out_color,bare_cheek,cheekbone*inside(bare_cheek)*.92);
+	// The helix has its own UVs. Bake shadowed skin only on the attachment,
+	// not the outline of a second photographic ear.
+	vec3 anchor=sample_sheet(vec2(766.+.23*(z-798.),clamp(224.+.38*(y-214.),214.,244.)));
+	float attach=oval(profile,vec2(818.,210.),vec2(34.,48.))*band(89.,106.,17.,theta);
+	out_color=mix(out_color,anchor*vec3(.76,.668,.625),.88*attach);
+	// The shadow of the wire in the front plate goes beyond the canthus.
+	// Use uncovered skin from the same horizontal band in the profile.
+	vec3 crow=sample_sheet(vec2(701.+(z-683.)*.62,177.+.80*(y-172.)));
+	float corner=band(168.,178.,7.,y)*band(66.,87.,9.,abs(x-261.))*band(29.,55.,8.,theta);
+	out_color=mix(out_color,crow,.74*corner);
 	// Smooth the underside of the jaw into the neck where the front photo
 	// sees the same shadow at a different slope to the side shot.
 	float neck_x = 264.+(x-264.)*mix(.93,.806,smoothstep(326.,384.,y));
@@ -130,12 +147,29 @@ void fragment(){
 	vec3 cap=mix(forelock,side_lock,across);
 	cap=mix(cap,back,around);
 	out_color=mix(out_color,cap,top*inside(cap));
+	// Keep air between fringe tips in profile; a second copy of the
+	// fringe previously landed on the temple from the front projection.
+	vec3 profile_tips=sample_sheet(vec2(max(z+2.,647.),y));
+	float tuft=band(72.,117.,17.,y)*band(645.,695.,15.,z)*band(36.,67.,20.,theta);
+	out_color=mix(out_color,profile_tips,tuft*inside(profile_tips)*.81);
+	// Carry the lighter gaps between fringe tips around the temple.
+	float gaps=band(84.,119.,23.,y)*band(653.,702.,19.,z)*band(32.,60.,15.,theta);
+	out_color+=vec3(.079,.048,.029)*gaps;
 	// Preserve the contrast in small highlight bands across the hair.
 	float dark=1.-smoothstep(.029,.116,out_color.r);
-	out_color*=1.+dark*(.34*top+.09*band(70.,155.,29.,y)+.17*band(19.,49.,30.,y));
+	out_color*=1.+dark*(.18*top+.08*band(70.,155.,29.,y)+.10*band(19.,49.,30.,y));
 	// Match the warm forehead and neck with the neutral illumination of the sheet.
 	float cheeks=band(151.,276.,29.,y)*band(20.,67.,17.,theta);
 	out_color*=mix(vec3(.995,.999,1.052),vec3(1.),dark);
 	out_color*=1.+.027*cheeks*(1.-dark);
+	// Lift the hair's shadow floor and remove the second lighting falloff
+	// at the throat. Keep the pupils, lip line and glasses out of this pass.
+	float cut=max(1.-smoothstep(107.,133.,y),smoothstep(65.,103.,theta)*(1.-smoothstep(175.,264.,y)));
+	cut=max(cut,smoothstep(113.,143.,theta)*(1.-smoothstep(247.,289.,y)));
+	out_color+=vec3(.031,.030,.029)*cut*dark;
+	out_color+=vec3(.066,.056,.043)*smoothstep(289.,328.,y)*(1.-smoothstep(373.,405.,y))*(1.-smoothstep(24.,74.,theta));
+	out_color+=vec3(.018,.016,.012)*oval(fp,vec2(323.,223.),vec2(32.,40.))*(1.-smoothstep(723.,767.,z));
+	out_color+=vec3(.016,.008,.006)*oval(fp,vec2(265.,256.),vec2(32.,6.))*(1.-smoothstep(658.,686.,z));
+	out_color*=mix(vec3(1.,.992,.963),vec3(1.),dark);
 	ALBEDO=clamp(out_color,vec3(0.),vec3(1.));
 }
