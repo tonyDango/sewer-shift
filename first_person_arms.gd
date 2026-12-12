@@ -223,7 +223,7 @@ func _place_arm(arm: Array, side: float, grip: Vector3, axis: Vector3) -> void:
 	shoulder.y += clampf((grip.y+0.22)*0.38,0.0,0.13)
 	var pole := Vector3(side*0.81,-0.92,0.08)
 	var body_side := -side
-	var local_axis := Vector3(body_side*0.23,0.16,0.94).normalized()
+	var local_axis := preload("res://character/hand_pose.gd").axis(body_side)
 	var local_z := Vector3.UP.slide(local_axis).normalized()
 	var local_frame := Basis(local_axis.cross(local_z),local_axis,local_z)
 	var elbowward := (shoulder-grip).normalized().lerp((pole-grip).normalized(),0.40)
@@ -231,7 +231,7 @@ func _place_arm(arm: Array, side: float, grip: Vector3, axis: Vector3) -> void:
 	if fore_z.length_squared() < 0.01:
 		fore_z = Vector3.DOWN.slide(axis).normalized()
 	var wrist_basis := Basis(axis.cross(fore_z),axis,fore_z)*local_frame.transposed()
-	var wrist := grip-wrist_basis*Vector3(body_side*0.003,-0.089,0.044)
+	var wrist := grip-wrist_basis*preload("res://character/hand_pose.gd").centre(body_side)
 	# Analytic two-bone solve keeps the forearm attached even at full extension.
 	var reach := shoulder.distance_to(wrist)
 	var chain := shoulder.direction_to(wrist)

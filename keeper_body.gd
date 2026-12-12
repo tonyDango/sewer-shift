@@ -4,10 +4,11 @@ extends RefCounted
 const Costumes = preload("res://wardrobe_models.gd")
 const Trails = preload("res://keeper_trails.gd")
 const Choreography = preload("res://keeper_motion.gd")
+const HandPose = preload("res://character/hand_pose.gd")
 const Head = preload("res://portrait_head.gd")
 # Calibrated against the full-body turnaround. The final neck rings in
 # art/keeper56/fit.py compensate for this transform below the jaw.
-const HEAD_PIVOT := Vector3(0,2.1245,.006)
+const HEAD_PIVOT := Vector3(0,2.1245,-.024)
 const HEAD_SCALE := .835
 static var mats: Dictionary = {}
 
@@ -68,8 +69,8 @@ static func _leg(rig: Node3D,s: float,tag: String) -> Array:
 	return [hip,knee,ankle]
 
 static func _tool(hand: Node3D,s: float,accent: Color) -> Array:
-	var tool := _joint(hand,"Plunger",Vector3(s*0.003,-0.089,0.044))
-	tool.quaternion = Quaternion(Vector3.UP,Vector3(s*0.23,0.16,0.94).normalized())
+	var tool := _joint(hand,"Plunger",HandPose.centre(s))
+	tool.quaternion = Quaternion(Vector3.UP,HandPose.axis(s))
 	var wood_sections := [Vector4(-0.153,0.001,0.001,0),Vector4(-0.149,0.021,0.021,0),Vector4(-0.140,0.024,0.024,0),Vector4(-0.098,0.020,0.020,0),Vector4(0.103,0.019,0.019,0),Vector4(0.39,0.021,0.021,0),Vector4(0.45,0.020,0.020,0)]
 	_loft(tool,"BeechHandle",wood_sections,Color("#c49159"),"",s,24)
 	var grip := _loft(tool,"GripBinding",[Vector4(0.087,0.020,0.020,0),Vector4(0.091,0.024,0.024,0),Vector4(0.145,0.024,0.024,0),Vector4(0.149,0.020,0.020,0)],accent,"",s,24)
@@ -134,15 +135,23 @@ static func inspect_pose(model: Node3D, phase: float) -> void:
 	rig.rotation = Vector3.ZERO
 	chest.rotation = Vector3(0.006+0.003*breath,0.0,-0.004)
 	var head: Node3D = model.get_meta("head_socket")
-	head.rotation = Vector3(-0.005+0.003*breath,0.0,0.004)
+	head.rotation = Vector3(0.064+0.003*breath,0.0,0.004)
 	_inspection_hands(model,true)
+	# Clear the hem with the wrist as well as the fingertips. Keep some
+	# inward fall from elbow to hand even with the bulkier winter cuff.
+	var flare := .032
+	match model.get_meta("outfit_id","original"):
+		"ronin","regent","noir": flare=.093
+		"polar": flare=.085
+		"festival","rescue","harbor","signal": flare=.061
+		"rider","diver","frontier","pilot","relay": flare=.016
 	for i in 2:
 		var s := float(i*2-1)
 		var arm: Array = model.get_meta("arms")[i]
 		var shoulder: Node3D = arm[0]
-		shoulder.rotation = Vector3(.043+breath*.004,.037*s,.175*s)
+		shoulder.rotation = Vector3(.043+breath*.004,.037*s,(.175+flare)*s)
 		arm[1].rotation = Vector3(-.188,0.0,-.161*s)
-		arm[2].rotation = Vector3(.065,-.28*s,-.036*s)
+		arm[2].rotation = Vector3(.065,-.28*s,(-.036-.52*flare)*s)
 		var leg: Array = model.get_meta("legs")[i]
 		leg[0].rotation = Vector3(.023+s*.009,.123*s,.022*s)
 		leg[1].rotation = Vector3(-.030,0.0,0.0)

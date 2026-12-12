@@ -4,7 +4,9 @@ var neck_skin: ShaderMaterial
 var rest: Transform3D
 
 func _ready() -> void:
-	rest = transform
+	# The bottom rings were sculpted to the original shirt opening.
+	# Hold that position through the new cervical alignment and head turns.
+	rest = Transform3D(Basis.IDENTITY.scaled(scale),Vector3(0,2.1245,.006))
 	set_notify_local_transform(true)
 	_update_bend()
 

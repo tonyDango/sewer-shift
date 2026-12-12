@@ -1,5 +1,6 @@
 """Skinned glTF writer. Bind coordinates match the game's action controls (+Z forward)."""
 
+from anatomy import digits, to_game, articulate
 import struct
 import json
 import numpy as np
@@ -31,7 +32,7 @@ bone("Pelvis", None, 0, 1.244, -0.007)
 bone("Spine", "Pelvis", 0, 1.33, 0)
 bone("Chest", "Spine", 0, 1.70, 0)
 bone("Neck", "Chest", 0, 2.020, -0.036)
-bone("Head", "Neck", 0, 2.1245, 0.006)
+bone("Head", "Neck", 0, 2.1245, -0.024)
 for side, s in [("L", -1), ("R", 1)]:
     bone("Clavicle" + side, "Chest", s * 0.093, 1.977, -0.025)
     bone("Shoulder" + side, "Clavicle" + side, s * 0.269, 1.971, -0.002)
@@ -39,15 +40,12 @@ for side, s in [("L", -1), ("R", 1)]:
     bone("Elbow" + side, "Shoulder" + side, s * 0.269, 1.581, -0.002)
     bone("Twist" + side, "Elbow" + side, s * 0.269, 1.341, -0.002)
     bone("Wrist" + side, "Elbow" + side, s * 0.269, 1.241, -0.002)
-    for i, z in enumerate([-0.038, -0.012, 0.014, 0.039, 0.061]):
-        parent = "Wrist" + side
+    bone("Palm" + side, "Wrist" + side, *to_game(np.array([0, 43, 0]), s))
+    for i, digit in enumerate(digits):
+        parent = "Palm" + side
         for j in range(3):
             name = "Digit" + side + str(i) + str(j)
-            length = [0.078, 0.094, 0.101, 0.093, 0.078][i]
-            offset = (
-                [0.096, 0.096 + length * 0.43, 0.096 + length * 0.75] if i < 4 else [0.042, 0.075, 0.100]
-            )[j]
-            bone(name, parent, s * (0.269 + (0.011 if i != 4 else -0.008)), 1.241 - offset, z - 0.002)
+            bone(name, parent, *to_game(digit.joints[j], s))
             parent = name
     bone("Hip" + side, "Pelvis", s * 0.151, 1.244, -0.007)
     bone("KneeFold" + side, "Hip" + side, s * 0.151, 0.682, 0.004)
@@ -56,7 +54,7 @@ for side, s in [("L", -1), ("R", 1)]:
     bone("Ball" + side, "Ankle" + side, s * 0.151, 0.043, 0.161)
 
 
-def skin(group, v):
+def skin(group, v, tri=None):
     # Each compression joint sits between adjacent segments. Its half-angle
     # pose supports the outside of the elbow/knee when two-bone IK folds.
     x, y, z = v.T
@@ -90,6 +88,8 @@ def skin(group, v):
         add("Elbow" + side, fore * (1 - twist) * (1 - palm))
         add("Twist" + side, twist * (1 - palm))
         add("Wrist" + side, palm)
+        if kind == "Hand":
+            articulate(v, side, w, names, tri)
     elif kind in ("Leg", "Tail"):
         seat = eased(1.045, 1.278, y) + 0.35 * eased(1.0, 1.10, y) * eased(0.10, 0, abs(x))
         seat = np.minimum(seat, 1)
@@ -112,18 +112,6 @@ def skin(group, v):
         add("Knee" + side, boot)
         add("Ankle" + side, (1 - boot) * (1 - toe))
         add("Ball" + side, toe * (1 - boot))
-    elif group.startswith("Digit"):
-        i = int(group[-2])
-        parent = "Wrist" + side
-        amount = np.ones_like(y)
-        for j in range(3):
-            child = "Digit" + side + str(i) + str(j)
-            center = rest[names.index(child)][1]
-            t = eased(center + 0.012, center - 0.010, y)
-            add(parent, amount * (1 - t))
-            amount *= t
-            parent = child
-        add(parent, amount)
     else:
         raise ValueError(group)
     assert w.min() > -1e-5 and abs(w.sum(axis=1) - 1).max() < 1e-4, group

@@ -2,6 +2,7 @@ extends RefCounted
 
 const Motion = preload("res://keeper_motion.gd")
 const GUN_HEIGHT := 1.85
+const STOCK_LENGTH := .66
 const MUZZLE := Vector3(0.0,0.083,0.81)
 var gun: Node3D
 var cartridge: Node3D
@@ -126,6 +127,7 @@ func mount(hero: Node3D) -> void:
 	gun = Node3D.new()
 	gun.name = "PressureCarbine"
 	upper.add_child(gun)
+	gun.scale.z=STOCK_LENGTH
 	var casing := material("shell","#0c626c",0.38)
 	var dark := material("rubber","#172f35",0.16)
 	var enamel := material("cream","#f6dfab",0.27)
@@ -147,10 +149,10 @@ func mount(hero: Node3D) -> void:
 	barrel(dark,0.797,0.804,0.067,0.066)
 	barrel(fluid,0.804,0.807,0.039,0.041)
 	# Soft black primary grip, forward pump handle and the trigger hoop.
-	tube(gun,dark,Vector3(0,-0.186,-0.10),Vector3(0,0.04,-0.040),0.047,0.054)
-	tube(gun,orange,Vector3(0,-0.155,0.22),Vector3(0,0.018,0.226),0.052,0.049)
+	tube(gun,dark,Vector3(0,-0.186,-0.082),Vector3(0,0.04,-0.060),0.027,0.030)
+	tube(gun,orange,Vector3(0,-0.181,0.22),Vector3(0,0.018,0.226),0.027,0.028)
 	for z in [-0.142,-0.113,-0.084]:
-		tube(gun,dark,Vector3(0,z,0.221),Vector3(0,z+0.008,0.222),0.053,0.053)
+		tube(gun,dark,Vector3(0,z,0.221),Vector3(0,z+0.008,0.222),0.0285,0.0285)
 	tube(gun,metal,Vector3(0,-0.108,-0.065),Vector3(0,-0.105,0.064),0.010,0.010)
 	tube(gun,metal,Vector3(0,-0.105,0.064),Vector3(0,0.015,0.096),0.010,0.010)
 	tube(gun,orange,Vector3(0,-0.068,-0.01),Vector3(0,-0.006,0.011),0.009,0.014)
@@ -174,6 +176,8 @@ func mount(hero: Node3D) -> void:
 			tube(gun,metal,Vector3(x-side*0.014,0.067,z),Vector3(x+side*0.004,0.067,z),0.012,0.012)
 	pose(hero,0,0,0,-1,0,0)
 
+const HandPose=preload("res://character/hand_pose.gd")
+
 func unmount(hero: Node3D) -> void:
 	if is_instance_valid(gun):
 		gun.hide()
@@ -181,6 +185,7 @@ func unmount(hero: Node3D) -> void:
 	gun = null
 	if is_instance_valid(hero):
 		for arm in hero.get_meta("arms"):
+			arm[2].set_meta("wide_grip",0.)
 			arm[2].get_node("Plunger").show()
 
 func level(fraction: float) -> void:
@@ -188,7 +193,7 @@ func level(fraction: float) -> void:
 	water_level.position.y = lerpf(-0.053,-0.005,clampf(fraction,0.0,1.0))
 
 func muzzle() -> Vector3:
-	return gun.to_global(Vector3(0.0,MUZZLE.y,0.97) if installed_nozzle!="" else MUZZLE)
+	return gun.to_global(Vector3(0.0,MUZZLE.y,MUZZLE.z+.16/STOCK_LENGTH) if installed_nozzle!="" else MUZZLE)
 
 func set_nozzle(id: String) -> void:
 	if not is_instance_valid(gun) or id==installed_nozzle: return
@@ -199,6 +204,8 @@ func set_nozzle(id: String) -> void:
 	attachment=Node3D.new()
 	attachment.name="NozzleAssembly"
 	gun.add_child(attachment)
+	attachment.scale.z=1./STOCK_LENGTH
+	attachment.position.z=MUZZLE.z*(1.-attachment.scale.z)
 	var steel:=material("nozzle_steel","#54717a",0.75)
 	var port:=material("port","#253639",0.54)
 	var brass:=material("brass","#cb8f42",0.68)
@@ -249,6 +256,9 @@ func pose(hero: Node3D, pitch: float, ads: float, recoil: float, reload_progress
 	var tuck := sin(PI*clampf(dodging,0,1))
 	gun.rotation = Vector3(-pitch_angle-0.06*recoil-0.22*lift+0.53*dash+0.85*tuck,-0.48*lift+0.10*tuck,-0.53*lift+0.15*control)
 	gun.position = Vector3(-0.187+0.074*lift, GUN_HEIGHT+0.094*ads+0.015*recoil-0.082*lift-0.105*dash, 0.177-0.077*recoil-0.053*ads)
+	# Keep the jet origin fixed as the receiver sits farther from the chest.
+	var orientation:=gun.basis.orthonormalized()
+	gun.position+=orientation.z*MUZZLE.z*(1.-STOCK_LENGTH)
 	cartridge.position = Vector3(0.0,0.244+0.18*pull-0.018*press,0.036-0.081*pull)
 	cartridge.rotation.z = -0.39*pull
 	var arms: Array = hero.get_meta("arms")
@@ -258,14 +268,15 @@ func pose(hero: Node3D, pitch: float, ads: float, recoil: float, reload_progress
 		var shoulder := arm[0] as Node3D
 		var elbow := arm[1] as Node3D
 		var wrist := arm[2] as Node3D
-		var grip := Vector3(0,-0.095,-0.073) if i==0 else Vector3(0,-0.091,0.22)
-		var grip_axis := Vector3(side*0.23,0.16,0.94).normalized()
-		var hand_basis := gun.basis*Basis(Quaternion(grip_axis,Vector3.DOWN))
+		var grip := Vector3(0,-0.116,-0.074) if i==0 else Vector3(0,-0.111,0.22)
+		var grip_axis := HandPose.axis(side)
+		wrist.set_meta("wide_grip",1.)
+		var hand_basis := orientation*Basis(Quaternion(grip_axis,Vector3.UP))
 		if i==1:
 			var reach := smoothstep(0.01,0.23,t)*(1.0-smoothstep(0.77,0.96,t))
-			grip = grip.lerp(cartridge.position+Vector3(0.044,0.0,0.006),reach)
-			hand_basis = gun.basis*Basis(Quaternion(grip_axis,Vector3.DOWN.lerp(Vector3.BACK,reach).normalized()))
-		var offset := Vector3(side*0.003,-0.089,0.044)
+			grip = grip.lerp(cartridge.position+Vector3(0.072,0.016,0.006),reach)
+			hand_basis = orientation*Basis(Quaternion(grip_axis,Vector3.UP.lerp(Vector3.BACK,reach).normalized()))
+		var offset := HandPose.centre(side,1.)
 		var target := gun.transform*grip-hand_basis*offset-shoulder.position
 		var fore := Motion._bend_chain(shoulder,elbow,wrist,target,Vector3(side*0.70,-0.82,-0.32))
 		wrist.basis = fore.inverse()*hand_basis

@@ -19,7 +19,11 @@ void vertex() {
 		VERTEX.y += (UV2.x - 0.5) * travel / 35.0;
 		VERTEX.z += 0.0016 * (1.0 - UV2.y) * travel;
 	}
-	float collar = 1.0 - smoothstep(-0.085, 0.045, VERTEX.y);
+	// Ease the throat and nape into the shirt, leaving the jaw unchanged.
+	float neck_y = (VERTEX.y+.077)/.029;
+	float contour = exp(-neck_y*neck_y);
+	VERTEX.z += .008*contour*(1.-2.*smoothstep(-.13,.04,VERTEX.z));
+	float collar = 1.0 - smoothstep(-0.109, 0.036, VERTEX.y);
 	VERTEX = mix(VERTEX, (collar_from_head * vec4(VERTEX, 1.0)).xyz, collar);
 	NORMAL = normalize(mix(NORMAL, mat3(collar_from_head) * NORMAL, collar));
 	if (under_crown || under_band) {

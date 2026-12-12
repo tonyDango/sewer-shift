@@ -4,6 +4,7 @@ blender -b --factory-startup --python-exit-code 1 --python studio.py -- /path/ke
 
 from pathlib import Path
 import sys
+from math import exp
 import json
 import bpy
 from mathutils import Matrix
@@ -35,7 +36,16 @@ def attach(ob, armature):
     ob.parent = armature
     ob.parent_type = "BONE"
     ob.parent_bone = "Head"
-    ob.matrix_world = Matrix.Translation((0, -0.006, 2.1245)) @ Matrix.Scale(0.835, 4)
+    ob.matrix_world = (
+        Matrix.Translation((0, 0.024, 2.1245)) @ Matrix.Rotation(0.069, 4, "X") @ Matrix.Scale(0.835, 4)
+    )
+    if ob.name == "KeeperPortrait":
+        collar = ob.matrix_world.inverted() @ Matrix.Translation((0, -0.006, 2.1245)) @ Matrix.Scale(0.835, 4)
+        for v in ob.data.vertices:
+            t = min(1, max(0, (0.036 - v.co.z) / 0.145))
+            q = min(1, max(0, (-v.co.y + 0.13) / 0.17))
+            v.co.y -= 0.008 * exp(-(((v.co.z + 0.077) / 0.029) ** 2)) * (1 - 2 * q * q * (3 - 2 * q))
+            v.co = v.co.lerp(collar @ v.co, t * t * (3 - 2 * t))
 
 
 def textile():
@@ -73,7 +83,7 @@ for i, entry in enumerate(entries):
     key = entry["id"]
     parts = load(root / "character" / "outfits" / (key + ".glb"))
     arm = next(o for o in parts if o.type == "ARMATURE")
-    assert len(arm.data.bones) == 57
+    assert len(arm.data.bones) == 59
     if rig is None:
         rig = arm
         rig.name = "Keeper"
@@ -129,7 +139,7 @@ bpy.ops.file.pack_all()
 bpy.ops.wm.save_as_mainfile(filepath=str(output), compress=True)
 bpy.ops.wm.open_mainfile(filepath=str(output), load_ui=False)
 rig = bpy.data.objects["Keeper"]
-assert len(rig.data.bones) == 57 and len([o for o in bpy.data.objects if o.type == "ARMATURE"]) == 1
+assert len(rig.data.bones) == 59 and len([o for o in bpy.data.objects if o.type == "ARMATURE"]) == 1
 assert sum(any(m.type == "ARMATURE" and m.object == rig for m in o.modifiers) for o in bpy.data.objects) == 42
 assert abs(bpy.data.objects["KeeperPortrait"].matrix_world.translation.z - 2.1245) < 0.001
 print("STUDIO OK", output, flush=True)

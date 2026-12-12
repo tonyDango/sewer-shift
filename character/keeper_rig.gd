@@ -9,6 +9,8 @@ var arms: Array
 var legs: Array
 var first_person := false
 var indices := {}
+const HandPose = preload("res://character/hand_pose.gd")
+var hand_poses := []
 var curls := [0.0,0.0]
 
 func bind(source: Node3D, owner_model: Node3D, fp_arms: Array) -> void:
@@ -26,6 +28,10 @@ func bind(source: Node3D, owner_model: Node3D, fp_arms: Array) -> void:
 		socket = owner_model.get_meta("head_socket")
 		arms = owner_model.get_meta("arms")
 		legs = owner_model.get_meta("legs")
+	for j in 2:
+		var suffix := "L" if j==0 else "R"
+		var side := -1. if j==0 else 1.
+		hand_poses.append([HandPose.bind(bones,suffix,side,0.),HandPose.bind(bones,suffix,side,1.),HandPose.bind(bones,suffix,side,0.,true)])
 	sync(1.0)
 
 func _process(delta: float) -> void:
@@ -74,7 +80,7 @@ func sync(delta: float) -> void:
 		target("Wrist"+suffix,hand)
 		var closed: bool = first_person or not chain[2].get_meta("open_hand",false)
 		curls[j]=move_toward(curls[j],1. if closed else 0.,delta*11.)
-		fingers(suffix,sign_x,curls[j])
+		fingers(j,hand,curls[j],chain[2].get_meta("wide_grip",0.),chain[2].get_meta("pinch",0.))
 		if first_person: continue
 		var leg: Array=legs[j]
 		var hip: Transform3D=leg[0].transform
@@ -87,15 +93,15 @@ func sync(delta: float) -> void:
 		var roll := clampf(foot.basis.get_euler().x,0.,.6)
 		bones.set_bone_pose_rotation(indices["Ball"+suffix],Quaternion(Vector3.RIGHT,-roll*.55))
 
-func fingers(suffix: String, side: float, grip: float) -> void:
-	for digit in 5:
-		for joint in 3:
-			var rest: float = [.10+.036*(3-digit),.19,.12][joint]
-			var closed: float = [.58,.98,.90][joint]
-			var fold := -side*lerpf(rest,closed,grip)
-			var rotation := Quaternion(Vector3.BACK,fold)
-			if digit==4:
-				rotation=Quaternion(Vector3.RIGHT,-.24+.68*grip)*Quaternion(Vector3.BACK,side*(.10+.25*grip))
-			elif joint==0:
-				rotation=Quaternion(Vector3.RIGHT,(1.6-digit)*.035)*rotation
-			bones.set_bone_pose_rotation(indices["Digit"+suffix+str(digit)+str(joint)],rotation)
+func fingers(j: int, hand: Transform3D, grip: float, wide: float, pinch: float) -> void:
+	var normal: Array = hand_poses[j][0]
+	var broad: Array = hand_poses[j][1]
+	for k in normal.size():
+		var open: Transform3D = normal[k][1]
+		if pinch>0.:
+			open=open.interpolate_with(hand_poses[j][2][k][1],pinch)
+		var hold: Transform3D = normal[k][2]
+		if wide>0. and grip>0.:
+			hold=hold.interpolate_with(broad[k][2],wide)
+		var pose := hold if grip==1. else open if grip==0. else open.interpolate_with(hold,grip)
+		bones.set_bone_global_pose(normal[k][0],hand*pose)

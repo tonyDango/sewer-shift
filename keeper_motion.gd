@@ -230,7 +230,7 @@ static func animate(model: Node3D,phase: float,move: float,progress: float,stage
 	var torso: Vector3 = pose[4]
 	torso += Vector3(gait*4.0,gait*sin(cycle)*4.1,gait*sin(cycle)*1.5)
 	chest.rotation_degrees = torso
-	head.rotation_degrees = Vector3(-0.57*torso.x+0.42*breath*(1.0-attack_weight),-0.58*torso.y,-0.66*torso.z)
+	head.rotation_degrees = Vector3(3.95-0.57*torso.x+0.42*breath*(1.0-attack_weight),-0.58*torso.y,-0.66*torso.z)
 	if action=="r" and sampler_time<0.36:
 		var closeup := smoothstep(0.0,0.10,sampler_time)*(1.0-smoothstep(0.26,0.36,sampler_time))
 		head.rotation_degrees += Vector3(9,18,-2)*closeup - Vector3(16,0,0)*smoothstep(0.16,0.195,sampler_time)*closeup
@@ -244,7 +244,7 @@ static func animate(model: Node3D,phase: float,move: float,progress: float,stage
 		var wrist := arms[j][2] as Node3D
 		var fore := _bend_chain(shoulder,elbow,wrist,wrist_target,Vector3(s*0.89,-0.47,-0.44))
 		var aim := Basis(Vector3.UP,deg_to_rad(angles.x))*Basis(Vector3.RIGHT,-deg_to_rad(angles.y))*Basis(Vector3.BACK,deg_to_rad(angles.z))
-		var grip_axis := Vector3(s*0.23,0.16,0.94).normalized()
+		var grip_axis := preload("res://character/hand_pose.gd").axis(s)
 		wrist.basis = fore.inverse()*aim*Basis(Quaternion(grip_axis,Vector3.BACK))
 		var hip := legs[j][0] as Node3D
 		var knee := legs[j][1] as Node3D

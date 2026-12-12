@@ -1,5 +1,5 @@
 """Generate the game meshes from garment patterns, with a common anatomical rig.
-Run under Python 3.12 with NumPy, SciPy, Pillow and embreex installed."""
+Python 3.12. See README.md for the complete list of mesh-building dependencies."""
 
 import json
 from pathlib import Path
@@ -9,6 +9,7 @@ from math import pi, tau
 import numpy as np
 from numpy import sin, cos, exp, abs
 from scipy.interpolate import PchipInterpolator, CubicSpline
+from anatomy import hands
 from skeleton import unit, skin, bake, save, eased as S
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -160,7 +161,7 @@ class Tailor:
             name = (
                 "Headwear"
                 if k == "Headwear"
-                else ("Sleeved" + k[-1] if k.startswith(("Sleeve", "Arm", "Hand", "Digit")) else "Foundation")
+                else ("Sleeved" + k[-1] if k.startswith(("Sleeve", "Hand")) else "Foundation")
             )
             buckets.setdefault(name, []).append(k)
         groups = {}
@@ -182,7 +183,7 @@ class Tailor:
                     channels.append(np.full(len(v), kind))
                     count += len(v)
                 if label != "Headwear":
-                    idx, wt = skin(group, np.vstack(vs[-len(self.parts[group]) :]))
+                    idx, wt = skin(group, np.vstack(vs[-len(self.parts[group]) :]), self.parts[group][0][1])
                     ids.append(idx)
                     ws.append(wt)
             v = np.vstack(vs)
@@ -327,88 +328,6 @@ def tshirt(g):
     )
     g.grid("rib" if tee else "shell", ring)
     pipe(2.040, 0.0011, 0.93)
-
-
-def hands(g, side, s):
-    # One continuous surface from the deltoid to the metacarpals. Rotate
-    # the radial bulge to the thumb side and hollow the inside of the wrist.
-    g.bind = "Arm" + side
-    stop = 1.79 if g.style in ("ronin", "festival", "original") else 1.298
-    h = np.linspace(1.122, stop, 91 if stop > 1.65 else 37)[:, None]
-    a = np.linspace(-pi, pi, 49)[None, :]
-    c = cos(a)
-    q = sin(a)
-    w, d, z, offset = profile(
-        h,
-        [
-            (1.122, 0.003, 0.029, 0.003, 0),
-            (1.135, 0.019, 0.046, 0.002, 0.002),
-            (1.154, 0.026, 0.056, 0.001, 0.001),
-            (1.186, 0.032, 0.053, 0.004, -0.001),
-            (1.224, 0.037, 0.041, 0.001, 0),
-            (1.26, 0.038, 0.042, 0, 0.001),
-            (1.300, 0.039, 0.044, -0.001, 0),
-            (1.389, 0.050, 0.057, 0.003, 0.001),
-            (1.487, 0.066, 0.070, 0.006, 0.004),
-            (1.536, 0.063, 0.069, 0, 0.001),
-            (1.585, 0.057, 0.061, -0.007, 0.0),
-            (1.648, 0.067, 0.073, 0.001, -0.003),
-            (1.776, 0.083, 0.096, 0.001, -0.004),
-            (1.917, 0.067, 0.074, 0, 0),
-            (1.928, 0.024, 0.039, 0, 0),
-        ],
-    )
-    thumb = 0.012 * G(h - 1.186, 0.029) * G(q - 0.81, 0.37)
-    bump = 0.0035 * G(h - 1.258, 0.013) * G(q + 0.86, 0.23) + 0.003 * G(h - 1.54, 0.019) * G(c - 0.72, 0.21)
-    bump += 0.0016 * cos(q * 14.0 + h * 6.0) * G(h - 1.207, 0.065) * S(0.24, 0.9, c)
-    bump += 0.0019 * sin(4 * a + 9 * h) * G(h - 1.405, 0.101)
-    bump -= 0.0028 * G(h - 1.582 - 0.012 * c, 0.009) * S(0.24, 0.92, q)
-    x = 0.269 + offset + c * (w + bump) - thumb * 0.58
-    if stop > 1.65:
-        # Taper underneath the sleeve facing, including overhead poses.
-        tuck = 1.0 - 0.56 * S(1.691, 1.79, h)
-        x = 0.269 + (x - 0.269) * tuck
-        d *= tuck
-    if stop < 1.4:
-        x = 0.269 + (x - 0.269) * (1.0 - 0.36 * S(1.236, stop, h))
-        d = d * (1.0 - 0.36 * S(1.236, stop, h))
-    tint = (
-        0.98 + 0.035 * sin(h * 19 + q) + 0.04 * c - 0.064 * G(h - 1.575, 0.044) - 0.04 * G(h - 1.248, 0.018)
-    )
-    g.grid("skin", xyz(s * x, h, -0.002 + z + (d + bump + thumb) * q), tint, s < 0)
-    # Tapered individual digits with their own root, middle and tip weights.
-    for i in range(5):
-        thumb = i == 4
-        g.bind = "Digit" + str(i) + side
-        length = [0.078, 0.094, 0.101, 0.093, 0.092][i]
-        width = [0.0116, 0.0129, 0.0133, 0.0123, 0.0161][i]
-        z0 = [-0.038, -0.012, 0.014, 0.039, 0.061][i]
-        origin = 1.241 - (0.042 if thumb else 0.096)
-
-        def digit(t, a, nail=0):
-            radius = np.interp(
-                t,
-                [-0.38, -0.1, 0.13, 0.32, 0.444, 0.62, 0.729, 0.844, 0.905, 0.97, 1.0],
-                [1.23, 1.12, 1.0, 0.92, 1.01, 0.878, 0.899, 0.819, 0.78, 0.57, 0.075],
-            )
-            r = width * radius
-            z = z0 * (1.0 + t * 0.122)
-            offset = 0.010 - 0.005 * t
-            if thumb:
-                z = 0.043 + 0.030 * sin((t + 0.12) * 1.42)
-                offset = -0.003 - 0.018 * t
-            yy = origin - length * t
-            return xyz(s * (0.269 + offset + (r + nail) * cos(a)), yy, z - 0.002 + (r * 0.95 + nail) * sin(a))
-
-        t = np.linspace(-0.34, 1.0, 28)[:, None]
-        a = np.linspace(0, tau, 17)[None, :]
-        tone = 1.0 - 0.08 * G(t - 0.442, 0.042) - 0.065 * G(t - 0.732, 0.04)
-        g.grid("skin", digit(t, a), np.broadcast_to(tone, (28, 17)), s > 0)
-        v = np.linspace(0.765, 0.948, 9)[:, None]
-        angle = np.linspace(-0.786, 0.786, 11)[None, :] * (1 - 0.25 * ((v - 0.857) / 0.097) ** 4)
-        if thumb:
-            angle += 0.81
-        g.grid("nail", digit(v, angle, 0.00097), flip=s > 0)
 
 
 def sleeves(g, side, s):

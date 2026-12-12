@@ -58,6 +58,7 @@ func stop() -> void:
 	if is_instance_valid(figure):
 		for arm in figure.get_meta("arms"):
 			_grip(arm[2],false)
+			arm[2].set_meta("pinch",0.)
 		figure.position = Vector3.ZERO
 		figure.rotation.y = 0
 	figure = null
@@ -109,7 +110,9 @@ func _hand_mark(mark: String, side: float) -> Vector4:
 		if mark=="brim":
 			point = Vector3(.195*side,.269,.154) if id=="frontier" else Vector3(.156*side,.269,.155)
 		var tip := upper.to_local(head.to_global(point))
-		return Vector4(tip.x+.154*side,tip.y+.002,tip.z+.010,-90*side)
+		if mark=="glasses":
+			return Vector4(tip.x+.183*side,tip.y+.004,tip.z+.023,-90*side)
+		return Vector4(tip.x+.168*side,tip.y-.034,tip.z+.019,-90*side)
 	var mark_data: Vector4 = HAND[mark]
 	return Vector4(side*mark_data.x,mark_data.y,mark_data.z,side*mark_data.w)
 
@@ -151,7 +154,10 @@ func pose() -> void:
 		var idle_arm: Array[Basis] = [shoulder.basis,arm[1].basis,wrist.basis]
 		var hand := _hand_mark(a[5+i],side).lerp(_hand_mark(b[5+i],side),t)
 		var fore := IK._bend_chain(shoulder,arm[1],wrist,Vector3(hand.x,hand.y,hand.z)-shoulder.position,Vector3(.84*side,-.62,-.26))
-		wrist.basis = fore.inverse()*Basis(Vector3.BACK,deg_to_rad(hand.w))
+		var touching := lerpf(float(a[5+i] in ["brim","glasses"]),float(b[5+i] in ["brim","glasses"]),t)
+		wrist.set_meta("pinch",touching*weight)
+		wrist.set_meta("wide_grip",0.)
+		wrist.basis = fore.inverse()*Basis(Vector3.BACK,deg_to_rad(hand.w))*Basis(Vector3.UP,-1.27*side*touching)
 		var leg: Array = figure.get_meta("legs")[i]
 		var idle_leg: Array[Basis] = [leg[0].basis,leg[1].basis,leg[2].basis]
 		var foot := _foot_mark(a[7+i],side,a[1].y).lerp(_foot_mark(b[7+i],side,b[1].y),t)
