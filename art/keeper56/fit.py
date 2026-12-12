@@ -133,6 +133,26 @@ def radius(h, keys):
     return np.sqrt(np.maximum(0.,cubic(h,[(k,r*r) for k,r in keys])))
 
 pole=14.
+def temple_weight(h):
+    # A long taper up the parietal plane. Release below the visor line so
+    # the ear seat and cheek do not move with the side of the forehead.
+    return s(35.,151.,h)*s(202.,153.,h)
+
+def roll_temples(v, angle):
+    # Use a continuous cross-section around both sides. Keep the bridge,
+    # cheek and occipital pole fixed, including in a three-quarter view.
+    h=312.-750.*v[:,:,1]
+    band=temple_weight(h)
+    side=s(25.,62.,angle)*s(136.,86.,angle)
+    setback=band*side
+    v[:,:,0]-=np.sign(v[:,:,0])*setback*(7.15+2.2*g(angle-59.,18.))/750.
+    v[:,:,2]-=setback*g(angle-49.,21.)*2.7/750.
+    # Clear the ear bowl without moving the outside rim. The near and far
+    # ear roots sit at different depths on the asymmetric head.
+    d=774.-750.*v[:,:,2]
+    bowl=s(779.,804.,d)*s(851.,819.,d)*s(163.,185.,h)*s(246.,224.,h)
+    v[:,:,0]+=np.where(v[:,:,0]<0.,6.5,-1.1)*bowl/750.
+
 def loft(grid):
     # A family of smooth, non-circular rings. Read the frontal and sagittal
     # boundaries independently: the centre of the vault sits behind the face.
@@ -231,6 +251,7 @@ def loft(grid):
     v[:,:,2]-=.0030*g(y-227,8)*s(879,905,d)
     v[:,:,2]-=.0046*g(y-273,11)*s(848,877,d)
     v[:,:,2]+=.0034*g(y-333,11)*s(786,705,d)
+    roll_temples(v,a)
     head[:-21]=np.concatenate([v,v[:,:1]],axis=1)
     return head
 
@@ -313,6 +334,11 @@ set_mesh(o,v,n)
 # to. Only the portion hidden by the hat is pressed back into this envelope.
 bound=np.empty((len(v),2))
 bound[ix]=raw.reshape(-1,3)[:,[0,2]]+.5
+# Cap compression is an inward constraint. Keep the fitted temple if the
+# legacy hat was made for a wider skull, especially below a narrow headband.
+profile=bound[:,0]-.5
+reuse=temple_weight(312.-750*v[:,1])*s(.076,.116,abs(v[:,0]))
+bound[:,0]=.5+np.sign(profile)*mix(abs(profile),np.minimum(abs(profile),abs(v[:,0])),reuse)
 uv(o,1,bound)
 def lookup(grid,u,v):
     x=np.interp(u,us,np.arange(len(us)));y=np.interp(v,vs,np.arange(len(vs)))
@@ -463,7 +489,7 @@ for part in ['Crop','Brows']:
         lift*=1.-.42*g(y-46.,10.)*s(137.,168.,theta)
         lift*=1.-.44*g(y-16.,7.)*s(68.,25.,theta)
         lift+=.0028*bangs*g(y-115.,9.)*s(27.,8.,theta)
-        lift+=.0020*g(y-161.,14.)*g(theta-86.,16.)*s(0.,.72,t)
+        lift*=1.-.42*temple_weight(y)*g(theta-82.,24.)
         lift+=taper*rand(.0011,.0043)*s(.05,.88,t)
         lift+=back*rand(.002,.0068)*s(0.,.75,t)
         width*=np.where(taper,.85,1.)
@@ -511,6 +537,9 @@ def rear_locks():
     thickness=cubic(h,[(14,4.9),(30,7.6),(46,8.3),(70,10.7),(90,11.0),
                        (115,9.1),(133,8.),(147,7.4),(158,7.9),(170,8.4),
                        (183,5.),(215,0.)])
+    # Keep the rear cut full behind the slimmer temple. Taper the free
+    # ends back towards the ear instead of raising the whole hair mass.
+    thickness+=4.55*temple_weight(h)*s(178.,148.,h)
     lift=(thickness*noise(.64,1.15)+noise(-.9,1.4))*s(128,101,angle)*s(14,20,h)
     lift=(lift*s(0.,.67,t)-.85)/750.
     center=base+normal*lift[:,:,None]
@@ -581,6 +610,7 @@ v[:,0]+=np.sign(x)*.0014*g(ear_y-213,15)*s(819,849,ear_z)
 v[:,0]-=np.sign(x)*.0011*g(ear_y-231,11)*s(809,827,ear_z)
 v[:,0]-=np.sign(x)*.0027*g(ear_y-233,9)*s(825,804,ear_z)
 v[:,1]-=.0025*g(ear_y-242,6.)*s(805,825,ear_z)
+v[:,0]-=np.sign(x)*(.0055*s(199.,164.,ear_y)+.00185*g(ear_y-193.,24.))
 set_mesh(obj,v)
 for part in ['OpticalFrame','OpticalLenses','PadPair','Hinge']:
     obj=face[part]; v=vertices(obj)
@@ -606,12 +636,23 @@ for part in ['OpticalFrame','OpticalLenses','PadPair','Hinge']:
     v[:,1]-=.0020*g(depth-789.,54)
     v[:,0]+=np.sign(x)*.0049*s(.128,.146,abs(x))*s(689.,748.,depth)*s(829.,814.,depth)
     v[:,1]-=.0016*s(671.,769.,depth)
+    if part=='OpticalFrame':
+        # Recurve the two arms independently from hinge to ear. The right
+        # hinge is higher, so the stem follows a wider section of the head.
+        zline=774.-750.*v[:,2]
+        right=cubic(zline,[(650,0),(661,2.2),(672,3.),(694,4.1),(704,5.5),
+                           (722,10.7),(735,12.2),(744,11.9),(754,10.4),
+                           (770,7.4),(783,6.25),(800,6.7),(817,6.2),(832,3.5)])
+        left=cubic(zline,[(650,0),(661,2.8),(672,3.9),(694,3.7),(704,3.7),
+                          (722,4.55),(734,4.98),(746,4.25),(760,3.25),
+                          (771,2.55),(789,3.9),(807,5.35),(820,5.55),(832,3.8)])
+        v[:,0]+=np.where(x>0,-right,left)*s(.099,.122,abs(x))/750.
     set_mesh(obj,v)
 # The v5.1 pigment remains the fallback during the first projection pass.
 if (p/'atlas.png').exists() and 'neutral' not in sys.argv:
     img=bpy.data.images.load(str(p/'atlas.png'))
     img.pack()
-    img.filepath='//keeper55.png'
+    img.filepath='//keeper56.png'
     mat=face['KeeperPortrait'].data.materials[0]
     for node in mat.node_tree.nodes:
         if node.type=='TEX_IMAGE':node.image=img
@@ -702,4 +743,4 @@ if 'neutral' not in sys.argv:
     for image in list(bpy.data.images):
         if not image.users:bpy.data.images.remove(image)
     bpy.ops.file.pack_all()
-    bpy.ops.wm.save_as_mainfile(filepath=str(out/'keeper55.blend'),compress=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(out/'keeper56.blend'),compress=True)

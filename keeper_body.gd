@@ -11,7 +11,7 @@ const Trails = preload("res://keeper_trails.gd")
 const Choreography = preload("res://keeper_motion.gd")
 const Head = preload("res://portrait_head.gd")
 # Calibrated against the full-body turnaround. The final neck rings in
-# art/keeper55/fit.py compensate for this transform below the jaw.
+# art/keeper56/fit.py compensate for this transform below the jaw.
 const HEAD_PIVOT := Vector3(0,2.1245,.006)
 const HEAD_SCALE := .835
 const NECK_TAPER := .84

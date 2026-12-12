@@ -55,9 +55,22 @@ func run() -> void:
 				var stature := socket.position.y + socket.scale.y * head_box.end.y
 				var fraction := head_box.size.x * socket.scale.x / stature
 				check(fraction > .099 and fraction < .11,"Head width outside sheet proportions")
-				if locks != null:
-					var extra_width := locks.get_aabb().size.x / head_box.size.x
+				# Compare the two hair layers directly. Hair overhang at the
+				# back is independent of the width of the exposed temples.
+				if locks != null and crop != null:
+					var extra_width := locks.get_aabb().size.x / crop.get_aabb().size.x
 					check(extra_width > 1.025 and extra_width < 1.105,"Rear hair taper outside sheet proportions")
+					var rear_fraction := locks.get_aabb().size.x * socket.scale.x / stature
+					check(rear_fraction > .108 and rear_fraction < .115, "Rear hair width relative to stature")
+				var lateral := AABB()
+				var points: PackedVector3Array = piece.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+				for point in points:
+					# The region just above the arms of the glasses, in sheet coordinates.
+					var height := 312.0 - 750.0 * point.y
+					if height >= 130.0 and height <= 155.0:
+						lateral = lateral.expand(point)
+				var width := lateral.size.x * socket.scale.x / stature
+				check(width > .096 and width < .102,"Temple width relative to stature")
 			if part in ["Eyes", "LidRoll", "Crop", "BackLocks"]:
 				var film := (piece.material_override as ShaderMaterial).get_shader_parameter("pigment") as Texture2D
 				check(film != null and film.get_width() >= 3072, "Missing portrait texture on " + part)
