@@ -40,6 +40,7 @@ class Sight extends Control:
 	var ammo := 0
 	var capacity := 1
 	var reload := -1.0
+	var gold_zone:=Vector2.ZERO
 	var missed:=false
 	var boost:=0.
 	var endless := false
@@ -123,7 +124,7 @@ class Sight extends Control:
 			var gold:=Color("#ffcf39")
 			arc(c,r,point,a0,Color("#eb7866") if missed else Color("#74f6d9"),5.)
 			if not missed:
-				arc(c,r,lerpf(a0,a1,.74),lerpf(a0,a1,.5),gold,9.)
+				arc(c,r,lerpf(a0,a1,gold_zone.y),lerpf(a0,a1,gold_zone.x),gold,9.)
 				var head:=c+Vector2.from_angle(point)*r
 				draw_circle(head,5.,Style.INK,true,-1,true)
 				draw_circle(head,3.6,Color.WHITE,true,-1,true)
@@ -822,6 +823,7 @@ func _update_shooter(s: Dictionary, w: Dictionary) -> void:
 	w.build_state.position.x = strip_w + 8.0
 	w.build_state.text = str(s.get("water_status", ""))
 	var sight: Sight = w.sight
+	sight.visible=not s.get("downed",false)
 	var ads := bool(s.get("aiming", false))
 	var focus := clampf(float(s.get("water_focus", 0)), 0, 1)
 	var full := ads and focus >= 0.99
@@ -833,6 +835,7 @@ func _update_shooter(s: Dictionary, w: Dictionary) -> void:
 	sight.ammo = int(s.get("ammo", 24))
 	sight.capacity = maxi(1, int(s.get("capacity", 24)))
 	sight.reload = float(s.get("reload_progress", -1.0))
+	sight.gold_zone=s.get("gold_zone",Vector2.ZERO)
 	sight.missed=s.get("mistimed",false)
 	sight.boost=s.get("boost",0.)
 	sight.endless = s.get("spraying_beam", false)

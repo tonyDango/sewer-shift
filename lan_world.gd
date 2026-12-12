@@ -136,13 +136,17 @@ func animate(f,dt:float) -> void:
 		var moving:float=clampf(body.position.distance_to(pose[0])*2.,0.,1.)
 		body.position=body.position.lerp(Vector3(pose[0])+Vector3.UP*float(pose[10]),1.-exp(-18.*dt))
 		body.rotation.y=lerp_angle(body.rotation.y,pose[1],1.-exp(-20.*dt))
-		body.rotation.z=lerp_angle(body.rotation.z,1.24 if pose[2]<=0 else 0.,minf(1.,dt*5.))
+		a.tag.visible=not lan.down.has(id)
+		if lan.down.has(id):
+			lan.Recovery.pose(body,a.rig.gun,lan.rescue.get(id,0.),lan.down[id],lan.roster[id].slot,false)
+			continue
+		if body.has_node("Lifeline"): lan.Recovery.restore(body,a.rig.gun)
 		if a.gun!=pose[4]:
 			a.gun=pose[4]
 			a.rig.set_nozzle(a.gun)
 		f.Cast.animate_hero(body,f.phase,moving,0.,0,false)
 		a.rig.pose(body,pose[5],pose[6],pose[7],pose[8],0.,0.)
-		a.tag.text="P%d　%d%%"%[lan.roster[id].slot,ceili(pose[2]*100/maxf(1.,pose[3]))] if pose[2]>0 else "靠近救援"
+		a.tag.text="P%d　%d%%"%[lan.roster[id].slot,ceili(pose[2]*100/maxf(1.,pose[3]))]
 	var present:Dictionary={}
 	for id in lan.roster:
 		if id==lan.local_id() or not lan.poses.has(id): continue

@@ -57,11 +57,15 @@ func run() -> void:
 	f.hero.position=c.at-dir*7.
 	w.ammo=0
 	check(w.reload(f,false),"Automatic reload")
-	w.reload_elapsed=w.reload_length*.59
+	var zone:Vector2=w.gold_zone
+	check(zone.x>=.269 and zone.y<=.911 and is_equal_approx(zone.y-zone.x,.14),"Narrow reachable reload zone")
+	w.reload_elapsed=w.reload_length*(zone.x+zone.y)*.5
+	check(w.snapshot().gold_zone==zone,"Stable HUD gold interval")
 	await snap("pump")
 	check(w.pump_tap() and w.active("boost") and w.ammo==w.capacity and w.prepared_focus,"Perfect reload")
 	w.ammo=2
 	w.reload(f)
+	check(w.gold_zone!=zone,"Manual reload rerolls window")
 	check(w.pump_tap() and not w.pump_tap() and w.mistimed,"Miss costs time and cannot retry")
 	w.finish_reload()
 	f.hero.position=c.at-dir*3.
@@ -124,7 +128,7 @@ func run() -> void:
 	w.works.relic.ready_at=f.clock+30.
 	w.ammo=0
 	w.reload(f,false)
-	w.reload_elapsed=w.reload_length*.55
+	w.reload_elapsed=w.reload_length*(w.gold_zone.x+w.gold_zone.y)*.5
 	w.pump_tap()
 	check(w.guard_buffer>=16. and w.works.active.size()>=2,"Guard and impellers")
 	cores.on_cast(w,"e",w.muzzle(),dir)

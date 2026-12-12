@@ -98,6 +98,11 @@ func update(camera: Camera3D, fight, dt: float, first: bool, shake: float, clock
 	var direction := (flat*cos(pitch) + Vector3.UP*sin(pitch)).normalized()
 	var height: float = fight.jump_height()
 	var target := player + Vector3.UP * (1.68 + height*0.47)
+	if shooting and fight.linked() and fight.coop.down.has(fight.coop.local_id()):
+		var id:int=fight.coop.local_id()
+		var age:float=fight.coop.rescue.get(id,0.)
+		var lift:=smoothstep(.08,.88,age) if fight.coop.down[id]==0 else 1.-smoothstep(0.,.72,age)
+		target.y=player.y+lerpf(.70,1.68,lift)
 	follow = target if snap else follow.lerp(target, 1.0 - exp(-19.0*dt))
 	var eye: Vector3
 	if first:

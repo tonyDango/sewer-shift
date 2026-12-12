@@ -443,6 +443,7 @@ func snapshot() -> Dictionary:
 		"boss_hp":boss_hp,"boss_max":boss_max,"shield":shield,
 		"build":stacks.duplicate(),"charged":capacitor_ready}
 	out.lan=linked()
+	out.downed=linked() and coop.down.has(coop.local_id())
 	if is_shooter():
 		out.merge(water.snapshot(),true)
 		out.overtime=tide.night()

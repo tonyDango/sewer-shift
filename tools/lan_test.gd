@@ -56,14 +56,39 @@ func run() -> void:
 	lan=game.lan
 	f=game.fight
 	lan.open()
-	if seat==1: lan.host()
-	else: lan.join("127.0.0.1")
+	if seat==1:
+		lan.host()
+		check(lan.room_code.is_valid_int() and lan.room_code.length()==6,"six digit room code")
+		mark("code",lan.room_code)
+	else:
+		await wait_for(func():return FileAccess.file_exists(folder.path_join("code1")),"host shares room code")
+		var code:=FileAccess.get_file_as_string(folder.path_join("code1"))
+		lan.join("12a34")
+		check(not lan.searching and lan.peer==null,"reject invalid lobby input")
+		if seat==2:
+			lan.join("999999" if code!="999999" else "999998")
+			await wait_for(func():return not lan.searching,"wrong code search times out",7.)
+			check(lan.peer==null and "未找到" in lan.room.status.text,"wrong code does not connect")
+		lan.room.field.text=code
+		lan.room.field.text_submitted.emit(code)
 	if not await wait_for(func():return lan.roster.size()==count,"lobby"):
 		quit(1)
 		return
+	check(lan.room_code==FileAccess.get_file_as_string(folder.path_join("code1")),"same code for everyone")
 	await snap("room")
 	await barrier("lobby")
-	if seat==1: lan.launch()
+	if seat==1:
+		if count==4:
+			var probe:=preload("res://lan_directory.gd").new()
+			check(probe.search(lan.room_code),"full lobby query")
+			var result:=""
+			while result=="":
+				await physics_frame
+				result=probe.poll(1./60.,false)
+			check(result=="full","full lobby responds")
+			probe.clear()
+		lan.launch()
+		check(lan.directory.udp==null,"discovery closed during game")
 	if not await wait_for(func():return lan.active and f.mobs.size()>=3,"replicated encounter"):
 		quit(1)
 		return
@@ -144,9 +169,8 @@ func run() -> void:
 			game.ui.sheets.confirm.pressed.emit()
 		await create_timer(.05).timeout
 	await barrier("castle")
-	if seat==2: f._take_damage(9999.,true)
-	await wait_for(func():return lan.down.size()>0,"knockout replicated")
-	await wait_for(func():return lan.down.is_empty(),"nearby teammate rescue",8.)
+	await rescue_trial(2,1)
+	if count==2: await rescue_trial(1,2)
 	await barrier("revive")
 	if ending=="win":
 		await finish_campaign()
@@ -162,6 +186,49 @@ func run() -> void:
 	game.queue_free()
 	await create_timer(.4).timeout
 	quit(1 if failures else 0)
+
+func rescue_trial(victim:int,helper:int) -> void:
+	var key:="rescue"+str(victim)
+	f.hero.position=Vector3(1.3*(seat-1),0,0)
+	if seat==victim:
+		f.invuln=0.
+		f.grace_time=0.
+		f._take_damage(9999.,true)
+	else: f.grace_time=8.
+	if not await wait_for(func():return lan.down.size()==1,"knockout replicated",4.): return
+	var id:int=lan.down.keys()[0]
+	await create_timer(2.65 if victim==2 else 1.1).timeout
+	check(lan.down.get(id)==100,"proximity alone cannot rescue")
+	var body:Node3D=f.hero if seat==victim else lan.world.avatars[id].body
+	check(body.has_node("Lifeline") and body.get_meta("rig").rotation.x < -1.4,"grounded prone pose")
+	if seat==victim: check(not f.water.fire(f),"downed player cannot shoot")
+	await barrier(key+"prone")
+	if seat==helper:
+		var here:Vector3=f.hero.position
+		var eye:=here+Vector3.UP*1.65
+		var target:Vector3=lan.poses[id][0]+Vector3.UP*.4
+		check(not lan.try_rescue(eye,Vector3.UP,eye),"must aim at ally")
+		f.hero.position+=Vector3(0,0,6)
+		var far:Vector3=f.hero.position+Vector3.UP*1.65
+		check(not lan.try_rescue(far,far.direction_to(target),far),"too far to rescue")
+		f.hero.position=here
+		f.water.ammo=f.water.capacity
+		for i in 5:
+			await wait_for(func():return f.water.cooldown<=0.,"ready to fire",1.)
+			f.water.set_ray(eye,eye.direction_to(target))
+			var before:int=f.water.ammo
+			check(f.water.fire(f) and f.water.ammo<before,"rescue consumes a real shot")
+			if not await wait_for(func():return lan.down.get(id)==80-i*20,"rescue hit "+str(i),1.2): break
+	if not await wait_for(func():return lan.down.get(id)==0,"resurrection triggered",5.): return
+	await create_timer(.91).timeout
+	check(lan.down.has(id) and body.get_meta("rig").position.y>.4,"levitation before recovery")
+	await wait_for(func():return lan.down.is_empty(),"landed",3.)
+	await create_timer(.12).timeout
+	check(not body.has_node("Lifeline"),"no leftover effect")
+	if seat==victim:
+		check(is_equal_approx(f.hp,f.max_hp*.4) and f.grace_time>1.4,"revived with protection")
+		check(f.water.rig.gun.visible,"weapon restored")
+	await barrier(key+"alive")
 
 func finish_campaign() -> void:
 	for stage in [1,2]:

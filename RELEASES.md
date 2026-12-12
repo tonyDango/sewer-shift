@@ -45,6 +45,7 @@
 | [v5.8](https://github.com/tonyDango/sewer-shift/releases/tag/v5.8) | 调整头颈姿态和领口过渡，重塑双手，按衣摆宽度调整垂手站姿，分别校准水枪和双搋子的握姿。 | Windows x86-64 正式版 |
 | [v5.9](https://github.com/tonyDango/sewer-shift/releases/tag/v5.9) | 新增性感兔女郎和风情牛郎。重编十六套时装的登场动作、道具、镜头和音效，修正翻腕、压弯脱把和抬臂时关节扭转。 | Windows x86-64 正式版 |
 | [v5.10](https://github.com/tonyDango/sewer-shift/releases/tag/v5.10) | 全游戏统一使用猫啃什锦黑，重绘封面标题，调整配色色块与文字间距。中文、数字和按键提示均随游戏内置。 | Windows x86-64 正式版 |
+| [v5.11](https://github.com/tonyDango/sewer-shift/releases/tag/v5.11) | 局域网改用六位房间号。倒地后靠队友近距离开火救起，加入救援条、倒地和水柱复苏动画。完美换水黄区收窄，每次位置随机。 | Windows x86-64 正式版 |
 
 ## 两个含有不同构建的版本
 

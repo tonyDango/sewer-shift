@@ -537,7 +537,7 @@ func _play_notices(dt: float) -> void:
 				ready_voice.play()
 
 func _menu() -> void:
-	if lan.peer!=null: lan.close()
+	if lan.peer!=null or lan.searching: lan.close()
 	fight.close_network()
 	wardrobe_entrance.stop()
 	fight.practice=false

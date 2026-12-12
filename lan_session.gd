@@ -1,7 +1,12 @@
 extends Node
 
 const PORT:=29455
-const VERSION:="5.0"
+const VERSION:="5.11"
+var directory:=preload("res://lan_directory.gd").new()
+var searching:=false
+var pending_fall:=false
+var pending_members:Dictionary={}
+var room_code:=""
 const TINTS:=[Color("#69d4cf"),Color("#f4b550"),Color("#ce93de"),Color("#94dd83")]
 const ELEMENTS:=preload("res://element_mix.gd").COLORS
 var game
@@ -31,14 +36,10 @@ func _ready() -> void:
 	multiplayer.peer_connected.connect(_connected)
 	multiplayer.peer_disconnected.connect(_disconnected)
 	multiplayer.connected_to_server.connect(_joined)
-	multiplayer.connection_failed.connect(_lost.bind("连接失败，请核对房主地址和防火墙。"))
+	multiplayer.connection_failed.connect(_lost.bind("连接失败，请确认与房主在同一局域网。"))
 	multiplayer.server_disconnected.connect(_lost.bind("房主已离开，本次联机结束。"))
 
 func local_id() -> int: return multiplayer.get_unique_id() if peer!=null else 1
-
-func local_addresses() -> String:
-	var ips:=Array(IP.get_local_addresses()).filter(func(ip:String):return ip.is_valid_ip_address() and "." in ip and ":" not in ip and not ip.begins_with("127.") and not ip.begins_with("169.254."))
-	return " / ".join(ips) if ips.size() else "127.0.0.1"
 
 func open() -> void:
 	game.state="lan"
@@ -50,24 +51,48 @@ func host() -> void:
 	if peer.create_server(PORT,3)!=OK:
 		_lost("房间创建失败，端口可能已被占用。")
 		return
+	if not directory.listen():
+		_lost("无法开启房间广播，请关闭其他房间后重试。")
+		return
+	room_code=directory.code
 	hosting=true
 	multiplayer.multiplayer_peer=peer
 	roster[1]={"slot":1,"outfit":str(game.prefs.outfit)}
 	room.message=""
 	open()
 
-func join(ip:String) -> void:
-	close()
-	if not ip.is_valid_ip_address() or ":" in ip:
-		_lost("请输入房主的 IPv4 地址。")
+func join(value:String) -> void:
+	if peer!=null or searching: return
+	value=value.strip_edges()
+	if value.length()!=6 or not value.is_valid_int() or str(value.to_int())!=value or value.to_int()<100000:
+		room.status.text="请填写房主提供的六位数字。"
+		return
+	room.typed=value
+	room_code=value
+	if not directory.search(value):
+		_lost("无法搜索房间，请检查局域网连接。")
+		return
+	searching=true
+	room.message=""
+	open()
+
+func _discover(dt:float) -> void:
+	var result:=directory.poll(dt,roster.size()>=4)
+	if not searching or result=="": return
+	searching=false
+	directory.clear()
+	if result=="timeout":
+		_lost("未找到房间，请核对房间号、游戏版本和局域网。")
+		return
+	if result=="full":
+		_lost("房间已满，最多可加入四人。")
 		return
 	peer=ENetMultiplayerPeer.new()
-	if peer.create_client(ip,PORT)!=OK:
-		_lost("无法连接这个地址。")
+	if peer.create_client(result,PORT)!=OK:
+		_lost("无法连接房主，请重新加入。")
 		return
 	multiplayer.multiplayer_peer=peer
 	timeout=9.
-	room.message=""
 	open()
 
 func back() -> void:
@@ -76,6 +101,15 @@ func back() -> void:
 	game._prepare_run()
 
 func close() -> void:
+	if active and is_instance_valid(f.hero) and f.hero.has_node("Lifeline"):
+		Recovery.restore(f.hero,f.water.rig.gun)
+	pending_fall=false
+	pending_members.clear()
+	last_help.clear()
+	directory.clear()
+	room_code=""
+	searching=false
+	room.message=""
 	active=false
 	ended=false
 	hosting=false
@@ -100,15 +134,18 @@ func _lost(reason:String) -> void:
 	open()
 
 func _connected(id:int) -> void:
-	if hosting and active: peer.disconnect_peer(id)
+	if not hosting: return
+	if active: peer.disconnect_peer(id)
+	else: pending_members[id]=Time.get_ticks_msec()+5000
 
-func _joined() -> void: hello.rpc_id(1,VERSION,str(game.prefs.outfit))
+func _joined() -> void: hello.rpc_id(1,VERSION,str(game.prefs.outfit),room_code)
 
 @rpc("any_peer","reliable")
-func hello(version:String,outfit:String) -> void:
+func hello(version:String,outfit:String,code:String) -> void:
 	if not hosting or active: return
 	var id:=multiplayer.get_remote_sender_id()
-	if version!=VERSION:
+	pending_members.erase(id)
+	if version!=VERSION or code!=room_code:
 		peer.disconnect_peer(id)
 		return
 	if roster.has(id) or roster.size()>=4: return
@@ -122,13 +159,17 @@ func hello(version:String,outfit:String) -> void:
 
 @rpc("authority","reliable")
 func roster_sync(members:Dictionary) -> void:
+	if not members.has(local_id()): return
 	roster=members
 	timeout=0.
 	if not active: room.draw(self)
 
 func _disconnected(id:int) -> void:
 	if not hosting: return
+	pending_members.erase(id)
+	if not roster.has(id): return
 	roster.erase(id)
+	last_help.erase(id)
 	waiting.erase(id)
 	poses.erase(id)
 	down.erase(id)
@@ -143,7 +184,10 @@ func _disconnected(id:int) -> void:
 
 func launch() -> void:
 	if not hosting or active or roster.size()<2: return
+	directory.clear()
 	peer.refuse_new_connections=true
+	for id in pending_members.keys(): peer.disconnect_peer(id,true)
+	pending_members.clear()
 	var seed_value:=int(Time.get_ticks_usec()&0x7fffffff)
 	begin.rpc(seed_value)
 	begin(seed_value)
@@ -224,13 +268,19 @@ func snapshot(packet:PackedByteArray) -> void:
 	if data is Array and data.size()==14: world.sync(f,data)
 
 func _physics_process(dt:float) -> void:
+	if directory.udp!=null: _discover(dt)
+	if hosting and not pending_members.is_empty():
+		for id in pending_members.keys():
+			if Time.get_ticks_msec()>=pending_members[id]:
+				pending_members.erase(id)
+				peer.disconnect_peer(id)
 	if timeout>0.:
 		timeout-=dt
-		if timeout<=0.: _lost("房间未回应，请检查地址、版本和房间人数。")
+		if timeout<=0.: _lost("房间未回应，请核对房间号和游戏版本。")
 	if not active or ended: return
 	world.animate(f,dt)
 	update_hud()
-	if hosting and not paused and not draft: tick_rescue(dt)
+	if not paused and not draft and f.tide.crossing<0.: tick_rescue(dt)
 	send_left-=dt
 	if send_left>0.: return
 	send_left=.074
@@ -242,14 +292,17 @@ func _physics_process(dt:float) -> void:
 func update_hud() -> void:
 	if game.ui.page!="hud": return
 	if not is_instance_valid(roster_text) or not roster_text.is_inside_tree():
-		roster_text=game.ui._label(game.ui.stage,Rect2(34,58,430,140),"",17,Color("#e4e9cf"),true)
+		roster_text=game.ui._label(game.ui.stage,Rect2(34,58,430,140),"",17,Color("#e4e9cf"))
 	var lines:=PackedStringArray()
 	for id in roster:
 		var p:Array=pose_now() if id==local_id() else poses.get(id,[])
 		var health:="…" if p.is_empty() else "%d%%"%ceili(p[2]*100./maxf(1.,p[3]))
+		if down.has(id): health="复苏中" if down[id]==0 else "救援  %d / 100"%down[id]
 		lines.append("P%d　%s　%s"%[roster[id].slot,"你" if id==local_id() else "队友",health])
 	if draft: lines.append("等待队友确认改装")
-	elif down.has(local_id()): lines.append("倒地　等待队友靠近")
+	elif down.get(local_id(),0)>0: lines.append("倒地　等待队友向你开火")
+	elif not down.has(local_id()) and down.values().any(func(h):return h>0):
+		lines.append("靠近倒地队友，瞄准身体开火")
 	roster_text.text="\n".join(lines)
 
 func start_draft(relic:bool) -> void:
@@ -317,49 +370,145 @@ func pause_state(value:bool) -> void:
 	if value: game._pause_local()
 	else: game._resume_local()
 
+const Recovery=preload("res://lan_recovery.gd")
+const RESCUE_RANGE:=3.5
+const RESCUE_HP:=100
+var last_help:Dictionary={}
+
 func knockout() -> void:
-	if hosting: mark_down(1)
+	var id:=local_id()
+	if down.has(id) or ended: return
+	_collapse()
+	if hosting: mark_down(id)
 	else:
-		down[local_id()]=true
-		f.hp=0.
+		pending_fall=true
+		down[id]=RESCUE_HP
+		rescue[id]=0.
 		fallen.rpc_id(1)
+
+func _collapse() -> void:
+	f.hp=0.
+	f.water.interrupt_actions()
+	f.water.reload_elapsed=-1.
+	f.water.dash_elapsed=-1.
+	f.water.aiming=false
+	f.water.ads=0.
+	f.water.focus=0.
+	f.field.reset()
+	f.evade.elapsed=-1.
+	f.evade.echo.reset()
+	f.hero.set_meta("dodge_phase",-1.)
+	f._sync_melee_pose()
 
 @rpc("any_peer","reliable")
 func fallen() -> void:
-	if hosting and active and not ended and roster.has(multiplayer.get_remote_sender_id()): mark_down(multiplayer.get_remote_sender_id())
+	var id:=multiplayer.get_remote_sender_id()
+	if hosting and active and not ended and roster.has(id): mark_down(id)
 
 func mark_down(id:int) -> void:
-	down[id]=true
+	if down.has(id): return
+	down[id]=RESCUE_HP
+	rescue[id]=0.
 	down_sync.rpc(down)
-	if down.size()>=roster.size(): f._end(false)
+	_check_wipe()
+
+func _check_wipe() -> void:
+	# A teammate already in the air will land even if the rescuer falls.
+	if hosting and not ended and down.size()>=roster.size() and not down.values().has(0):
+		f._end(false)
 
 @rpc("authority","reliable")
-func down_sync(ids:Dictionary) -> void: down=ids
+func down_sync(ids:Dictionary) -> void:
+	if not active or ended: return
+	# An earlier teammate's reliable update can cross our knockout request.
+	if pending_fall:
+		if ids.has(local_id()): pending_fall=false
+		else: ids[local_id()]=RESCUE_HP
+	for id in down.keys():
+		if not ids.has(id):
+			rescue.erase(id)
+			if id==local_id(): revive()
+	for id in ids:
+		if not down.has(id) or (down[id]>0 and ids[id]==0): rescue[id]=0.
+	down=ids
 
 func tick_rescue(dt:float) -> void:
 	if down.is_empty(): return
-	if down.size()>=roster.size():
-		f._end(false)
-		return
+	_check_wipe()
+	if ended: return
 	for id in down.keys():
-		var here:Vector3=f.hero.position if id==1 else (poses[id][0] if poses.has(id) else Vector3.ZERO)
-		if nearest(here).distance_to(here)>2.8:
-			rescue[id]=0.
-			continue
 		rescue[id]=float(rescue.get(id,0.))+dt
-		if rescue[id]<2.4: continue
-		down.erase(id)
-		rescue.erase(id)
-		if id==1: revive()
-		else: revive.rpc_id(id)
-		down_sync.rpc(down)
+		if hosting and down[id]==0 and rescue[id]>=Recovery.DURATION:
+			down.erase(id)
+			rescue.erase(id)
+			if id==local_id(): revive()
+			down_sync.rpc(down)
+		elif id==local_id():
+			Recovery.pose(f.hero,f.water.rig.gun,rescue[id],down[id],roster[id].slot,true)
 
-@rpc("authority","reliable")
 func revive() -> void:
+	Recovery.restore(f.hero,f.water.rig.gun)
 	f.hp=f.max_hp*.40
 	f.grace_time=2.
-	down.erase(local_id())
+	f.water.suspend()
 	game.ui.show_notice("已救起")
+
+func _location(id:int) -> Vector3:
+	return f.hero.position if id==local_id() else (poses[id][0] if poses.has(id) else Vector3.INF)
+
+# Cover shoulders to ankles, so the downed teammate can be hit from either side.
+func _aimed_at(shooter:int,id:int,origin:Vector3,dir:Vector3) -> bool:
+	if id==shooter or not down.has(id) or down[id]<=0 or not roster.has(id): return false
+	var at:=_location(shooter)
+	var victim:=_location(id)
+	if not at.is_finite() or not victim.is_finite() or at.distance_to(victim)>RESCUE_RANGE: return false
+	if origin.distance_to(at)>9. or not f.water.solid(at+Vector3.UP*1.3,victim+Vector3.UP*.4).is_empty(): return false
+	var yaw:float=f.hero.rotation.y if id==local_id() else poses[id][1]
+	for offset in [-.78,0.,.78]:
+		var point:Vector3=victim+Vector3.UP*.4+Vector3(sin(yaw),0.,cos(yaw))*offset
+		var along:=dir.dot(point-origin)
+		if along>0. and point.distance_squared_to(origin+dir*along)<.64: return true
+	return false
+
+func try_rescue(origin:Vector3,dir:Vector3,muzzle:Vector3) -> bool:
+	if down.is_empty() or paused or draft or ended: return false
+	var shooter:=local_id()
+	var target:=0
+	var nearest_hit:=INF
+	for id in down:
+		if not _aimed_at(shooter,id,origin,dir): continue
+		var distance:=origin.distance_squared_to(_location(id))
+		if distance<nearest_hit:
+			nearest_hit=distance
+			target=id
+	if target==0: return false
+	if hosting: _hit_rescue(shooter,target,origin,dir,muzzle)
+	else: rescue_shot.rpc_id(1,f.tide.stage,target,origin,dir,muzzle)
+	return true
+
+@rpc("any_peer","reliable")
+func rescue_shot(stage:int,id:int,origin:Vector3,dir:Vector3,muzzle:Vector3) -> void:
+	if not hosting or not active or stage!=f.tide.stage: return
+	_hit_rescue(multiplayer.get_remote_sender_id(),id,origin,dir,muzzle)
+
+func _hit_rescue(sender:int,id:int,origin:Vector3,dir:Vector3,muzzle:Vector3) -> void:
+	if not roster.has(sender) or down.has(sender) or ended or paused or draft or f.tide.crossing>=0.: return
+	if not origin.is_finite() or not dir.is_finite() or not muzzle.is_finite() or not dir.is_normalized(): return
+	if not _aimed_at(sender,id,origin,dir) or muzzle.distance_to(_location(sender))>5.: return
+	if f.clock-float(last_help.get(sender,-1.))<.08: return
+	last_help[sender]=f.clock
+	down[id]=maxi(0,down[id]-20)
+	if down[id]==0: rescue[id]=0.
+	down_sync.rpc(down)
+	rescue_splash.rpc(f.tide.stage,muzzle,_location(id)+Vector3.UP*.4,down[id]==0)
+
+@rpc("authority","call_local","reliable")
+func rescue_splash(stage:int,start:Vector3,tip:Vector3,final_hit:bool) -> void:
+	if not active or ended or stage!=f.tide.stage: return
+	f.water.fx.pulse(start,tip,false)
+	f.water.viz.splash(tip,1.6 if final_hit else .6,Color("#65ffca"))
+	f.water.fx.sound("overdrive" if final_hit else "shot")
+
 
 func finish(won:bool) -> void:
 	if not hosting or ended: return

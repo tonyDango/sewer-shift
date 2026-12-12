@@ -19,6 +19,9 @@ var memory:=0.0
 var cooldown:=0.0
 var reload_elapsed:=-1.0
 var reload_length:=1.48
+const GOLD_WIDTH:=.14
+var pump_rng:=RandomNumberGenerator.new()
+var gold_zone:=Vector2.ZERO
 var effective:=false
 var reserve:=0
 var xp_bank:=0
@@ -51,6 +54,9 @@ var stick_epoch:=0
 
 func start(fight) -> void:
 	f=fight
+	# Reload rolls are independent of enemy spawns and card draws.
+	var slot:int=f.coop.roster[f.coop.local_id()].slot if f.linked() else 0
+	pump_rng.seed=f.run_seed ^ (0x52454c44+slot*7919)
 	nozzle=Builds.nozzle(f.stacks)
 	if nozzle.is_empty(): nozzle="W"
 	sphere.radius=.18
@@ -264,6 +270,8 @@ func reload(_fight,manual:=true) -> bool:
 	effective=manual and capacity-ammo>=capacity*.5 and ammo>=SPEC[nozzle][0]
 	var local_filter:bool=has("DB") and buoy.size()>0 and f.hero.position.distance_to(buoy.base)<=float(Tuning.DB.radius)
 	reload_length=maxf(.85,1.48/(1.0+(float(Tuning.R0.speed_pct)*.01 if has("R0") else 0.0)+(float(Tuning.DB.speed_pct)*.01 if local_filter else 0.0)))
+	var start_at:=pump_rng.randf_range(.27,.77)
+	gold_zone=Vector2(start_at,start_at+GOLD_WIDTH)
 	reload_elapsed=0
 	mistimed=false
 	focus=0
@@ -277,7 +285,7 @@ func pump_tap() -> bool:
 	if reload_elapsed<0: return reload(f)
 	if mistimed or lock>0 or dash_elapsed>=0 or f.evade.busy(): return false
 	var progress:=reload_progress()
-	if progress<.50 or progress>.74:
+	if progress<gold_zone.x or progress>gold_zone.y:
 		mistimed=true
 		reload_length+=.28
 		fx.sound("lock")
@@ -378,6 +386,7 @@ func qualified(s: Dictionary,m) -> void:
 	log_event("qualified",{"root":s.root,"cost":s.cost})
 
 func fire(_fight) -> bool:
+	if f.linked() and f.coop.down.has(f.coop.local_id()): return false
 	if spraying_beam(): return false
 	if cooldown>0 or lock>0 or dash_elapsed>=0 or f.evade.busy() or ammo<SPEC[nozzle][0]: return false
 	if reload_elapsed>=0:
@@ -387,7 +396,6 @@ func fire(_fight) -> bool:
 	var d:=sight(a)
 	root_id+=1
 	shots_fired+=1
-	if f.linked(): f.coop.local_fx("fire",a,d,nozzle)
 	var cost:=int(SPEC[nozzle][0])
 	var s:={"root":root_id,"a":a,"d":d,"cost":cost,"last":ammo-cost<cost,"ads":aiming,"focus":aiming and focus>=.9999,"first":active("first"),"ratchet":active("ratchet"),"corner":active("corner"),"landing":landing,"echo":false,"primary":null}
 	log_event("shot",{"root":root_id,"before":ammo,"cost":cost,"ads":aiming,"focus":s.focus,"dir":str(d)})
@@ -397,6 +405,11 @@ func fire(_fight) -> bool:
 	focus=0
 	memory=0
 	recoil=1
+	if f.linked():
+		if f.coop.try_rescue(aim_origin,aim_direction,a):
+			if ammo<cost: reload(f,false)
+			return true
+		f.coop.local_fx("fire",a,d,nozzle)
 	var hits: Array=[]
 	match nozzle:
 		"P":
@@ -576,7 +589,7 @@ func landed() -> void:
 		mod_times.corner=f.clock+Tuning.MK.window
 		if has("PA2"): pool(dash_from,Tuning.PA2.radius,Tuning.PA2.life,false,root_id)
 
-func finish() -> void:
+func interrupt_actions() -> void:
 	suspend()
 	anchor.clear()
 	replace_mark(buoy)
@@ -586,6 +599,9 @@ func finish() -> void:
 	pools.clear()
 	rounds.clear()
 	echoes.clear()
+
+func finish() -> void:
+	interrupt_actions()
 	if run_log: run_log.close()
 	run_log=null
 
@@ -715,4 +731,4 @@ func snapshot() -> Dictionary:
 	elif loaded_e and status.is_empty(): status="下一次 E 已强化"
 	elif nozzle=="W" and pump_hits==4 and status.is_empty(): status="下一枪：水锤"
 	elif nozzle=="L" and status.is_empty(): status="电量 "+"●".repeat(electric)+"○".repeat(maxi(0,3-electric))
-	return {"cores":cores.owned.duplicate(),"mistimed":mistimed,"boost":maxf(0.,float(mod_times.get("boost",0.))-f.clock),"relic":works.relic.form,"relic_part":works.relic.part,"relic_cd":maxf(0.,works.relic.ready_at-f.clock),"e_cycle":9.0 if skill_element("E") in ["R","H"] else 11.0,"ammo":ammo,"capacity":capacity,"reload_progress":reload_progress(),"aiming":aiming,"spraying_beam":spraying_beam(),"x_time":x_time_left(),"x_duration":4.6 if Builds.mutation(f.stacks,"X")=="" else 5.2,"water_hit":hit_flash,"water_kill":kill_flash,"water_shots":shots_fired,"water_nozzle":nozzle,"water_focus":focus,"water_skill_q":"Q","water_skill_e":"E","water_skill_x":"X","water_routes":route_snapshot,"water_status":status,"water_primary":"基础水枪" if Builds.nozzle(f.stacks).is_empty() else Builds.NAMES.get(nozzle,""),"anchor_live":not anchor.is_empty(),"rerolls":f.deck.rerolls}
+	return {"cores":cores.owned.duplicate(),"mistimed":mistimed,"gold_zone":gold_zone,"boost":maxf(0.,float(mod_times.get("boost",0.))-f.clock),"relic":works.relic.form,"relic_part":works.relic.part,"relic_cd":maxf(0.,works.relic.ready_at-f.clock),"e_cycle":9.0 if skill_element("E") in ["R","H"] else 11.0,"ammo":ammo,"capacity":capacity,"reload_progress":reload_progress(),"aiming":aiming,"spraying_beam":spraying_beam(),"x_time":x_time_left(),"x_duration":4.6 if Builds.mutation(f.stacks,"X")=="" else 5.2,"water_hit":hit_flash,"water_kill":kill_flash,"water_shots":shots_fired,"water_nozzle":nozzle,"water_focus":focus,"water_skill_q":"Q","water_skill_e":"E","water_skill_x":"X","water_routes":route_snapshot,"water_status":status,"water_primary":"基础水枪" if Builds.nozzle(f.stacks).is_empty() else Builds.NAMES.get(nozzle,""),"anchor_live":not anchor.is_empty(),"rerolls":f.deck.rerolls}
