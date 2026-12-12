@@ -49,9 +49,6 @@ var backdrop: ColorRect
 var pointer_navigation := false
 var highlighted_button: Control
 
-var regular: Font = preload("res://ui/type/SluiceInk.ttf")
-var bold := FontVariation.new()
-var numerals: Font = preload("res://ui/type/SluiceSigncut.ttf")
 var widgets := {}
 var toast_text: Label
 var toast_time := 0.0
@@ -61,7 +58,6 @@ var hud_fade := 1.0
 const RouteSeal = preload("res://ui/route_seal.gd")
 const DuelBook = preload("res://boss_duels.gd")
 const ORDINALS := ["一","二","三","四","五","六","七","八","九","十"]
-var display_font: Font = preload("res://ui/type/SluiceSigncut.ttf")
 var extra_canvas := Vector2.ZERO
 var printed_scene := ColorRect.new()
 var page_voice := AudioStreamPlayer.new()
@@ -75,8 +71,6 @@ var wardrobe = preload("res://ui/wardrobe.gd").new(self)
 func _ready() -> void:
 	layer = 12
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	bold.base_font = regular
-	bold.variation_embolden = 0.28
 	printed_scene.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var grade := ShaderMaterial.new()
 	grade.shader = preload("res://ui/menu_print.gdshader")
@@ -93,7 +87,7 @@ func _ready() -> void:
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stage = Control.new()
 	stage.theme = Theme.new()
-	stage.theme.default_font = regular
+	stage.theme.default_font = Style.FACE
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.size = DESIGN
 	add_child(stage)
@@ -168,11 +162,11 @@ func _rect(parent: Control, b: Rect2, c: Color) -> ColorRect:
 	_place(r,parent,b)
 	return r
 
-func _label(parent: Control, b: Rect2, value: String, px: int, c := PAPER, strong := false, align := HORIZONTAL_ALIGNMENT_LEFT, technical := false) -> Label:
+func _label(parent: Control, b: Rect2, value: String, px: int, c := PAPER, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var l := Label.new()
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.text = value
-	l.add_theme_font_override("font", numerals if technical else (bold if strong else regular))
+	l.add_theme_font_override("font", Style.FACE)
 	l.add_theme_font_size_override("font_size", px)
 	l.add_theme_color_override("font_color", c)
 	l.horizontal_alignment = align
@@ -182,9 +176,7 @@ func _label(parent: Control, b: Rect2, value: String, px: int, c := PAPER, stron
 	return l
 
 func title(parent: Control, b: Rect2, value: String, px: int, c := PAPER, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
-	var l := _label(parent, b, value, px, c, true, align)
-	l.add_theme_font_override("font", display_font)
-	return l
+	return _label(parent, b, value, px, c, align)
 
 func _paragraph(parent: Control, b: Rect2, value: String, px: int, c := MUTED) -> Label:
 	var l := _label(parent,b,"",px,c)
@@ -207,9 +199,9 @@ func button(parent: Control, b: Rect2, text_value: String, action: Callable, loo
 	btn.look = look
 	btn.px = px
 	btn.selected = selected
-	btn.face = display_font if look in ["plate", "tab"] or px >= 22 else bold
+	btn.face = Style.FACE
 	btn.hint = hint
-	btn.hint_face = regular
+	btn.hint_face = Style.FACE
 	btn.text = text_value
 	btn.accessibility_name = text_value
 	btn.add_theme_font_override("font", btn.face)
@@ -223,7 +215,7 @@ func button(parent: Control, b: Rect2, text_value: String, action: Callable, loo
 func keycap(parent: Control, b: Rect2, key: String, px := 14, tint := PAPER) -> Control:
 	var k = Style.Keycap.new()
 	k.key = key
-	k.face = numerals
+	k.face = Style.FACE
 	k.px = px
 	k.tint = tint
 	_place(k, parent, b)

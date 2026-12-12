@@ -172,8 +172,8 @@ func _branch(board: Control, box: Rect2, id: String, heading: String, note: Stri
 	b.mode_id = id
 	b.heading = heading
 	b.note = note
-	b.face = u.display_font
-	b.small = u.bold
+	b.face = u.Style.FACE
+	b.small = u.Style.FACE
 	b.sign = board
 	b.accessibility_name = heading
 	b.text = ""
@@ -272,7 +272,7 @@ func show_records(origin: String) -> void:
 
 func _stat(p: Control, x: float, y: float, caption: String, value: String) -> void:
 	u._label(p, Rect2(x, y, 260, 22), caption, 14, Style.DIM)
-	u._label(p, Rect2(x, y + 20, 260, 40), value, 30, Style.CREAM, true, HORIZONTAL_ALIGNMENT_LEFT, true)
+	u._label(p, Rect2(x, y + 20, 260, 40), value, 30, Style.CREAM, HORIZONTAL_ALIGNMENT_LEFT)
 
 # ---------------------------------------------------------------- settings
 
@@ -283,7 +283,7 @@ func _change_pref(key: String, value, source: String) -> void:
 
 func _slider(p: Control, y: float, title_value: String, key: String, lo: float, hi: float, step_value: float) -> HSlider:
 	u.title(p, Rect2(557, y, 225, 34), title_value, 23, Color("#263d32"))
-	var val: Label = u._label(p, Rect2(812, y, 82, 34), "", 23, Color("#714227"), true, HORIZONTAL_ALIGNMENT_RIGHT, true)
+	var val: Label = u._label(p, Rect2(812, y, 82, 34), "", 23, Color("#714227"), HORIZONTAL_ALIGNMENT_RIGHT)
 	var shown := func(v: float) -> String:
 		return ("%.2f×" % v) if key == "sensitivity" else ("%d%%" % roundi(v * 100.0))
 	val.text = shown.call(float(u.config[key]))
@@ -347,7 +347,7 @@ func show_settings(origin: String, focus_target: String = "") -> void:
 		var control_name := "Swatch%d" % i
 		var sw: Button = u.button(p, Rect2(32 + i * 155, 150, 144, 40), names[i], _change_pref.bind("accent", i, control_name), "tab", 16, int(u.config.accent) == i)
 		sw.name = control_name
-		sw.caption = "　" + names[i]
+		sw.leading_inset = 23.0
 		var chip := ColorRect.new()
 		chip.color = u.PALETTE[i]
 		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -22,28 +22,29 @@
 | [v3.0](https://github.com/tonyDango/sewer-shift/releases/tag/v3.0) | 整套界面重做。主菜单改为夜班控制台旁的泵站实景，搪瓷站牌配新手绘字标，分流指示牌直接选模式。水枪生存与首领连战各有独立 HUD：弹量、换匣、开镜蓄力贴近准星，首领战把红蓝预警、双方架势、余命和处决留在视野边缘。六系改装有各自的颜色与标志，升级卡写明改变与联动。更衣室、暂停、设置、招式簿、结算、纪录和操作速查统一为卡通描线风格。 | 按本版源码导出 |
 | [v3.1](https://github.com/tonyDango/sewer-shift/releases/tag/v3.1) | 主菜单右侧增设五枚图标铭牌，设置改用拨片和带刻度的旋钮；菜单、改装卡和布样各有悬停反馈。新增随包发行的泵站专用正文、标题与数字字形。 | 按本版源码导出 |
 | [v3.2](https://github.com/tonyDango/sewer-shift/releases/tag/v3.2) | 统一鼠标悬停和键盘焦点显示，重绘“回”字。十套服装增加头饰，新制赤峡牛仔套装，收细颈部中段。 | 按本版源码导出 |
-| [v3.3](https://github.com/tonyDango/sewer-shift/releases/tag/v3.3) | 五种出勤喷头、六条通用回路、五张联动件、可试射的准备间、三段泄洪与朝向小地图。生存纪录按规则分栏。 | [公开试玩与测试记录](docs/validation/v3.3/README.md) |
-| [v3.4](https://github.com/tonyDango/sewer-shift/releases/tag/v3.4) | 更衣室十四套专属登场。侦探背身扶帽入袋转身，牛仔骑马甩绳越鞍落地，骑手压弯、消防索降、赤鲤展扇。点布样可重播，旋转和近看可打断。 | 按本版源码导出 · 公开试玩 |
-| [v3.5](https://github.com/tonyDango/sewer-shift/releases/tag/v3.5) | 基础水枪出勤，升级时随机三选一。元素、无元素和混搭都可改造 Q、E、X。加入实体毒胶、附身元素效果、分材质命中音和低血红边。 | [公开试玩与验证](docs/validation/v3.5/README.md) |
+| [v3.3](https://github.com/tonyDango/sewer-shift/releases/tag/v3.3) | 五种出勤喷头、六条通用回路、五张联动件、可试射的准备间、三段泄洪与朝向小地图。生存纪录按规则分栏。 | [版本测试记录](docs/validation/v3.3/README.md) |
+| [v3.4](https://github.com/tonyDango/sewer-shift/releases/tag/v3.4) | 更衣室十四套专属登场。侦探背身扶帽入袋转身，牛仔骑马甩绳越鞍落地，骑手压弯、消防索降、赤鲤展扇。点布样可重播，旋转和近看可打断。 | 按本版源码导出 |
+| [v3.5](https://github.com/tonyDango/sewer-shift/releases/tag/v3.5) | 基础水枪出勤，升级时随机三选一。元素、无元素和混搭都可改造 Q、E、X。加入实体毒胶、附身元素效果、分材质命中音和低血红边。 | [版本验证记录](docs/validation/v3.5/README.md) |
 | [v4.0](https://github.com/tonyDango/sewer-shift/releases/tag/v4.0) | 水枪生存改为无限生成的六类下水道区域，新增八种敌人、三位独立首领和封闸加时战。 | 从本版源码导出 |
 | [v4.1](https://github.com/tonyDango/sewer-shift/releases/tag/v4.1) | 逆涡协议。五件首领 R 遗物、二阶段改装、五系 Q/E/X、六段敌潮、高拱渠网与画面设置。 | 从本版源码导出 |
 | [v4.2](https://github.com/tonyDango/sewer-shift/releases/tag/v4.2) | 四层改装树。11 条路线新增 165 项分支，升级按局内阶段加权抽三张。常驻异变进度、X 异变说明弹窗和可点选的分支图谱。 | 从本版源码导出 |
 | [v4.3](https://github.com/tonyDango/sewer-shift/releases/tag/v4.3) | 掠影完美闪避路线、按路线抽取、五件异变。C 绝技与扇形冷却表盘，重塑蟹甲、飞行怪腹面、风眼与元素射流。 | 从本版源码导出 |
-| [v4.4](https://github.com/tonyDango/sewer-shift/releases/tag/v4.4) | 三夜远征。三张独立地图、三次四分钟备战、收缩夜圈、黑雾过章、分章敌群与首领，升级改为点选后确认。 | Windows x86-64 试玩版 |
+| [v4.4](https://github.com/tonyDango/sewer-shift/releases/tag/v4.4) | 三夜远征。三张独立地图、三次四分钟备战、收缩夜圈、黑雾过章、分章敌群与首领，升级改为点选后确认。 | Windows x86-64 正式版 |
 | [v4.5](https://github.com/tonyDango/sewer-shift/releases/tag/v4.5) | 同渠出勤。水枪生存支持 2–4 人局域网合作、独立构筑、按人数调整难度、救援和十种元素反应，新增伤害跳字。 | 从本版源码导出 |
 | [v4.6](https://github.com/tonyDango/sewer-shift/releases/tag/v4.6) | 主角按新的正、侧、背三视图重建。眼镜改为独立镜架，耳前、后颈与领口共用连续贴图。生存、连战和更衣室使用同一套模型。 | 从本版源码导出 |
-| [v4.7](https://github.com/tonyDango/sewer-shift/releases/tag/v4.7) | 主角面容精修。按同镜位正脸和侧脸重绘眼周、唇线与上排牙齿，重新拟合脸颊、耳垂和镜腿，镜片加入轻微镀膜反光。 | Windows x86-64 试玩版 |
-| [v4.8](https://github.com/tonyDango/sewer-shift/releases/tag/v4.8) | 参考真人照片和六张斜角图重建颅顶、颊面、双眼和耳廓，调整眼镜间隙，皮肤和发纹固定在模型表面。十一套帽子和头巾按新头围重裁，侦探和牛仔的扶帽动作随帽檐调整。 | Windows x86-64 试玩版 |
-| [v5.0](https://github.com/tonyDango/sewer-shift/releases/tag/v5.0) | 泵站争夺战。每章抢占泵站、追猎金冠，独立选择十二种泵芯并激活共鸣。加入完美换水、保留一张卡重抽、三位首领半血变招和连战破防反击。重绘菜单和卡片，细化下水道与敌群。 | Windows x86-64 试玩版 |
-| [v5.1](https://github.com/tonyDango/sewer-shift/releases/tag/v5.1) | 人物重制。重建脸部曲面、眼睑、短发与镜架细节，调整颈肩、白衫与工装裤的形状和材质。更衣室新增可旋转的面部特写。 | Windows x86-64 试玩版 |
-| [v5.2](https://github.com/tonyDango/sewer-shift/releases/tag/v5.2) | 按设定图重新拟合主角的笑眼、鼻唇、下颌、头发和镜架，重做头部贴图。调整白衫、工装裤、领口衔接和更衣室站姿。 | Windows x86-64 试玩版 |
-| [v5.3](https://github.com/tonyDango/sewer-shift/releases/tag/v5.3) | 修正头顶与后脑轮廓的波浪起伏，按新曲面重烘发际线和鬓角贴图，调整刘海、耳廓与下颌衔接。 | Windows x86-64 试玩版 |
-| [v5.4](https://github.com/tonyDango/sewer-shift/releases/tag/v5.4) | 依照全身设定图调整头肩比例，收窄颅顶与斜侧轮廓，校正颈部、帽饰和发束。 | Windows x86-64 试玩版 |
-| [v5.5](https://github.com/tonyDango/sewer-shift/releases/tag/v5.5) | 重建主角耳后的短发层，调整侧脸、镜腿、耳廓和圆领，统一发束与头皮的颜色。 | Windows x86-64 试玩版 |
-| [v5.6](https://github.com/tonyDango/sewer-shift/releases/tag/v5.6) | 收窄主角眉尾至耳尖之间的太阳穴，修顺镜腿和鬓角，保留原有头高与五官间距。 | Windows x86-64 试玩版 |
-| [v5.7](https://github.com/tonyDango/sewer-shift/releases/tag/v5.7) | 重做全身骨架、手指与鞋履，重制全部 14 套服装的剪裁和材质，适配第一人称与闪避残影。 | Windows x86-64 试玩版 |
-| [v5.8](https://github.com/tonyDango/sewer-shift/releases/tag/v5.8) | 调整头颈姿态和领口过渡，重塑双手，按衣摆宽度调整垂手站姿，分别校准水枪和双搋子的握姿。 | Windows x86-64 试玩版 |
-| [v5.9](https://github.com/tonyDango/sewer-shift/releases/tag/v5.9) | 新增性感兔女郎和风情牛郎。重编十六套时装的登场动作、道具、镜头和音效，修正翻腕、压弯脱把和抬臂时关节扭转。 | Windows x86-64 试玩版 |
+| [v4.7](https://github.com/tonyDango/sewer-shift/releases/tag/v4.7) | 主角面容精修。按同镜位正脸和侧脸重绘眼周、唇线与上排牙齿，重新拟合脸颊、耳垂和镜腿，镜片加入轻微镀膜反光。 | Windows x86-64 正式版 |
+| [v4.8](https://github.com/tonyDango/sewer-shift/releases/tag/v4.8) | 参考真人照片和六张斜角图重建颅顶、颊面、双眼和耳廓，调整眼镜间隙，皮肤和发纹固定在模型表面。十一套帽子和头巾按新头围重裁，侦探和牛仔的扶帽动作随帽檐调整。 | Windows x86-64 正式版 |
+| [v5.0](https://github.com/tonyDango/sewer-shift/releases/tag/v5.0) | 泵站争夺战。每章抢占泵站、追猎金冠，独立选择十二种泵芯并激活共鸣。加入完美换水、保留一张卡重抽、三位首领半血变招和连战破防反击。重绘菜单和卡片，细化下水道与敌群。 | Windows x86-64 正式版 |
+| [v5.1](https://github.com/tonyDango/sewer-shift/releases/tag/v5.1) | 人物重制。重建脸部曲面、眼睑、短发与镜架细节，调整颈肩、白衫与工装裤的形状和材质。更衣室新增可旋转的面部特写。 | Windows x86-64 正式版 |
+| [v5.2](https://github.com/tonyDango/sewer-shift/releases/tag/v5.2) | 按设定图重新拟合主角的笑眼、鼻唇、下颌、头发和镜架，重做头部贴图。调整白衫、工装裤、领口衔接和更衣室站姿。 | Windows x86-64 正式版 |
+| [v5.3](https://github.com/tonyDango/sewer-shift/releases/tag/v5.3) | 修正头顶与后脑轮廓的波浪起伏，按新曲面重烘发际线和鬓角贴图，调整刘海、耳廓与下颌衔接。 | Windows x86-64 正式版 |
+| [v5.4](https://github.com/tonyDango/sewer-shift/releases/tag/v5.4) | 依照全身设定图调整头肩比例，收窄颅顶与斜侧轮廓，校正颈部、帽饰和发束。 | Windows x86-64 正式版 |
+| [v5.5](https://github.com/tonyDango/sewer-shift/releases/tag/v5.5) | 重建主角耳后的短发层，调整侧脸、镜腿、耳廓和圆领，统一发束与头皮的颜色。 | Windows x86-64 正式版 |
+| [v5.6](https://github.com/tonyDango/sewer-shift/releases/tag/v5.6) | 收窄主角眉尾至耳尖之间的太阳穴，修顺镜腿和鬓角，保留原有头高与五官间距。 | Windows x86-64 正式版 |
+| [v5.7](https://github.com/tonyDango/sewer-shift/releases/tag/v5.7) | 重做全身骨架、手指与鞋履，重制全部 14 套服装的剪裁和材质，适配第一人称与闪避残影。 | Windows x86-64 正式版 |
+| [v5.8](https://github.com/tonyDango/sewer-shift/releases/tag/v5.8) | 调整头颈姿态和领口过渡，重塑双手，按衣摆宽度调整垂手站姿，分别校准水枪和双搋子的握姿。 | Windows x86-64 正式版 |
+| [v5.9](https://github.com/tonyDango/sewer-shift/releases/tag/v5.9) | 新增性感兔女郎和风情牛郎。重编十六套时装的登场动作、道具、镜头和音效，修正翻腕、压弯脱把和抬臂时关节扭转。 | Windows x86-64 正式版 |
+| [v5.10](https://github.com/tonyDango/sewer-shift/releases/tag/v5.10) | 全游戏统一使用猫啃什锦黑，重绘封面标题，调整配色色块与文字间距。中文、数字和按键提示均随游戏内置。 | Windows x86-64 正式版 |
 
 ## 两个含有不同构建的版本
 

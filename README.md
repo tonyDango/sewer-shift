@@ -4,7 +4,7 @@
 
 七号泵站正在倒灌。栈道下钻出会抡钳的 💩，管道顶上还有东西在飞。一把滋水枪，两根马桶搋子，两种截然不同的下井方式。
 
-**[下载 Windows 64 位试玩版 · v5.9](https://github.com/tonyDango/sewer-shift/releases/download/v5.9/SewerShift-v5.9-windows-x86_64.zip)**　·　[历代版本](RELEASES.md)
+**[下载 Windows 64 位正式版 · v5.10](https://github.com/tonyDango/sewer-shift/releases/download/v5.10/SewerShift-v5.10-windows-x86_64.zip)**　·　[历代版本](RELEASES.md)
 
 解压 ZIP，双击 `SewerShift.exe` 即可开玩。在漫画封面上选「水枪生存」或「首领连战」。
 
@@ -73,7 +73,7 @@
 
 从主菜单进入「更衣」，点布样看登场，再点一次就能重播。转动或放大角色可以随时打断，点「穿上」才会保存。
 
-**v5.9 · 十六套时装登场秀**　性感兔女郎腾身转圈，把手里的红心牌抛向空中。风情牛郎从衣领取出玫瑰，俯身献花。也可以试试弧光竞速的冲线、白金司仪的抛杖谢幕和赤峡牛仔的纵马套索。每套都配了独立动作和音效。
+**十六套时装登场秀**　性感兔女郎腾身转圈，把手里的红心牌抛向空中。风情牛郎从衣领取出玫瑰，俯身献花。也可以试试弧光竞速的冲线、白金司仪的抛杖谢幕和赤峡牛仔的纵马套索。每套都配了独立动作和音效。
 
 [全身模型与 Blender 制作说明](art/atelier/) · [头部模型](art/keeper56/)
 
@@ -127,5 +127,7 @@ godot --headless --path . --export-release Windows Windows/SewerShift.exe
 Windows 设置和纪录位于 `%APPDATA%\Godot\app_userdata\又是类涂\shift.cfg`。从 v2.5 或更早版本升级时，首次启动会自动接续已有纪录。
 
 </details>
+
+**v5.10** 的标题、界面、场景路牌和伤害数字统一使用[猫啃什锦黑](https://github.com/maoken-fonts/MaokenAssortedSans/releases/tag/v1.70)，字体随游戏内置，无需另行安装。[字体许可](ui/type/OFL.txt)
 
 代码采用 MIT 许可。[项目许可](LICENSE) · [素材来源与许可](THIRD_PARTY_NOTICES.md)

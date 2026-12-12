@@ -503,10 +503,8 @@ class ModStrip extends Control:
 
 # ------------------------------------------------------------------ layout
 
-func _text(parent: Control, box: Rect2, value: String, px: int, tint := Style.CREAM, style := "", align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
-	var t: Label = u._label(parent, box, value, px, tint, style != "regular", align, style == "number")
-	if style == "title":
-		t.add_theme_font_override("font", u.display_font)
+func _text(parent: Control, box: Rect2, value: String, px: int, tint := Style.CREAM, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	var t: Label = u._label(parent, box, value, px, tint, align)
 	Style.ink_outline(t, 4 if px >= 20 else 3)
 	return t
 
@@ -559,15 +557,15 @@ func show_hud() -> void:
 	w.damage_edge = edge
 	var sight := Sight.new()
 	sight.melee = rush
-	sight.font = u.numerals
+	sight.font = u.Style.FACE
 	u._place(sight, u.stage, Rect2(500, 220, 280, 280))
 	w.sight = sight
-	w.target_name = _text(u.stage, Rect2(490, 402, 300, 22), "", 13, Style.BONE, "", HORIZONTAL_ALIGNMENT_CENTER)
+	w.target_name = _text(u.stage, Rect2(490, 402, 300, 22), "", 13, Style.BONE, HORIZONTAL_ALIGNMENT_CENTER)
 	# Health, bottom left.
 	var vital := _group(Rect2(36, 644, 360, 50), Vector2(-1, 1))
 	u._rect(vital,Rect2(-10,7,325,45),Color("#081a23d1"))
 	u._rect(vital,Rect2(-10,7,4,45),Color("#e66f45"))
-	w.hp = _text(vital, Rect2(0, 14, 58, 32), "", 26, Style.CREAM, "number", HORIZONTAL_ALIGNMENT_RIGHT)
+	w.hp = _text(vital, Rect2(0, 14, 58, 32), "", 26, Style.CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
 	w.health = _bar(vital, Rect2(68, 23, 230, 13), Style.VITAL,false,6)
 	w.shield_tag = _text(vital, Rect2(306, 16, 40, 28), "盾", 15, Color("#9fe6ee"))
 	w.shield_tag.hide()
@@ -583,19 +581,19 @@ func show_hud() -> void:
 		slot.key = keys[i]
 		slot.ult = i >= 3
 		if i==4: slot.hide()
-		slot.font = u.numerals
+		slot.font = u.Style.FACE
 		slot.accent = u._tone()
 		var size := 46.0
 		u._place(slot, tools, Rect2(i * 58 - (0 if i > 0 else -6), 0 if i > 0 else 8, size, size))
 		if i == 0:
 			slot.scale = Vector2.ONE * 0.78
 		w.slots.append(slot)
-	w.ready_label = _text(tools, Rect2(150, -30, 90, 24), "", 15, Style.BRASS, "", HORIZONTAL_ALIGNMENT_CENTER)
+	w.ready_label = _text(tools, Rect2(150, -30, 90, 24), "", 15, Style.BRASS, HORIZONTAL_ALIGNMENT_CENTER)
 	if rush:
 		_rush_layout(w)
 	else:
 		_shooter_layout(w)
-	u.toast_text = _text(u.stage, Rect2(340, 470, 600, 32), "", 20, Style.CREAM, "title", HORIZONTAL_ALIGNMENT_CENTER)
+	u.toast_text = _text(u.stage, Rect2(340, 470, 600, 32), "", 20, Style.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 	if not u.latest.is_empty():
 		update_hud(u.latest)
 
@@ -611,16 +609,16 @@ func _shooter_layout(w: Dictionary) -> void:
 	w.shutter=shutter
 	var announcement:=_group(Rect2(240,214,800,152),Vector2.ZERO)
 	w.night_sign=announcement
-	w.night_caption=_text(announcement,Rect2(0,0,800,34),"",20,Color("#ebcca3"),"title",HORIZONTAL_ALIGNMENT_CENTER)
-	var lettering:=_text(announcement,Rect2(0,31,800,101),"夜幕降临",68,Color("#fff1d0"),"title",HORIZONTAL_ALIGNMENT_CENTER)
+	w.night_caption=_text(announcement,Rect2(0,0,800,34),"",20,Color("#ebcca3"),HORIZONTAL_ALIGNMENT_CENTER)
+	var lettering:=_text(announcement,Rect2(0,31,800,101),"夜幕降临",68,Color("#fff1d0"),HORIZONTAL_ALIGNMENT_CENTER)
 	lettering.add_theme_constant_override("shadow_offset_y",5)
 	lettering.add_theme_color_override("font_shadow_color",Color("#683e7c"))
 	announcement.pivot_offset=Vector2(400,75)
 	announcement.hide()
 	var location:=_group(Rect2(36,445,460,100),Vector2(-1,1))
 	w.location=location
-	w.chapter_number=_text(location,Rect2(3,0,350,26),"",18,Color("#edc689"),"title")
-	w.chapter_title=_text(location,Rect2(0,23,460,66),"",39,Style.CREAM,"title")
+	w.chapter_number=_text(location,Rect2(3,0,350,26),"",18,Color("#edc689"))
+	w.chapter_title=_text(location,Rect2(0,23,460,66),"",39,Style.CREAM)
 	location.hide()
 	var housing:=_group(Rect2(1110,22,138,138),Vector2(1,-1))
 	var radar:=preload("res://ui/survival_radar.gd").new()
@@ -631,8 +629,8 @@ func _shooter_layout(w: Dictionary) -> void:
 	w.task=task
 	u._rect(task,Rect2(0,0,221,77),Color("#071820ec"))
 	u._rect(task,Rect2(0,0,4,76),Color("#ffc64d"))
-	w.task_name=_text(task,Rect2(15,4,134,29),"",20,Color("#ffda73"),"title")
-	w.deadline=_text(task,Rect2(137,4,70,29),"",18,Style.CREAM,"number",HORIZONTAL_ALIGNMENT_RIGHT)
+	w.task_name=_text(task,Rect2(15,4,134,29),"",20,Color("#ffda73"))
+	w.deadline=_text(task,Rect2(137,4,70,29),"",18,Style.CREAM,HORIZONTAL_ALIGNMENT_RIGHT)
 	w.task_state=_text(task,Rect2(15,32,191,24),"",15,Style.CREAM)
 	w.task_bar=_bar(task,Rect2(15,61,191,6),Style.BRASS)
 	task.hide()
@@ -641,16 +639,16 @@ func _shooter_layout(w: Dictionary) -> void:
 	w.xp_bar = xp
 	var level := _group(Rect2(36, 14, 300, 30), Vector2(-1, -1))
 	u._rect(level,Rect2(-9,0,180,34),Color("#06171ec9"))
-	w.level = _text(level, Rect2(0, 0, 70, 30), "", 20, Style.CREAM, "number")
+	w.level = _text(level, Rect2(0, 0, 70, 30), "", 20, Style.CREAM)
 	w.xp_left = _text(level, Rect2(60, 2, 200, 28), "", 14, Style.DIM)
 	var clock := _group(Rect2(490, 12, 300, 64), Vector2(0, -1))
 	u._rect(clock,Rect2(72,-2,156,65),Color("#06171ece"))
 	u._rect(clock,Rect2(72,61,156,2),Style.BRASS)
-	w.clock = _text(clock, Rect2(0, 0, 300, 36), "04:00", 30, Style.CREAM, "number", HORIZONTAL_ALIGNMENT_CENTER)
-	w.wave = _text(clock, Rect2(0, 36, 300, 22), "", 14, Style.DIM, "", HORIZONTAL_ALIGNMENT_CENTER)
+	w.clock = _text(clock, Rect2(0, 0, 300, 36), "04:00", 30, Style.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	w.wave = _text(clock, Rect2(0, 36, 300, 22), "", 14, Style.DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	var boss := _group(Rect2(430, 84, 420, 40), Vector2(0, -1))
 	w.boss = boss
-	w.boss_title = _text(boss, Rect2(0, 0, 420, 22), "", 16, Style.CREAM, "title", HORIZONTAL_ALIGNMENT_CENTER)
+	w.boss_title = _text(boss, Rect2(0, 0, 420, 22), "", 16, Style.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 	w.boss_fill = _bar(boss, Rect2(0, 26, 420, 6), Style.BOSS_LIFE, false, 4)
 	boss.hide()
 	var dock:=_group(Rect2(36,555,46,46),Vector2(-1,1))
@@ -659,7 +657,7 @@ func _shooter_layout(w: Dictionary) -> void:
 	w.dial.hide()
 	var mods := _group(Rect2(36, 608, 600, 26), Vector2(-1, 1))
 	var strip := ModStrip.new()
-	strip.font = u.numerals
+	strip.font = u.Style.FACE
 	u._place(strip, mods, Rect2(0, 0, 300, 24))
 	w.mods = strip
 	w.build_state = _text(mods, Rect2(0, 0, 500, 24), "", 13, Style.DIM)
@@ -669,17 +667,17 @@ func _rush_layout(w: Dictionary) -> void:
 	u._place(pin, u.stage, Rect2(0, 0, 40, 40))
 	pin.hide()
 	w.lock_pin = pin
-	w.deathblow_prompt = _text(u.stage, Rect2(0, 0, 200, 28), "", 18, Color("#ffe2a0"), "title", HORIZONTAL_ALIGNMENT_CENTER)
+	w.deathblow_prompt = _text(u.stage, Rect2(0, 0, 200, 28), "", 18, Color("#ffe2a0"), HORIZONTAL_ALIGNMENT_CENTER)
 	Style.ink_outline(w.deathblow_prompt, 7, Color("#070b0ae6"))
 	w.deathblow_prompt.hide()
 	var tell := TellMark.new()
-	tell.font = u.bold
+	tell.font = u.Style.FACE
 	u._place(tell, u.stage, Rect2(0, 0, 1280, 720))
 	w.tell = tell
 	var boss := _group(Rect2(330, 16, 620, 120), Vector2(0, -1))
 	w.boss = boss
-	w.round = _text(boss, Rect2(0, 0, 110, 28), "", 14, Style.DIM, "number")
-	w.boss_title = _text(boss, Rect2(60, 0, 500, 30), "", 22, Style.CREAM, "title", HORIZONTAL_ALIGNMENT_CENTER)
+	w.round = _text(boss, Rect2(0, 0, 110, 28), "", 14, Style.DIM)
+	w.boss_title = _text(boss, Rect2(60, 0, 500, 30), "", 22, Style.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 	var pips := LifePips.new()
 	u._place(pips, boss, Rect2(470, 6, 150, 18))
 	w.life_pips = pips
@@ -688,12 +686,12 @@ func _rush_layout(w: Dictionary) -> void:
 	w.beats = preload("res://ui/duel_score.gd").new()
 	w.beats.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	u._place(w.beats, boss, Rect2(140, 62, 340, 30))
-	w.opening = _text(boss, Rect2(60, 92, 500, 24), "", 15, Style.BRASS, "", HORIZONTAL_ALIGNMENT_CENTER)
+	w.opening = _text(boss, Rect2(60, 92, 500, 24), "", 15, Style.BRASS, HORIZONTAL_ALIGNMENT_CENTER)
 	var stance := _group(Rect2(490, 676, 300, 30), Vector2(0, 1))
-	w.counter=_text(stance,Rect2(-40,-44,380,35),"",18,Style.BRASS,"title",HORIZONTAL_ALIGNMENT_CENTER)
+	w.counter=_text(stance,Rect2(-40,-44,380,35),"",18,Style.BRASS,HORIZONTAL_ALIGNMENT_CENTER)
 	Style.ink_outline(w.counter,4,Style.INK)
 	w.posture = _bar(stance, Rect2(0, 0, 300, 5), Style.POSTURE, true)
-	w.posture_note = _text(stance, Rect2(0, 8, 300, 20), "", 13, Style.POSTURE, "", HORIZONTAL_ALIGNMENT_CENTER)
+	w.posture_note = _text(stance, Rect2(0, 8, 300, 20), "", 13, Style.POSTURE, HORIZONTAL_ALIGNMENT_CENTER)
 	var combo := ComboPips.new()
 	var vital: Control = w.health.get_parent()
 	u._place(combo, vital, Rect2(68, 4, 50, 12))
@@ -803,7 +801,7 @@ func _update_shooter(s: Dictionary, w: Dictionary) -> void:
 	var xp := float(s.get("xp", 0.0))
 	var target := maxf(1, float(s.get("xp_next", 8.0)))
 	w.xp_left.text = "差 %d" % maxi(0, ceili(target - xp))
-	w.xp_left.position.x = 12.0 + u.numerals.get_string_size(w.level.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+	w.xp_left.position.x = 12.0 + u.Style.FACE.get_string_size(w.level.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 	w.xp_bar.set_value(xp / target, Style.XP, xp / target >= 0.82)
 	var rig: Dictionary = s.get("build", {})
 	var entries: Array = []
@@ -990,8 +988,7 @@ func build_burst_frame() -> void:
 	film_ink = Control.new()
 	film_ink.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	u._place(film_ink, u.cinema, Rect2(51, 635, 360, 70))
-	var title: Label = u._label(film_ink, Rect2(12, 0, 340, 69), "逆流断潮", 34, Style.CREAM, true)
-	title.add_theme_font_override("font", u.display_font)
+	var title: Label = u._label(film_ink, Rect2(12, 0, 340, 69), "逆流断潮", 34, Style.CREAM)
 	title.add_theme_constant_override("outline_size", 6)
 	title.add_theme_color_override("font_outline_color", Color("#070b0a"))
 	u.cinema.visible = false

@@ -1,4 +1,4 @@
-"""Build the pump station's sign lettering and small ink body type. Run from repo root.
+"""Rebuild the archived pre-v5.10 faces, outside the Godot project import. Run from repo root.
 Requires Pillow, numpy, opencv-python and fonttools. Source faces are bundled under OFL.
 Hand-lettered paths use pairs of hexadecimal grid coordinates, top left to bottom right.
 """
@@ -15,7 +15,7 @@ from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 
-BASE = Path("ui/type")
+BASE = Path(__file__).resolve().parent
 SOURCES = [BASE / "ZCOOLXiaoWei-Regular.ttf", BASE / "StationLedgerSerif.ttf"]
 # The broad nib follows the brush path. Ends of long strokes flick up and taper.
 SIGNS = {

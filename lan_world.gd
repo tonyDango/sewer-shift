@@ -123,7 +123,7 @@ func animate(f,dt:float) -> void:
 			var rig:=preload("res://water_rig.gd").new()
 			rig.mount(body)
 			var tag:=Label3D.new()
-			tag.font=preload("res://ui/type/SluiceSigncut.ttf")
+			tag.font=preload("res://ui/pump_style.gd").FACE
 			tag.font_size=29
 			tag.pixel_size=.005
 			tag.modulate=tint

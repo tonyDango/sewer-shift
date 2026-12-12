@@ -23,7 +23,7 @@ func configure(u,route:String,stacks:Dictionary,level:int,items:Array) -> void:
 		tiers[2].append_array([route+"A2",route+"B2"])
 	for layer in tiers.size():
 		var x:=float(layer)*191.
-		u._label(self,Rect2(x,0,145,25),["起点","分支","进阶","终式"][layer],16,Style.DIM,true,HORIZONTAL_ALIGNMENT_CENTER)
+		u._label(self,Rect2(x,0,145,25),["起点","分支","进阶","终式"][layer],16,Style.DIM,HORIZONTAL_ALIGNMENT_CENTER)
 		var tier:Array=tiers[layer]
 		for row in tier.size():
 			var id:String=tier[row]

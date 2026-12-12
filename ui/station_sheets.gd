@@ -28,11 +28,6 @@ func _init(owner_ui) -> void:
 	u = owner_ui
 
 # Compatibility helpers used by the combat notebook.
-func _label(holder: Control, x: float, y: float, w: float, h: float, txt: String, px: int, color: Color, strong := false, align := HORIZONTAL_ALIGNMENT_LEFT, serif := false) -> Label:
-	var l: Label = u._label(holder, Rect2(x, y, w, h), txt, px, color, strong, align)
-	if serif: l.add_theme_font_override("font", u.display_font)
-	return l
-
 func _rule(parent: Control, x: float, y: float, w: float, tint: Color, _height := 1.0) -> void:
 	u.rule(parent, Rect2(x, y - 5, w, 10), false, tint)
 
@@ -207,7 +202,7 @@ func prepare(selected: String,launch: Callable,practice_menu:=false) -> void:
 		var x:=76+i*230
 		var tint:=RouteSeal.ink(id,true)
 		u.route_seal(u.stage,Rect2(x+48,183,108,108),id)
-		if id==selected: u._label(u.stage,Rect2(x,151,209,26),"试射",16,tint,true,HORIZONTAL_ALIGNMENT_CENTER)
+		if id==selected: u._label(u.stage,Rect2(x,151,209,26),"试射",16,tint,HORIZONTAL_ALIGNMENT_CENTER)
 		var b:Button=u.button(u.stage,Rect2(x,310,209,54),Builds.NAMES[id],u.nozzle_selected.emit.bind(id),"plate",21,id==selected)
 		buttons.append(b)
 		if id==selected: chosen=b
@@ -226,7 +221,7 @@ func show_mutation(id:String) -> void:
 	var ink:=RouteSeal.ink(route,true)
 	var panel:Control=u.panel(u.stage,Rect2(296,142,688,432),"X 异变完成")
 	u.route_seal(panel,Rect2(38,112,105,105),route)
-	u._label(panel,Rect2(165,105,445,36),Builds.NAMES[route],21,ink,true)
+	u._label(panel,Rect2(165,105,445,36),Builds.NAMES[route],21,ink)
 	u.title(panel,Rect2(163,141,478,68),Builds.title(id),40,Style.CREAM)
 	u.rule(panel,Rect2(42,230,596,7),true,ink)
 	u._paragraph(panel,Rect2(48,251,591,76),Builds.description(id),22,Style.CREAM)
@@ -320,7 +315,7 @@ func _card_face(card: Control, o: Dictionary, rig: Dictionary, index: int) -> vo
 		var linked:=Cores.linked(id,rig)
 		var tag:=Color("#006c55") if linked else Color("#885323")
 		u._rect(card,Rect2(24,314,302,2),Color(tag,.55))
-		u._label(card,Rect2(24,319,300,29),"已共鸣" if linked else Cores.socket_text(id,rig),16,tag,true)
+		u._label(card,Rect2(24,319,300,29),"已共鸣" if linked else Cores.socket_text(id,rig),16,tag)
 		u._paragraph(card,Rect2(24,354,275,63),Cores.DATA[id][4],16,tag)
 	elif u.mode=="shooter" and not id.begins_with("boss_") and not id.begins_with("supply_"):
 		var matches:=[]
@@ -330,9 +325,9 @@ func _card_face(card: Control, o: Dictionary, rig: Dictionary, index: int) -> vo
 				matches.append(row[0])
 		if not matches.is_empty():
 			var n:=Cores.depth(rig,route)+1
-			u._label(card,Rect2(23,370,276,32),"%s  %s"%["共鸣" if n>=2 else "1/2","、".join(matches.slice(0,2))],16,Color("#805220"),true)
+			u._label(card,Rect2(23,370,276,32),"%s  %s"%["共鸣" if n>=2 else "1/2","、".join(matches.slice(0,2))],16,Color("#805220"))
 		elif route in Builds.NOZZLES and Builds.mutation_points(rig,route)<Builds.MUTATION_COST:
-			u._label(card,Rect2(23,370,278,32),"X 异变    %d / 5"%mini(Builds.MUTATION_COST,Builds.mutation_points(rig,route)+1),16,Color("#066453"),true)
+			u._label(card,Rect2(23,370,278,32),"X 异变    %d / 5"%mini(Builds.MUTATION_COST,Builds.mutation_points(rig,route)+1),16,Color("#066453"))
 
 class LayerBadge extends Control:
 	var rank:=1
@@ -382,14 +377,14 @@ func show_result(won: bool, s: Dictionary) -> void:
 	u.title(p, Rect2(34, 28, 552, 70), headline, 52, Style.CREAM if won else Style.BONE)
 	var time_value: String = u._time(float(s.get("time", 0)))
 	u._label(p, Rect2(34, 112, 200, 22), "用时" if rush else "坚守", 14, Style.DIM)
-	u._label(p, Rect2(34, 132, 260, 56), time_value, 46, Style.CREAM, true, HORIZONTAL_ALIGNMENT_LEFT, true)
+	u._label(p, Rect2(34, 132, 260, 56), time_value, 46, Style.CREAM, HORIZONTAL_ALIGNMENT_LEFT)
 	var best := false
 	if rush:
 		best = won and is_equal_approx(float(records.get("rush7_best", -1.0)), float(s.get("time", 0)))
 	else:
 		best = float(s.get("time", 0)) > 1.0 and is_equal_approx(float(records.get("time", -1.0)), float(s.get("time", 0)))
 	if best:
-		u._label(p, Rect2(250, 150, 120, 26), "最佳", 15, Style.BRASS, true)
+		u._label(p, Rect2(250, 150, 120, 26), "最佳", 15, Style.BRASS)
 	u.rule(p, Rect2(34, 206, 552, 10))
 	var stats: Array
 	if rush:
@@ -402,7 +397,7 @@ func show_result(won: bool, s: Dictionary) -> void:
 		var x := 34.0 + (i % 2) * 280.0
 		var y := 232.0 + floorf(i / 2.0) * 78.0
 		u._label(p, Rect2(x, y, 240, 22), stats[i][0], 14, Style.DIM)
-		u._label(p, Rect2(x, y + 22, 240, 40), stats[i][1], 30, Style.CREAM, true, HORIZONTAL_ALIGNMENT_LEFT, true)
+		u._label(p, Rect2(x, y + 22, 240, 40), stats[i][1], 30, Style.CREAM, HORIZONTAL_ALIGNMENT_LEFT)
 	if not records.is_empty():
 		var line: String
 		if rush:

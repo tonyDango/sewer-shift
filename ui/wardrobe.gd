@@ -130,7 +130,7 @@ func _build() -> void:
 		var tag := FabricTag.new()
 		tag.name = "Sample_" + str(item.id)
 		tag.entry = item
-		tag.face = u.bold
+		tag.face = u.Style.FACE
 		tag.accessibility_name = str(item.name)
 		tag.pressed.connect(_select.bind(str(item.id)))
 		u._place(tag, u.stage, Rect2(46 + col * 164, 88 + row * 47, 156, 39))
@@ -140,7 +140,7 @@ func _build() -> void:
 	garment_name = u.title(u.stage, Rect2(46, 468, 320, 38), "", 26)
 	materials = u._label(u.stage, Rect2(46, 504, 320, 22), "", 14, Style.DIM)
 	description = u._paragraph(u.stage, Rect2(46, 532, 320, 50), "", 15, Style.BONE)
-	status = u._label(u.stage, Rect2(46, 584, 320, 22), "", 14, Style.BRASS, true)
+	status = u._label(u.stage, Rect2(46, 584, 320, 22), "", 14, Style.BRASS)
 	equip_button = u.button(u.stage, Rect2(46, 620, 150, 50), "穿上", _equip, "plate", 20)
 	equip_button.name = "EquipOutfit"
 	var back: Button = u.button(u.stage, Rect2(214, 624, 140, 42), "返回", close, "line", 18)

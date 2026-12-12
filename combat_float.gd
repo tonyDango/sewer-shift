@@ -1,6 +1,6 @@
 extends Node3D
 
-const INK=preload("res://ui/type/SluiceSigncut.ttf")
+const INK=preload("res://ui/pump_style.gd").FACE
 const COLORS=preload("res://element_mix.gd").COLORS
 var live:Array[Dictionary]=[]
 var serial:=0

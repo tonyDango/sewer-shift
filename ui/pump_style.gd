@@ -4,6 +4,7 @@ extends RefCounted
 # outlines, hard offset shadows and a marker swash for focus. Every page and
 # every button draws through these helpers so the whole game shares one hand.
 
+const FACE := preload("res://ui/type/MaokenAssortedSans.ttf")
 const INK := Color("#081110")
 const NIGHT := Color("#0b1211")
 const SLATE := Color("#14302b")
@@ -256,7 +257,7 @@ class PumpButton extends "res://ui/station_button.gd":
 				if travel > 0.01:
 					draw_line(Vector2(7,h-5+sink),Vector2(7+(w-15)*travel,h-5+sink),Color("#fcab50"),2.6,true)
 				ink = Color("#213b30") if selected else Color("#f2e5bf")
-				x = 11
+				x = leading_inset + 11.0
 			"line", "quiet":
 				x = leading_inset + 15.0 + 5.0*travel
 				if on:

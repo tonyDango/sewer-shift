@@ -102,20 +102,20 @@ func _draw_book() -> void:
 		var entry: Dictionary = entry_list[i]
 		var y := 156.0 + (i - first) * 80.0
 		if boss:
-			u._label(p, Rect2(x0, y, 420, 28), str(entry.name), 18, Style.CREAM, true)
-			u._label(p, Rect2(x0 + 430, y, 330, 28), ("一阶段" if int(entry.phase) == 1 else "二阶段") + "　%d 拍　收势 %.1f 秒" % [entry.pattern.size(), float(entry.rest)], 13, Style.DIM, false, HORIZONTAL_ALIGNMENT_RIGHT)
+			u._label(p, Rect2(x0, y, 420, 28), str(entry.name), 18, Style.CREAM)
+			u._label(p, Rect2(x0 + 430, y, 330, 28), ("一阶段" if int(entry.phase) == 1 else "二阶段") + "　%d 拍　收势 %.1f 秒" % [entry.pattern.size(), float(entry.rest)], 13, Style.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 			var score := preload("res://ui/duel_score.gd").new()
 			score.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			score.printed = true
 			u._place(score, p, Rect2(x0, y + 30, 420, 30))
 			score.show_beats(entry.pattern, -1)
-			var tell: Label = u._label(p, Rect2(x0 + 430, y + 30, 330, 30), str(entry.tell), 13, Style.DIM, false, HORIZONTAL_ALIGNMENT_RIGHT)
+			var tell: Label = u._label(p, Rect2(x0 + 430, y + 30, 330, 30), str(entry.tell), 13, Style.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 			tell.clip_text = true
 			tell.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		else:
 			var state := "已装" if entry.is_owned else ("可装" if entry.available else "")
-			u._label(p, Rect2(x0, y, 420, 28), str(entry.title), 18, Style.CREAM if entry.is_owned or not in_run else Style.BONE, true)
-			u._label(p, Rect2(x0 + 430, y, 330, 28), str(entry.tier) + ("　" + state if not state.is_empty() and in_run else ""), 13, ink if entry.is_owned else Style.DIM, false, HORIZONTAL_ALIGNMENT_RIGHT)
+			u._label(p, Rect2(x0, y, 420, 28), str(entry.title), 18, Style.CREAM if entry.is_owned or not in_run else Style.BONE)
+			u._label(p, Rect2(x0 + 430, y, 330, 28), str(entry.tier) + ("　" + state if not state.is_empty() and in_run else ""), 13, ink if entry.is_owned else Style.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
 			u._label(p, Rect2(x0, y + 28, 760, 24), str(entry.desc), 15, Style.BONE)
 			var needs := str(entry.get("requires", ""))
 			if not needs.is_empty():
@@ -125,7 +125,7 @@ func _draw_book() -> void:
 	if pages > 1:
 		if leaf > 0:
 			items.append(u.button(p, Rect2(x0, 566, 120, 42), "上一页", _browse.bind(selection, leaf - 1), "line", 17))
-		u._label(p, Rect2(x0 + 320, 566, 120, 42), "%d / %d" % [leaf + 1, pages], 15, Style.DIM, false, HORIZONTAL_ALIGNMENT_CENTER, true)
+		u._label(p, Rect2(x0 + 320, 566, 120, 42), "%d / %d" % [leaf + 1, pages], 15, Style.DIM, HORIZONTAL_ALIGNMENT_CENTER)
 		if leaf + 1 < pages:
 			items.append(u.button(p, Rect2(x0 + 640, 566, 120, 42), "下一页", _browse.bind(selection, leaf + 1), "line", 17))
 	u.focus_loop(items)

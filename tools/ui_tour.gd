@@ -13,6 +13,9 @@ var game: Node
 var guard_hp := true
 var aim_at_mobs := false
 var face_boss := false
+var type_errors := {}
+var type_checks := 0
+const FACE = preload("res://ui/pump_style.gd").FACE
 
 func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
@@ -61,9 +64,33 @@ func until(test: Callable, timeout: float) -> bool:
 		left -= root.get_process_delta_time() if root.get_process_delta_time() > 0.0 else 0.016
 	return false
 
+func check_type() -> void:
+	# Custom-drawn HUD items use FACE directly. Check the resulting theme on
+	# stock widgets too, including controls outside the main menu stage.
+	for node in root.find_children("*", "", true, false):
+		var font: Font
+		var text: String
+		if node is Label3D and node.is_visible_in_tree():
+			font = node.font
+			text = node.text
+		elif (node is Label or node is Button or node is LineEdit) and node.is_visible_in_tree():
+			font = node.get_theme_font("font")
+			text = node.text
+			if node is LineEdit: text += node.placeholder_text
+		else:
+			continue
+		if text.is_empty(): continue
+		type_checks += 1
+		if font != FACE:
+			type_errors[str(node.get_path())] = "unexpected font"
+		for c in text:
+			if c.unicode_at(0) > 32 and not FACE.has_char(c.unicode_at(0)):
+				type_errors[c] = text
+
 func snap(name: String) -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
+	check_type()
 	var img := root.get_texture().get_image()
 	img.save_png(shots.path_join(name + ".png"))
 	print("shot ", name, " ", img.get_size(), " page=", game.ui.page)
@@ -93,6 +120,9 @@ func _run() -> void:
 	ui.menu.show_settings("menu")
 	await wait(0.4)
 	await snap("03_settings")
+	ui.menu.show_display()
+	await wait(.3)
+	await snap("03b_display")
 	ui.menu.show_help("menu")
 	await wait(0.4)
 	await snap("04_quickref")
@@ -123,6 +153,11 @@ func _run() -> void:
 	game._prepare_run()
 	await wait(.3)
 	await snap("07_prepare")
+	game.lan.open()
+	await wait(.3)
+	await snap("07_lan")
+	game.lan.back()
+	await wait(.3)
 	game._start()
 	await wait(1.0)
 	var fight = game.fight
@@ -175,6 +210,9 @@ func _run() -> void:
 	ui._confirm_leave(true)
 	await wait(0.3)
 	await snap("11b_confirm")
+	ui._confirm_leave(false)
+	await wait(.3)
+	await snap("11c_return")
 	game._resume()
 	await wait(0.3)
 	aim_at_mobs = false
@@ -244,4 +282,5 @@ func _run() -> void:
 	game._menu()
 	game.queue_free()
 	await wait(.5)
-	quit()
+	print("FONT checks=",type_checks," errors=",type_errors)
+	quit(0 if type_errors.is_empty() and type_checks > 0 else 1)

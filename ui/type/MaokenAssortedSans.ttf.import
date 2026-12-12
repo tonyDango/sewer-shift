@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://cnlldouqety80"
-path="res://.godot/imported/SluiceInk.ttf-20f93c89796f6cf6f63d725f2e867e0f.fontdata"
+uid="uid://bfxb5bqim7cwi"
+path="res://.godot/imported/MaokenAssortedSans.ttf-465e51ebfb385d1b4b5732c2f5353b63.fontdata"
 
 [deps]
 
-source_file="res://ui/type/SluiceInk.ttf"
-dest_files=["res://.godot/imported/SluiceInk.ttf-20f93c89796f6cf6f63d725f2e867e0f.fontdata"]
+source_file="res://ui/type/MaokenAssortedSans.ttf"
+dest_files=["res://.godot/imported/MaokenAssortedSans.ttf-465e51ebfb385d1b4b5732c2f5353b63.fontdata"]
 
 [params]
 
@@ -19,7 +19,7 @@ disable_embedded_bitmaps=true
 multichannel_signed_distance_field=false
 msdf_pixel_range=8
 msdf_size=48
-allow_system_fallback=true
+allow_system_fallback=false
 force_autohinter=false
 modulate_color_glyphs=false
 hinting=1
