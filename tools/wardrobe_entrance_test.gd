@@ -46,6 +46,13 @@ func run() -> void:
 		var piece := portrait.find_child(part,true,false) as MeshInstance3D
 		check(piece != null and piece.material_override != null, "Missing portrait part " + part)
 		if piece != null and part in ["Eyes", "LidRoll", "Crop", "Brows", "KeeperPortrait"]:
+			if part == "KeeperPortrait":
+				# The full-body turnaround gives a head width near 64/612.
+				# Measure in the socket's rest frame, excluding hats and hair tips.
+				var head_box := piece.get_aabb()
+				var stature := socket.position.y + socket.scale.y * head_box.end.y
+				var fraction := head_box.size.x * socket.scale.x / stature
+				check(fraction > .099 and fraction < .11,"Head width outside sheet proportions")
 			if part == "Eyes" or part == "LidRoll":
 				var film := (piece.material_override as ShaderMaterial).get_shader_parameter("pigment") as Texture2D
 				check(film != null and film.get_width() >= 3072, "Missing portrait texture on " + part)

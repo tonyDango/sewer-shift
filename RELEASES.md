@@ -38,6 +38,7 @@
 | [v5.1](https://github.com/tonyDango/sewer-shift/releases/tag/v5.1) | 人物重制。重建脸部曲面、眼睑、短发与镜架细节，调整颈肩、白衫与工装裤的形状和材质。更衣室新增可旋转的面部特写。 | Windows x86-64 试玩版 |
 | [v5.2](https://github.com/tonyDango/sewer-shift/releases/tag/v5.2) | 按设定图重新拟合主角的笑眼、鼻唇、下颌、头发和镜架，重做头部贴图。调整白衫、工装裤、领口衔接和更衣室站姿。 | Windows x86-64 试玩版 |
 | [v5.3](https://github.com/tonyDango/sewer-shift/releases/tag/v5.3) | 修正头顶与后脑轮廓的波浪起伏，按新曲面重烘发际线和鬓角贴图，调整刘海、耳廓与下颌衔接。 | Windows x86-64 试玩版 |
+| [v5.4](https://github.com/tonyDango/sewer-shift/releases/tag/v5.4) | 依照全身设定图调整头肩比例，收窄颅顶与斜侧轮廓，校正颈部、帽饰和发束。 | Windows x86-64 试玩版 |
 
 ## 两个含有不同构建的版本
 
