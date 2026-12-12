@@ -30,7 +30,7 @@ void fragment(){
 	vec3 sz=texture(photo_fabric,vec2(rest_point.x,-rest_point.y)*density).rgb;
 	vec3 weave=weights.x*sx+weights.y*sy+weights.z*sz;
 	vec3 pigment=dye.rgb*COLOR.rgb;
-	float relief=weave.g*.00006;
+	float relief=weave.g*(cotton_panel?.000162:.000204);
 	float folds=0.;
 	if(cut==1){
 		vec2 uv=clamp(vec2(rest_point.x/.63+.5,(2.048-rest_point.y)/.889),vec2(.002),vec2(.998));
@@ -48,11 +48,26 @@ void fragment(){
 			pigment=mix(pigment,vec3(.55,.65,.32),.90*ink);
 		}
 	}
-	pigment*=1.+(weave.r-.5)*(cotton_panel?.14:.16)+folds*.15;
+	float shadow = 1.;
+	if (cut==1) {
+		float u = length((rest_point.xz+vec2(0.,.062))*vec2(.87,1.));
+		float collar = smoothstep(2.008,2.041,rest_point.y)*(1.-smoothstep(.119,.156,u));
+		float rib = sin(atan(rest_point.z+.062,rest_point.x)*158.);
+		relief += rib*.000083*collar;
+		shadow -= collar*(.072-.034*rib);
+		shadow -= .097*smoothstep(1.914,2.055,rest_point.y)*(1.-smoothstep(.15,.245,u));
+		shadow -= .103*smoothstep(.225,.327,abs(rest_point.x))*exp(-abs(rest_point.y-1.758)*6.);
+	} else if (cut==2) {
+		shadow -= .148*(1.-smoothstep(-.119,-.03,rest_point.x*sleeve_side));
+	} else if (!cotton_panel && rest_point.y<0.) {
+		shadow -= .138*smoothstep(-.266,-.091,rest_point.y);
+		shadow -= .094*smoothstep(.08,.125,abs(rest_point.x))*exp(-abs(rest_point.y+.306)*68.);
+	}
+	pigment*=shadow*(1.+(weave.r-.5)*(cotton_panel?.165:.204)+folds*.215);
 	if(!FRONT_FACING) pigment*=.70;
 	float sky=dot(normalize(cloth_n),normalize(vec3(-.38,.78,.56)));
-	ALBEDO=pigment*(cotton_panel?.60:.67);
-	EMISSION=pigment*(cotton_panel?.374+.050*sky:.265+.038*sky);
+	ALBEDO=pigment*(cotton_panel?.655:.715);
+	EMISSION=pigment*(cotton_panel?.212+.018*sky:.185+.025*sky);
 	ROUGHNESS=clamp((cotton_panel?.83:.80)+.18*(weave.b-.50),.72,.97);
 	SPECULAR=cotton_panel?.20:.17;
 	vec3 dx=dFdx(VERTEX),dy=dFdy(VERTEX);
@@ -62,8 +77,8 @@ void fragment(){
 }
 void light(){
 	float nl=max(dot(NORMAL,LIGHT),0.);
-	vec3 incident=clamp(LIGHT_COLOR*0.31831,vec3(0.),vec3(.78))*ATTENUATION;
+	vec3 incident=clamp(LIGHT_COLOR*0.31831,vec3(0.),vec3(.68))*ATTENUATION;
 	DIFFUSE_LIGHT+=incident*(.92*nl+.08*nl*nl);
 	float cloth_sheen=pow(1.-max(dot(NORMAL,VIEW),0.),3.4)*nl;
-	SPECULAR_LIGHT+=incident*.028*cloth_sheen;
+	SPECULAR_LIGHT+=incident*.067*cloth_sheen;
 }

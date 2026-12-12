@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded;
+render_mode diffuse_lambert_wrap;
 uniform sampler2D skin_detail : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform vec4 dermis : source_color = vec4(.7,.51,.42,1.);
@@ -46,6 +46,9 @@ void vertex(){
 	}
 	world_n=normalize(MODEL_NORMAL_MATRIX*NORMAL);
 }
+vec3 dermal_grain(vec2 uv) {
+	return texture(skin_detail, vec2(uv.x,.035+.63*abs(fract(uv.y*1.58)-.5))).rgb;
+}
 void fragment(){
 	vec3 n=normalize(world_n);
 	vec3 local=local_point-vec3(0.,palm?.34:0.,0.);
@@ -56,7 +59,7 @@ void fragment(){
 	float below_chin=smoothstep(2.082,2.158,local.y);
 	float throat=smoothstep(2.03,2.09,local.y)*(1.0-smoothstep(2.105,2.156,local.y));
 	float tendon=sin(local.x*47.+local.z*11.)*.016*throat;
-	vec3 tint=dermis.rgb*(1.0+.32*key+.06*bounce+.048*n.y);
+	vec3 tint=dermis.rgb*(1.0+.105*key+.022*bounce+.017*n.y);
 	tint*=1.0-.21*below_chin+tendon;
 	tint+=vec3(.018,.003,-.002)*grain_value.g;
 	tint*=1.0+.09*grain_value.r+.048*grain_value.b;
@@ -69,9 +72,9 @@ void fragment(){
 	if(!nape){
 		vec3 weights=pow(abs(normalize(local_normal)),vec3(3.));
 		weights/=max(dot(weights,vec3(1.)),.0001);
-		vec3 detail=texture(skin_detail,local.zy*6.9).rgb*weights.x
-			+texture(skin_detail,local.xz*6.9).rgb*weights.y
-			+texture(skin_detail,local.xy*6.9).rgb*weights.z-.50;
+		vec3 detail=dermal_grain(local.zy*6.9)*weights.x
+			+dermal_grain(local.xz*6.9)*weights.y
+			+dermal_grain(local.xy*6.9)*weights.z-.50;
 		float elbow=(articulate?1.:0.)*exp(-pow((local.y+.004)/.064,2.))*smoothstep(.25,.78,-local_normal.z);
 		float hand=finger?1.:0.;
 		tint*=1.+.18*detail.r+.070*detail.b;
@@ -89,4 +92,10 @@ void fragment(){
 		vec3 matched=mix(dermal,short_hair.rgb,short_hair.a*.96);
 		ALBEDO=mix(ALBEDO,matched,blend);
 	}
+	float shade = articulate ? 1.-.26*smoothstep(-.031,.076,local.y) : 1.;
+	ALBEDO *= shade;
+	EMISSION = ALBEDO*.455;
+	ALBEDO *= .535;
+	SPECULAR = .205;
+	ROUGHNESS = .69;
 }

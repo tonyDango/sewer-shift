@@ -9,7 +9,9 @@ const Style = preload("res://ui/pump_style.gd")
 var u
 var selection := ""
 var samples := {}
-var zoom := false
+var zoom_level := 0
+var zoom: bool:
+	get: return zoom_level > 0
 var garment_name: Label
 var materials: Label
 var description: Label
@@ -87,7 +89,7 @@ class FabricTag extends "res://ui/station_button.gd":
 func open() -> void:
 	var worn: Dictionary = Catalog.find_outfit(str(u.config.get("outfit", Catalog.DEFAULT_ID)))
 	selection = str(worn.id)
-	zoom = false
+	zoom_level = 0
 	facing_back = false
 	u.portrait_detail = false
 	u._clear("wardrobe", 0.0)
@@ -104,7 +106,7 @@ func close() -> void:
 	var worn: Dictionary = Catalog.find_outfit(str(u.config.get("outfit", Catalog.DEFAULT_ID)))
 	u.outfit_previewed.emit(str(worn.id))
 	u.close_portrait = false
-	zoom = false
+	zoom_level = 0
 	u.portrait_toggled.emit(false)
 	samples.clear()
 	u.show_menu()
@@ -150,6 +152,11 @@ func _build() -> void:
 	spin.mouse_default_cursor_shape = Control.CURSOR_DRAG
 	spin.gui_input.connect(_spin)
 	u._place(spin, u.stage, Rect2(420, 0, 860, 620))
+	# Keep the turntable controls legible over light fabrics in both zoomed views.
+	var strip := Style.InkPanel.new()
+	strip.name = "TurntableStrip"
+	strip.fill = Color("#0b2422f5")
+	u._place(strip, u.stage, Rect2(FIGURE.x - 245, 643, 490, 54))
 	var turn_left: Button = u.button(u.stage, Rect2(FIGURE.x - 230, 650, 96, 40), "← 转", func(): u.portrait_turned.emit(-PI / 6.0), "quiet", 17)
 	facing_button = u.button(u.stage, Rect2(FIGURE.x - 108, 650, 96, 40), "看背面", _flip, "quiet", 17)
 	view_button = u.button(u.stage, Rect2(FIGURE.x + 12, 650, 96, 40), "近看", _toggle_zoom, "quiet", 17)
@@ -186,8 +193,7 @@ func _spin(event: InputEvent) -> void:
 		u.portrait_turned.emit(event.relative.x * 0.012)
 	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		var closer: bool = event.button_index == MOUSE_BUTTON_WHEEL_UP
-		if closer != zoom:
-			_toggle_zoom()
+		_set_zoom(clampi(zoom_level + (1 if closer else -1), 0, 2))
 
 func _flip() -> void:
 	facing_back = not facing_back
@@ -196,9 +202,14 @@ func _flip() -> void:
 	facing_button.queue_redraw()
 
 func _toggle_zoom() -> void:
+	_set_zoom((zoom_level + 1) % 3)
+
+func _set_zoom(level: int) -> void:
+	if level == zoom_level:
+		return
 	u.wardrobe_view_adjusted.emit()
-	zoom = not zoom
-	view_button.caption = "全身" if zoom else "近看"
+	zoom_level = level
+	view_button.caption = ["近看", "特写", "全身"][zoom_level]
 	view_button.queue_redraw()
 
 func _select(id: String) -> void:
@@ -210,7 +221,7 @@ func _select(id: String) -> void:
 	facing_back = false
 	facing_button.caption = "看背面"
 	facing_button.queue_redraw()
-	zoom = false
+	zoom_level = 0
 	view_button.caption = "近看"
 	view_button.queue_redraw()
 	u.outfit_entrance_requested.emit(id)

@@ -611,16 +611,20 @@ func _menu_camera() -> void:
 	var trying_on: bool = ui.page == "wardrobe"
 	wardrobe_fill.visible = trying_on
 	if trying_on:
-		# The whole figure stands in the open area right of the fabric rail;
-		# the close view includes the crown, face and jacket from either side.
+		# At the last stop use a longer lens instead of pushing the camera up
+		# to the nose. Keep the pivot fixed on the turntable for all three stops.
 		camera.environment = menu_air
 		var bounds := get_viewport().get_visible_rect()
 		var design_height: float = ui.DESIGN.y * ui.stage.scale.y
-		wardrobe_zoom = lerpf(wardrobe_zoom, 1.0 if ui.wardrobe.zoom else 0.0, 1.0 - exp(-10.0 * get_process_delta_time()))
+		wardrobe_zoom = lerpf(wardrobe_zoom, float(ui.wardrobe.zoom_level), 1.0 - exp(-10.0 * get_process_delta_time()))
 		var frame := wardrobe_entrance.framing()
-		var distance := lerpf(4.7, 2.6, wardrobe_zoom) + frame.x
-		var aim_y := lerpf(1.13, 1.91, wardrobe_zoom) + frame.y
-		camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(20.5)) * bounds.size.y / design_height))
+		var mid := minf(wardrobe_zoom, 1.0)
+		var close := maxf(0., wardrobe_zoom-1.)
+		var distance := lerpf(4.7, 2.6, mid) + frame.x
+		var high_hat: bool = ui.wardrobe.selection in ["regent", "frontier", "noir", "harbor", "polar"]
+		var aim_y := lerpf(1.13, 1.91, mid) + frame.y + close * (.386 if high_hat else .336)
+		var half_angle := lerpf(20.5, 9.65 if high_hat else 7.79, close)
+		camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(half_angle)) * bounds.size.y / design_height))
 		camera.position = MENU_ORIGIN + Vector3(0, aim_y + 0.08, distance)
 		camera.look_at(MENU_ORIGIN + Vector3(0, aim_y, 0))
 		var center: Vector2 = ui.stage.get_global_transform() * ui.wardrobe.FIGURE

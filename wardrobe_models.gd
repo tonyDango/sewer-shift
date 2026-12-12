@@ -78,6 +78,9 @@ static func apply(model: Node3D, id: String) -> void:
 	var portrait := head.get_node("Portrait").find_child("KeeperPortrait", true, false) as MeshInstance3D
 	var pigment := portrait.material_override as ShaderMaterial
 	pigment.set_shader_parameter("under_crown", pieces.has("Headwear") and id not in ["ronin", "festival"])
+	# A fitted cap compresses the loose cut down to its scalp layer.
+	var crop := head.get_node("Portrait").find_child("Crop", true, false) as MeshInstance3D
+	crop.visible = not pieces.has("Headwear")
 	_attach(head, pieces.get("Headwear"), portrait)
 	tee.visible = original
 	_attach(upper,pieces.get("Body"),tee)

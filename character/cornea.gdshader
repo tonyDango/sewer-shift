@@ -1,22 +1,24 @@
 shader_type spatial;
-render_mode cull_disabled, ambient_light_disabled;
-void fragment() {
-	float r = length(UV);
-	float iris = 1.-smoothstep(.88,1.0,r);
-	float rim = smoothstep(.68,.97,r);
-	float pupil = 1.-smoothstep(.39,.47,r);
-	float ray = .5+.5*sin(atan(UV.y,UV.x)*52.+sin(atan(UV.y,UV.x)*18.)*2.);
-	vec3 stroma = mix(vec3(.123,.069,.045),vec3(.255,.145,.084),ray*.42+.24*(1.-rim));
-	stroma=mix(stroma,vec3(.085,.058,.050),rim*.64);
-	vec3 sclera=mix(vec3(.53,.46,.415),vec3(.46,.32,.29),smoothstep(1.02,1.93,r));
-	vec3 base=mix(sclera,stroma,iris);
-	base=mix(base,vec3(.040,.034,.036),pupil);
-	float lidshade=smoothstep(-.15,.44,UV.y);
-	base*=1.-.28*lidshade;
-	float glint=1.-smoothstep(.025,.105,length(UV-vec2(-.30,.10)));
-	float bounce=1.-smoothstep(.025,.075,length(UV-vec2(.25,-.25)));
-	ALBEDO=base;
-	EMISSION=base*.66+vec3(.46,.43,.39)*glint+vec3(.16,.17,.19)*bounce;
-	ROUGHNESS=.21; SPECULAR=.36;
+#include "res://character/blink.gdshaderinc"
+void vertex() {
+	VERTEX.z -= 0.0028 * closure(TIME);
 }
-#include "res://character/head_skin_light.gdshaderinc"
+void fragment() {
+	vec2 gaze = vec2(.019*sin(TIME*1.5)+.014*tanh(8.*sin(TIME*1.23)), .006*sin(TIME));
+	vec2 eye = UV - vec2(.50,.478) - gaze;
+	float r = length(eye);
+	float angle = atan(eye.y, eye.x);
+	float rays = .46+.28*sin(61.*angle+22.*r)+.24*sin(101.*angle-10.*r);
+	float iris = smoothstep(.067,.093,r)*(1.-smoothstep(.143,.183,r));
+	vec3 color = vec3(.076,.046,.040)+vec3(.221,.112,.057)*iris*(.58+rays*.49+eye.y*1.5);
+	float edge = smoothstep(.17,.199,r);
+	vec3 sclera = mix(vec3(.582,.444,.375),vec3(.412,.198,.124),smoothstep(.28,.48,r));
+	color = mix(color, sclera, edge);
+	color *= .62+.36*smoothstep(.395,.562,UV.y);
+	vec2 spot = (eye-vec2(.067,-.031)-VIEW.xy*.02)*vec2(45.,60.);
+	float shine = exp(-dot(spot,spot));
+	ALBEDO = color * .63;
+	EMISSION = color * .405 + vec3(.96,.97,1.) * shine * .82;
+	SPECULAR = .16;
+	ROUGHNESS = .21;
+}

@@ -39,12 +39,22 @@ func run() -> void:
 	var entrance = game.wardrobe_entrance
 	var worn: String = game.prefs.outfit
 	room.open()
+	var socket: Node3D = game.mannequin.get_meta("head_socket")
+	var portrait := socket.get_node("Portrait")
+	var crop := portrait.find_child("Crop",true,false) as MeshInstance3D
+	for part in ["Eyes", "LidRoll", "KeeperPortrait", "Crop", "Brows", "PadPair", "Hinge"]:
+		var piece := portrait.find_child(part,true,false) as MeshInstance3D
+		check(piece != null and piece.material_override != null, "Missing portrait part " + part)
+		if piece != null and part in ["LidRoll", "Crop", "Brows"]:
+			var fmt: int = (piece.mesh as ArrayMesh).surface_get_format(0)
+			check((fmt & Mesh.ARRAY_FORMAT_TEX_UV2) != 0, "Secondary UVs missing on " + part)
 	check(entrance.id==worn,"Opening should cue the worn skin")
 	check(Clips.CLIPS.size()==Catalog.OUTFITS.size(),"Catalog/clip coverage differs")
 	for entry: Dictionary in Catalog.OUTFITS:
 		var id: String = entry.id
 		room.samples[id].pressed.emit()
 		check(entrance.id==id and entrance.elapsed==0,"Select "+id)
+		check(crop.visible == (socket.get_node_or_null("WardrobeCut") == null), "Hair under headwear " + id)
 		check(game.mannequin.get_meta("outfit_id")==id,"Real mannequin outfit "+id)
 		check(game.display_set.get_node_or_null("EntranceProps")==entrance.props,"One prop set for "+id)
 		for beat: Array in Clips.CLIPS[id]:
@@ -88,7 +98,13 @@ func run() -> void:
 	sample(.39)
 	room._toggle_zoom()
 	check(room.zoom and entrance.id.is_empty(),"Zoom interrupt")
+	room._toggle_zoom()
+	check(room.zoom_level == 2 and room.view_button.caption == "全身","Head close-up")
+	room._toggle_zoom()
+	check(not room.zoom and room.zoom_level == 0,"Return to full length")
+	room._set_zoom(2)
 	room.samples["noir"].pressed.emit()
+	check(not room.zoom,"Reset close-up when switching outfits")
 	room._flip()
 	check(entrance.id.is_empty() and is_equal_approx(game.portrait_angle,PI),"Back view interrupt")
 	room.samples["festival"].pressed.emit()

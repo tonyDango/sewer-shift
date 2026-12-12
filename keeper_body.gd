@@ -229,7 +229,7 @@ static func _section_at(sections: Array, y: float) -> Vector4:
 	return sections[-1]
 
 static func _tailored_panel(parent: Node3D, key: String, sections: Array, rows: Array, s: float, kind: String, dye: Color, piping: float) -> MeshInstance3D:
-	const WIDTH := 13
+	const WIDTH := 29
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var indices := PackedInt32Array()
@@ -283,11 +283,11 @@ static func _leg(rig: Node3D,s: float,tag: String) -> Array:
 	_uniform_part(knee,"Cuff"+tag,"TrouserTurnup",_skinned_cloth(TROUSER,-2.0,-1.9,true))
 	var ankle := _joint(knee,"Ankle"+tag,Vector3(0,-0.571,-0.002))
 	var sole := [Vector4(-0.105,0.086,0.174,0.067),Vector4(-0.099,0.097,0.197,0.072),Vector4(-0.092,0.103,0.203,0.073)]
-	_loft(ankle,"RubberOutsole",sole,SOLE,"shoe",s)
+	_loft(ankle,"RubberOutsole",sole,SOLE,"shoe",s,72)
 	var midsole := [Vector4(-.094,.102,.202,.073),Vector4(-.087,.106,.204,.072),Vector4(-.069,.106,.203,.071),Vector4(-.050,.103,.198,.069)]
-	_loft(ankle,"FoamMidsole",midsole,Color("#d6d5c9"),"shoe",s)
+	_loft(ankle,"FoamMidsole",midsole,Color("#d6d5c9"),"shoe",s,72)
 	var vamp := [Vector4(-0.053,0.104,0.198,0.069),Vector4(-0.040,0.103,0.192,0.065),Vector4(-0.023,0.102,0.181,0.061),Vector4(-0.003,0.098,0.158,0.043),Vector4(0.035,0.085,0.129,0.018),Vector4(0.058,0.077,0.104,0.005),Vector4(0.070,0.057,0.082,0.002)]
-	var upper_shoe := _loft(ankle,"MeshRunnerUpper",vamp,Color("#929798"),"shoe",s)
+	var upper_shoe := _loft(ankle,"MeshRunnerUpper",vamp,Color("#929798"),"shoe",s,72)
 	_tailored_panel(ankle,"SuedeToeGuard",vamp,[Vector4(-.052,.42,2.72,.002),Vector4(-.034,.44,2.70,.003),
 		Vector4(-.019,.74,2.40,.003),Vector4(-.013,1.08,2.06,.002)],s,"shoe",Color("#afb0a9"),.0011)
 	_tailored_panel(ankle,"RearSuedeCounter",vamp,[Vector4(-.052,-2.96,-.17,.003),Vector4(-.016,-2.86,-.28,.0035),
@@ -481,10 +481,11 @@ static func _relaxed_hand(wrist: Node3D,s: float) -> Node3D:
 		Vector4(.003,.040,.040,0),Vector4(.018,.030,.033,0),Vector4(.029,.001,.001,0)])
 	for i in 4:
 		var z: float = [-.036,-.012,.014,.038][i]
-		var length: float = [.069,.083,.088,.078][i]
+		var length: float = [.073,.087,.094,.087][i]
+		var curl: float = [.010,.008,.005,.001][i]
 		var width: float = [.0095,.0107,.011,.0105][i]
 		var pts := [Vector3(.005*s,-.090,z),Vector3(.007*s,-.104,z),Vector3(.006*s,-.103-length*.44,z*1.06),
-			Vector3(-.001*s,-.103-length*.74,z*1.10),Vector3(-.010*s,-.101-length*.94,z*1.10),Vector3(-.017*s,-.101-length,z*1.09)]
+			Vector3(-(.001+curl*.4)*s,-.103-length*.74,z*1.115),Vector3(-(.011+curl)*s,-.101-length*.94,z*1.124),Vector3(-(.019+curl)*s,-.101-length,z*1.11)]
 		_digit(hand,"RestDigit"+str(i),pts,[.87,1.04,.97,1.02,.89,.55],width)
 		var tip: Vector3 = pts[-1]
 		var nail_dir := (tip-Vector3(pts[-3])).normalized()
@@ -526,8 +527,8 @@ static func inspect_pose(model: Node3D, phase: float) -> void:
 		var arm: Array = model.get_meta("arms")[i]
 		var shoulder: Node3D = arm[0]
 		shoulder.rotation = Vector3(.03+breath*.004,.025*s,.205*s)
-		arm[1].rotation = Vector3(-.11,0.0,-.17*s)
-		arm[2].rotation = Vector3(.025,-.13*s,-.025*s)
+		arm[1].rotation = Vector3(-.132,0.0,-.118*s)
+		arm[2].rotation = Vector3(.052,-.16*s,-.045*s)
 		var pin := shoulder.transform.affine_inverse()*Transform3D(Basis.IDENTITY,shoulder.position)
 		arm[4].set_shader_parameter("joint_correction",pin)
 		var leg: Array = model.get_meta("legs")[i]

@@ -35,6 +35,7 @@
 | [v4.7](https://github.com/tonyDango/sewer-shift/releases/tag/v4.7) | 主角面容精修。按同镜位正脸和侧脸重绘眼周、唇线与上排牙齿，重新拟合脸颊、耳垂和镜腿，镜片加入轻微镀膜反光。 | Windows x86-64 试玩版 |
 | [v4.8](https://github.com/tonyDango/sewer-shift/releases/tag/v4.8) | 参考真人照片和六张斜角图重建颅顶、颊面、双眼和耳廓，调整眼镜间隙，皮肤和发纹固定在模型表面。十一套帽子和头巾按新头围重裁，侦探和牛仔的扶帽动作随帽檐调整。 | Windows x86-64 试玩版 |
 | [v5.0](https://github.com/tonyDango/sewer-shift/releases/tag/v5.0) | 泵站争夺战。每章抢占泵站、追猎金冠，独立选择十二种泵芯并激活共鸣。加入完美换水、保留一张卡重抽、三位首领半血变招和连战破防反击。重绘菜单和卡片，细化下水道与敌群。 | Windows x86-64 试玩版 |
+| [v5.1](https://github.com/tonyDango/sewer-shift/releases/tag/v5.1) | 人物重制。重建脸部曲面、眼睑、短发与镜架细节，调整颈肩、白衫与工装裤的形状和材质。更衣室新增可旋转的面部特写。 | Windows x86-64 试玩版 |
 
 ## 两个含有不同构建的版本
 
