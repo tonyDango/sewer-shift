@@ -2,6 +2,13 @@
 
 项目原创代码及文档采用[项目 MIT 许可](LICENSE)。下面列出随源码或 Windows 发行包提供的第三方材料。历史版本使用其中与该版内容对应的材料。
 
+## Unreal Engine
+
+UE 版使用 Epic Games 的 Unreal Engine。项目 MIT 许可不涵盖引擎及引擎第三方组件，发行包另附引擎生成的 NOTICES.txt。经典版独立运行。
+
+Unreal® Engine, Copyright 1998–2026, Epic Games, Inc. All rights reserved.
+Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.
+
 ## Godot
 
 Windows 游戏程序嵌入 Godot Engine。引擎采用 MIT 许可。Copyright © 2014–present Godot Engine contributors；Copyright © 2007–2014 Juan Linietsky, Ariel Manzur。[引擎许可原文](licenses/godot-MIT.txt) · [Godot 4.5.1 的第三方版权与许可清单](licenses/godot-third-party.txt) · [Godot 官方许可说明](https://godotengine.org/license/)
@@ -10,7 +17,7 @@ Windows 游戏程序嵌入 Godot Engine。引擎采用 MIT 许可。Copyright ©
 
 | 使用位置 | 作者和修改 | 许可 |
 | --- | --- | --- |
-| 猫啃什锦黑（v5.10 起） | [Maoken Assorted Sans v1.70](https://github.com/maoken-fonts/MaokenAssortedSans/releases/tag/v1.70)，Copyright (c) 2022 ZERO子、Umihotaru。保留原版 MaokenAssortedSans.ttf。标题由 `art/wordmark/build_wordmark.py` 提取字形轮廓并排版。 | [SIL Open Font License 1.1](ui/type/OFL.txt) |
+| Shift Sans SC（v6.0 起） | [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc)，Copyright 2014–2021 Adobe。由 `art/type/industrial.py` 实例化为固定字重，改为项目内名称，使用等宽计时数字。 | [SIL Open Font License 1.1](ui/type/OFL.txt) |
 | 旧版 Sluice Ink、Sluice Signcut、Station Ledger Serif 和 ZCOOL XiaoWei | 旧字库和生成工具归档在 `art/type/`，不随 v5.10 游戏程序加载。Copyright © 2018 The ZCOOL XiaoWei Project Authors、2017–2023 Adobe 及项目贡献者。 | [SIL Open Font License 1.1](art/type/OFL.txt) |
 | 标题中文字形（v1.4–v2.9） | Ma Shan Zheng，Copyright © 2018 The Ma Shan Zheng Project Authors。 | [SIL Open Font License 1.1](licenses/ma-shan-zheng-OFL.txt) |
 

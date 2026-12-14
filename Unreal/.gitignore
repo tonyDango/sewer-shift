@@ -1,0 +1,13 @@
+/Binaries/
+/Content/Generated/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/.vs/
+/*.sln*
+/*.vcxproj*
+/Bake/
+/Builds/
+/Config/DefaultEditorPerProjectUserSettings.ini
+__pycache__/
+/Content/Fonts/

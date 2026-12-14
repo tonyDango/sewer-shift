@@ -4,7 +4,7 @@ extends RefCounted
 # outlines, hard offset shadows and a marker swash for focus. Every page and
 # every button draws through these helpers so the whole game shares one hand.
 
-const FACE := preload("res://ui/type/MaokenAssortedSans.ttf")
+const FACE := preload("res://ui/type/ShiftSansSC.ttf")
 const INK := Color("#081110")
 const NIGHT := Color("#0b1211")
 const SLATE := Color("#14302b")

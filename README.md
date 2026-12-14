@@ -4,11 +4,24 @@
 
 七号泵站正在倒灌。栈道下钻出会抡钳的 💩，管道顶上还有东西在飞。一把滋水枪，两根马桶搋子，两种截然不同的下井方式。
 
-**[下载 Windows 64 位正式版 · v5.11](https://github.com/tonyDango/sewer-shift/releases/download/v5.11/SewerShift-v5.11-windows-x86_64.zip)**　·　[历代版本](RELEASES.md)
+**[下载 Windows 64 位正式版 · v6.0](https://github.com/tonyDango/sewer-shift/releases/download/v6.0/SewerShift-v6.0-windows-x86_64.zip)**　·　[历代版本](RELEASES.md)
 
-解压 ZIP，双击 `SewerShift.exe` 即可开玩。在漫画封面上选「水枪生存」或「首领连战」。
+## 6.0 · 泵站重制
 
-![v5.0 漫画主菜单](docs/previews/cover-v5.png)
+完整解压后选一个入口。两版都内置中文字体。UE 版更衣室里，按 **A / D** 转动人物，按 **Z** 或滚动滚轮细看服装和头部。
+
+| 启动程序 | 内容 |
+| --- | --- |
+| `SewerShift.exe` | **UE 5.9 版**。单人水枪生存、七位首领连战和 16 套服装。需要支持 DirectX 12 和 SM6 的显卡。 |
+| `Classic/SewerShift.exe` | **经典版**。保留局域网六位房间号、倒地救援、完整天赋与泵芯、入场演出和旧存档。 |
+
+![UE5 泵站实机画面](docs/previews/station-ue6.png)
+
+水枪生存中，每四分钟入夜一次。守住逐渐缩小的安全区，击败首领，带着改装进入下一关。连战中，认准红光弹反、蓝光闪避，打破架势后靠近处决。
+
+重制版用分节甲壳、翼膜和火山岩骨甲区分三地敌人，角色的布料和皮肤分别着色。灯光由场景中的天窗、检修灯和熔岩共同提供。[UE 工程与构建方法](Unreal/)
+
+两个引擎的玩法尚未完全对齐。以下泵芯、联机、改装路线及动画细节以经典版为准。
 
 ## v5.0 · 泵站争夺战
 
@@ -134,6 +147,6 @@ Windows 设置和纪录位于 `%APPDATA%\Godot\app_userdata\又是类涂\shift.c
 
 </details>
 
-**v5.10** 的标题、界面、场景路牌和伤害数字统一使用[猫啃什锦黑](https://github.com/maoken-fonts/MaokenAssortedSans/releases/tag/v1.70)，字体随游戏内置，无需另行安装。[字体许可](ui/type/OFL.txt)
+两版内置 Shift Sans SC，基于 [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) 的 640 字重实例，计时数字等宽。[字体许可](ui/type/OFL.txt)
 
 代码采用 MIT 许可。[项目许可](LICENSE) · [素材来源与许可](THIRD_PARTY_NOTICES.md)

@@ -1,7 +1,7 @@
 """Build the title directly from the in-game font, preserving its original curves.
 
 From the project root run python art/wordmark/build_wordmark.py [preview.png].
-The marker face is Maoken Assorted Sans v1.70, see ui/type/OFL.txt.
+Shift Sans SC derives from Noto Sans SC, see ui/type/OFL.txt.
 """
 import sys
 from pathlib import Path
@@ -9,11 +9,11 @@ from pathlib import Path
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.ttLib import TTFont
 
-FONT = "ui/type/MaokenAssortedSans.ttf"
+FONT = "ui/type/ShiftSansSC.ttf"
 OUT = "ui/wordmark.svg"
 TEXT = "又是类涂"
-# Angle and baseline offset, with slight variations like a hand-lettered sign.
-PLACEMENT = [(-4, 10), (2, -14), (-2, 15), (3, -8)]
+# Level baselines, as on the enamel station plates.
+PLACEMENT = [(0, 0)] * len(TEXT)
 
 
 def face_svg(x, y):
@@ -42,12 +42,12 @@ def main():
         pen = SVGPathPen(glyphs)
         glyphs[cmap[ord(ch)]].draw(pen)
         path = pen.getCommands()
-        transform = f"translate({i * 932},{994 + shift}) rotate({rotation} 510 -380) scale(1 -1)"
+        transform = f"translate({i * 964},{994 + shift}) rotate({rotation} 510 -380) scale(1 -1)"
         layers[0].append(f'<path transform="{transform} translate(17,-34)" d="{path}"/>')
         layers[1].append(f'<path transform="{transform}" d="{path}"/>')
     svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="1112" height="315" viewBox="0 0 4448 1260">
 <title>{TEXT}</title>
-<metadata>Maoken Assorted Sans v1.70, ZERO子 and Umihotaru, SIL OFL 1.1. See ui/type/OFL.txt.</metadata>
+<metadata>Shift Sans SC, Noto Sans SC, Adobe, SIL OFL 1.1. See ui/type/OFL.txt.</metadata>
 <g fill="#08100e" stroke="#08100e" stroke-width="42" stroke-linejoin="round">{"".join(layers[0])}</g>
 <g fill="#f7edd6">{"".join(layers[1])}</g>
 {face_svg(3880, 170)}

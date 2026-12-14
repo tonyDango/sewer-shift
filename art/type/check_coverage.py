@@ -7,7 +7,7 @@ from fontTools.ttLib import TTFont
 from PIL import ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
-FACE = ROOT / "ui/type/MaokenAssortedSans.ttf"
+FACE = ROOT / "ui/type/ShiftSansSC.ttf"
 
 
 def counters(size):
@@ -34,7 +34,7 @@ def counters(size):
 def main():
     paths = (
         subprocess.check_output(
-            ["git", "ls-files", "-z", "*.gd", "*.tscn", "*.tres", "*.json", "*.csv"],
+            ["git", "ls-files", "-z", "*.gd", "*.tscn", "*.tres", "*.json", "*.csv", "*.cpp", "*.h", "*.inl"],
             cwd=ROOT,
         )
         .decode()
