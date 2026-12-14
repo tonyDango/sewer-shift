@@ -51,3 +51,15 @@ v4.6 主角采用项目实拍参考衍生的三视图。制作时将校准后的
 更衣室的十二种服装造型及菜单、生存、连战配乐均为本项目原创。
 
 泵房底噪、脚步、金属弹刀和水枪命中声等音效在项目制作过程中合成。v2.2–v2.9 改装手册的器材插图 `ui/press_atlas.png` 使用图像生成工具为本项目制作，v3.0 起界面不再使用该插图。
+
+## Unreal character fitting and locomotion
+
+The MakeHuman HM08 fitting data and derived skin weights use the MakeHuman core
+mesh, Asian male young morph and default rig weights. Source [MakeHuman data](https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data).
+Copyright (c) 2020, 2021 Data Collection AB, Joel Palmius and Jonas Hauquier.
+Original work by Manuel Bastioni and the MakeHuman team. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+The locomotion curves are derived from walks and runs 07_01 and 09_01.
+The data used in this project was obtained from [mocap.cs.cmu.edu](https://mocap.cs.cmu.edu/).
+The database was created with funding from NSF EIA-0196217.
+No raw motion capture files are distributed with this game.

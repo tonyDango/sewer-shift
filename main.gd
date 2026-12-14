@@ -187,6 +187,8 @@ func _ready() -> void:
 	add_child(soundtrack)
 	soundtrack.set_level(prefs.music_volume)
 	_menu()
+	if OS.get_cmdline_user_args().has("--station-lan"):
+		lan.open.call_deferred()
 
 func _bind_controls() -> void:
 	var keys := {"move_left":[KEY_A,KEY_LEFT],"move_right":[KEY_D,KEY_RIGHT],

@@ -12,11 +12,11 @@ def style_eyes(o):
         a=abs(x)
         e=1-min(1,abs((a-.054)/.026))**2
         v.co.y-=.00085*e
-        v.co.z+=e*.12*(z-.190)
+        v.co.z-=e*.13*(z-.190)
     for loop,uv in zip(mesh.loops,mesh.uv_layers[0].data):
         x,y,z=mesh.vertices[loop.vertex_index].co
-        cx=.0559 if x>0 else -.0538
-        uv.uv=(.5+(x-cx)/.064,.5+(z-(.1915 if x>0 else .1924))/.064)
+        cx=.0600 if x>0 else -.0590
+        uv.uv=(.5+(x-cx)/.064,.5+(z-(.1898 if x>0 else .1902))/.064)
     mesh.update()
 
 def brush(head):
@@ -32,10 +32,10 @@ def brush(head):
         if not p:return None
         if n.dot(ray)<0:n=-n
         return p,n
-    for k in range(780):
+    for k in range(1260):
         a=U(-pi,pi)
         front=max(0,cos(a))
-        end=1.63-.446*front**3+.65*max(0,-cos(a))**.75+U(-.07,.07)
+        end=1.63-.414*front**3+.65*max(0,-cos(a))**.75+U(-.07,.07)
         f=U(.09,end)
         length=min(U(.18,.49),end-f+.04)
         if length<.08:continue

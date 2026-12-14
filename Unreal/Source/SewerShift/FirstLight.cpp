@@ -13,10 +13,26 @@ void AShiftPilot::Choose(int N)
     };
     switch(Page){
         case P::Station:
-            if(N<2)Start(N==1);
+            if(!N)Enter(P::Dispatch);
+            else if(N==1)Start(true);
             else if(N==2){Wardrobe(Skin);Enter(P::Uniform);Selected=Skin;}
-            else if(N<5){Back=Page;Enter(N==3?P::Settings:P::Notes);}
+            else if(N<6){Back=Page;Enter(N==3?P::Settings:N==4?P::Records:P::Notes);}
             else if(!Probe)UKismetSystemLibrary::QuitGame(this,this,EQuitPreference::Quit,false);
+            break;
+        case P::Dispatch:
+            if(!N)Start(false);
+            else if(N==2)Enter(P::Station);
+            else if(!Probe){
+                FString Exe=FPaths::ConvertRelativePathToFull(FPaths::Combine(FPlatformProcess::BaseDir(),TEXT("../../../Classic/SewerShift.exe")));
+                if(FPaths::FileExists(Exe)){
+                    auto GameProcess=FPlatformProcess::CreateProc(*Exe,TEXT("-- --station-lan"),true,false,false,nullptr,0,*FPaths::GetPath(Exe),nullptr);
+                    if(GameProcess.IsValid()){
+                        FPlatformProcess::CloseProc(GameProcess);
+                        UKismetSystemLibrary::QuitGame(this,this,EQuitPreference::Quit,false);break;
+                    }
+                }
+                Announce(TEXT("请完整解压游戏，保留 Classic 文件夹"),4);
+            }
             break;
         case P::Uniform:
             if(N<16){Wardrobe(N);Since=0;Selected=N;}
@@ -27,6 +43,7 @@ void AShiftPilot::Choose(int N)
             if(N==1||N==2){Back=Page;Enter(N==1?P::Notes:P::Settings);}
             if(N==3)Start(R.Duel);
             if(N==4)Menu();
+            if(N==5){AlbumRoute=FMath::Max(0,R.Element);AlbumOffset=0;Enter(P::Album);}
             break;
         case P::Settings:{
             auto* G=GEngine->GetGameUserSettings();
@@ -46,7 +63,17 @@ void AShiftPilot::Choose(int N)
             if(N==5)Enter(Back);
             Save();break;
         }
-        case P::Notes:Enter(Back);break;
+        case P::Mutation:Enter(P::Run);break;
+        case P::Records:case P::Notes:Enter(Back);break;
+        case P::Album:
+            if(N==14)Enter(P::Pause);
+            else if(N<12){AlbumRoute=N;AlbumOffset=0;}
+            else AlbumOffset=FMath::Clamp(AlbumOffset+(N==12?-1:1),0,FMath::Max(0,(Album(AlbumRoute).Num()-1)/5));
+            break;
+        case P::Cores:
+            if(N==3){if(R.Cards.IsValidIndex(Chosen)){R.Cores.AddUnique(R.Cards[Chosen].Path);Enter(P::Run);Play(TEXT("water_lock"));}}
+            else if(R.Cards.IsValidIndex(N))Chosen=N;
+            break;
         case P::Cards:case P::Relic:
             if(N==3){if(R.Cards.IsValidIndex(Chosen))Accept(Chosen);}
             else if(R.Cards.IsValidIndex(N))Chosen=N;
@@ -59,13 +86,16 @@ void AShiftPilot::Input(float dt)
 {
     using P=EShiftPage;
     if(Page!=P::Run){
-        int Count=Page==P::Uniform?18:Page==P::Notes?1:Page==P::Pause?5:Page==P::Station||Page==P::Settings?6:Page==P::Cards||Page==P::Relic?4:2;
+        int Count=Page==P::Dispatch?3:Page==P::Uniform?18:(Page==P::Notes||Page==P::Records||Page==P::Mutation)?1:Page==P::Album?15:Page==P::Station?7:Page==P::Pause||Page==P::Settings?6:Page==P::Cards||Page==P::Relic||Page==P::Cores?4:2;
         if(Tap(EKeys::Escape)){
+            if(Page==P::Dispatch)Enter(P::Station);
             if(Page==P::Pause)Enter(P::Run);
             else if(Page==P::Uniform)Choose(17);
+            else if(Page==P::Records||Page==P::Mutation)Choose(0);
+            else if(Page==P::Album)Enter(P::Pause);
             else if(Page==P::Notes||Page==P::Settings)Enter(Back);
             else if(Page==P::Lost||Page==P::Won)Choose(1);
-            else if(Page==P::Cards||Page==P::Relic)Chosen=-1;
+            else if(Page==P::Cards||Page==P::Relic||Page==P::Cores)Chosen=-1;
             return;
         }
         if(Page==P::Uniform){
@@ -74,22 +104,28 @@ void AShiftPilot::Input(float dt)
             Inspect=FMath::Clamp(Inspect+GetInputAnalogKeyState(EKeys::MouseWheelAxis)*.19f,0.f,1.f);
         }
         int Delta=(Tap(EKeys::Down)-Tap(EKeys::Up))*(Page==P::Uniform?2:1)+Tap(EKeys::Right)-Tap(EKeys::Left);
-        if(Delta)Selected=(Selected+Delta+Count)%Count;
+        if(Page==P::Album){
+            if(Tap(EKeys::MouseScrollUp))Choose(12);
+            if(Tap(EKeys::MouseScrollDown))Choose(13);
+        }
+        if(Delta){MouseMode=false;Selected=(Selected+Delta+Count)%Count;}
         if(Since<.13f)return;
         if(Tap(EKeys::LeftMouseButton)&&Hover>=0)Choose(Hover);
         else if(Tap(EKeys::Enter))Choose(Chosen>=0?3:Selected);
-        else if(Page==P::Cards||Page==P::Relic){
+        else if(Page==P::Cards||Page==P::Relic||Page==P::Cores){
             if(Tap(EKeys::One))Choose(0);
             if(Tap(EKeys::Two))Choose(1);
             if(Tap(EKeys::Three))Choose(2);
         }
         return;
     }
+    if(R.Death>0||R.Finale>0||R.HP<=0)return;
     if(Tap(EKeys::Escape)||Tap(EKeys::P)){Enter(P::Pause);return;}
     if(R.Transition>0||R.Execute>0)return;
     if(Tap(EKeys::V))First=!First;
     if(Tap(EKeys::MiddleMouseButton)&&R.Duel)R.Lock=!R.Lock;
     float X=0,Y=0;GetInputMouseDelta(X,Y);
+    R.ViewLag=FMath::Vector2DInterpTo(R.ViewLag,FVector2D(FMath::Clamp(X*.13f,-3.f,3.f),FMath::Clamp(Y*.13f,-3.f,3.f)),dt,13);
     if(R.Lock&&R.Enemies.Num()){
         auto D=(R.Enemies[0].P+FVector(0,0,104)-R.P-FVector(0,0,154)).Rotation();
         Yaw+=FMath::FindDeltaAngleDegrees(Yaw,float(D.Yaw))*FMath::Min(1.f,dt*20);
@@ -104,8 +140,10 @@ void AShiftPilot::Input(float dt)
     FVector Wish=Run*(Down(EKeys::W)-Down(EKeys::S))+Run.RotateAngleAxis(90,FVector::UpVector)*(Down(EKeys::D)-Down(EKeys::A));
     bool Guard=Down(EKeys::RightMouseButton);
     R.Guarding=R.Duel&&Guard;
-    R.Velocity=Wish.GetSafeNormal()*((495+24*R.Mod[6])*(Guard?.66:1.));
-    if(!R.Duel)R.Zoom=Guard?FMath::Min(1.f,R.Zoom+dt*(1.4f+.22f*R.Mod[9])):FMath::Max(0.f,R.Zoom-dt*5);
+    const float Pace=(463+33*R.Has(TEXT("M0"))+71*(R.TimeOf(TEXT("sprint"))>0))*(Guard?.47+.11*R.Has(TEXT("MA"))+.08*R.Has(TEXT("M0")):1.);
+    R.Velocity=FMath::VInterpConstantTo(R.Velocity,Wish.GetSafeNormal()*Pace,dt,Wish.IsNearlyZero()?4400:3200);
+    if(!R.Duel&&Guard&&R.TimeOf(TEXT("focus"))>0)R.Zoom=1;
+    if(!R.Duel)R.Zoom=Guard?FMath::Min(1.f,R.Zoom+dt*(1.4f+.22f*R.Mod[9])):FMath::Max(0.f,R.Zoom-dt*(R.Has(TEXT("OB"))?1.3:5));
     if(Tap(EKeys::SpaceBar)&&R.P.Z<=1){R.Rescue=518;Play(TEXT("jump"));}
     if(Tap(EKeys::LeftShift)&&R.Dodge<=0){
         R.Dash=.245;R.Inv=.34;R.Perfect=false;R.Dodge=FMath::Max(.54f,1.f-.057f*R.Mod[11]);
@@ -116,9 +154,9 @@ void AShiftPilot::Input(float dt)
     if(!R.Duel&&Tap(EKeys::R)){
         if(R.Reload>0){
             float V=1-R.Reload;
-            if(V>=R.Sweet&&V<=R.Sweet+.095f){R.Reload=0;R.Ammo=R.Cap;R.Boost=3+R.Mod[5];Play(TEXT("charge_ready"));Announce(TEXT("完美换水"),1);}
+            if(V>=R.Sweet&&V<=R.Sweet+.095f)Refill(true);
             else R.Sweet=2;
-        }else if(R.Ammo<R.Cap){R.Reload=1;R.Sweet=FMath::FRandRange(.18,.8);Play(TEXT("water_reload"));}
+        }else if(R.Ammo<R.Cap&&R.Beam<=0)BeginRefill();
     }
     if(Tap(EKeys::Q))Skill(0);
     if(Tap(EKeys::E))Skill(1);

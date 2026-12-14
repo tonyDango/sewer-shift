@@ -67,16 +67,23 @@ body=models('Keeper_original')
 rig=next(o for o in body if o.type=='ARMATURE')
 rig.show_in_front=False;rig.data.display_type='STICK'
 for part in models('HeadFree'):
-    part.location+=Vector((0,.024,2.1245))
+    part.location+=Vector((0,.022,2.094))
     mat=part.matrix_world.copy()
     mat.translation=part.location
     part.parent=rig;part.parent_type='BONE';part.parent_bone='Head'
     part.matrix_world=mat
-for i in range(6):
-    c=bpy.data.collections.new('%02d   /   %s'%(i+1,['Sluice','Leviathan','Gargoyle','Matriarch','Basalt','Inferno'][i]))
+for i,label in enumerate(['Rat','Retriever','Pigeon','Owl','Fox','Ram']+['Marshal %d'%(k+1) for k in range(7)]):
+    c=bpy.data.collections.new('%02d   /   %s'%(i+1,label))
     scene.collection.children.link(c)
-    origin=Vector(((i//2+1)*3.9*(-1 if i%2==0 else 1),.7,0))
-    for name,local in [('Creature'+str(i),(0,0,0))]+([('MantleL',(-.34,.23,.95)),('MantleR',(.34,.23,.95))] if i in [2,3] else []):
+    origin=Vector(((i//2+1)*3.9*(-1 if i%2==0 else 1),.7,0)) if i<6 else Vector(((i-9)*3,5.7,0))
+    if i<6:
+        items=[('Creature'+str(i),(0,0,0))]
+        if i in [2,3]:items += [('Wing%d%s'%(i,side),(s*.24,0,.78)) for s,side in [(-1,'L'),(1,'R')]]
+        else:items += [('Paw%d%d'%(i,j),(s*.19,-.24 if j==0 else .36,.49)) for s in [-1,1] for j in range(2)]
+    else:
+        key='Captain'+str(i-6)
+        items=[(key,(0,0,0)),(key+'Cape',(0,.03,1.43))]+[(key+side,(s*.31,0,1.34)) for s,side in [(-1,'L'),(1,'R')]]+[(key+'Boot',(s*.14,0,.88)) for s in [-1,1]]
+    for name,local in items:
         for obj in models(name):
             for owner in list(obj.users_collection):owner.objects.unlink(obj)
             c.objects.link(obj);obj.location+=origin+Vector(local)

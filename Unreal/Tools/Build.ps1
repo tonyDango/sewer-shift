@@ -2,6 +2,7 @@
 param(
     [string] $Engine = "F:/Epic/UE_5.9/Engine",
     [string] $Blender = "C:/Program Files/Blender Foundation/Blender 4.3/blender.exe",
+    [string] $Godot = "$env:USERPROFILE/tools_godot451/bin/Godot_v4.5.1-stable_win64_console.exe",
     [switch] $Package,
     [switch] $Inspect
 )
@@ -18,6 +19,9 @@ function Confirm-StationResult([string]$Activity) {
 [IO.Directory]::CreateDirectory($Bake) | Out-Null
 [IO.Directory]::CreateDirectory("$Station/Content/Fonts") | Out-Null
 Copy-Item -LiteralPath "$Station/../ui/type/ShiftSansSC.ttf" -Destination "$Station/Content/Fonts"
+& $Godot --headless --path "$Station/.." -s Unreal/Tools/transfer.gd --quit-after 1
+Confirm-StationResult 'Workshop and menu graphics'
+if (!(Test-Path -LiteralPath "$Bake/StationLogo.png")) {throw 'Menu artwork unavailable'}
 foreach ($tool in @('duels','finish','sounds')) {
     & py "$PSScriptRoot/$tool.py"
     Confirm-StationResult $tool

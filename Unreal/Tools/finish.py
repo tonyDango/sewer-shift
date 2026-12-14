@@ -86,18 +86,6 @@ relief('Loom',weave*.48)
 pores=wash(583)*.17+grain*.25
 relief('Pore',pores*.055+wash(79)*.02)
 relief('Nap',np.sin(tau*(x+.38*wash(67))/7)*.076+grain*.03)
-# Blistered chitin, mineral scales and capillaries.
-for kind,c0,c1 in [('Carapace',[.09,.055,.042],[.74,.45,.188]),('Marrow',[.12,.046,.036],[.66,.33,.22]),('Char',[.06,.064,.08],[.425,.35,.284])]:
-    field=wash(8)*.52+wash(33)*.24+wash(88)*.105+wash(249)*.069+grain*.013
-    veins=np.exp(-np.abs(field)*46)
-    pits=np.clip(wash(178)-1.24,0,1)
-    pigment=np.clip(.38+.37*field+.145*grime+.12*pits-.19*veins,0,1)
-    base=np.array(c0)+(np.array(c1)-np.array(c0))*pigment[:,:,None]
-    save(kind+'_D',base*(1+grain*.029)[:,:,None])
-    save(kind+'_R',np.clip(.274+field*.11+grime*.16+veins*.19,.15,.72))
-    relief(kind,cv2.GaussianBlur(field*4+veins*.46+pits*.87,(5,5),1.24)+grain*.033)
-
-
 # Linear iris UV frame is centred on each eye. The upper eyelid occludes the top quarter.
 ix=(x[:512,:512]-256)/88;iy=(y[:512,:512]-256)/88
 radius=np.hypot(ix,iy)

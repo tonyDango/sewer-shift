@@ -53,9 +53,10 @@ def tailor(o,cloth_ids):
         amount+=fold(.085,1.453,.36,.155,.012,.0021)+fold(-.109,1.418,-.29,.153,.009,.0025)
         amount+=fold(-.158,1.761,-.88,.111,.014,.0031)+fold(.184,1.741,.72,.137,.012,.0038)
         amount+=fold(.133,1.633,.69,.069,.009,.0018)+fold(-.21,1.66,-.55,.089,.009,.0024)
-        amount+=.00075*gauss(1.54,.37)*np.sin(x*94+4*np.sin(z*8)+y*27)*np.cos(z*24-y*27)
+        amount+=.00115*gauss(1.54,.37)*np.sin(x*94+4*np.sin(z*8)+y*27)*np.cos(z*24-y*27)
     displacement=cloth*amount
     if 'Sleeved' in o.name:
+        displacement+=cloth*(fold(.28*np.sign(x),1.56,.23,.096,.013,.0043)+fold(.26*np.sign(x),1.513,-.3,.112,.019,.003))
         # Raised extensor tendons and softer creases at each knuckle and the wrist.
         wrist=gauss(1.238,.018)
         tendon=gauss(1.283,.095)*np.cos((y+.24*x)*238)*.00085
@@ -63,6 +64,7 @@ def tailor(o,cloth_ids):
         for joint in [1.085,1.118,1.149,1.199,1.241]:
             folds+=gauss(joint,.0037)*.0012-gauss(joint-.005,.002)*.00048
         displacement+=(fabric==7)*(folds+tendon-wrist*.0009)
+    drape(o,co,cloth)
     co+=no*displacement[:,None]
     mesh.vertices.foreach_set('co',co.ravel())
     # Use local projection per triangle. Keep the weave direction consistent across

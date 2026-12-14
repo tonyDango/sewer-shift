@@ -116,6 +116,12 @@ def paint(name,d):
         color=multiply(lifted,a,-175) if a else lifted
     elif r:plug(r,'ROUGHNESS','R')
     else:plug(single(d['rough'],33),'ROUGHNESS')
+    if name=='Yarn':
+        rim=node('Fresnel',-610,740,exponent=4.2,base_reflect_fraction=0.)
+        sheen=node('Add',-114,331)
+        link(color,sheen,'A')
+        link(multiply(color,multiply(rim,single(.37,750),659),578),sheen,'B')
+        color=sheen
     plug(color,'BASE_COLOR')
     if n:plug(n,'NORMAL')
     if name in ('Portrait','Ear','Hair','Dermis','Yarn'):plug(single(.125 if name in ('Hair','Yarn') else .19,352),'SPECULAR')
@@ -129,6 +135,13 @@ def build():
     (out/'report.txt').write_text('')
     u.SystemLibrary.execute_console_command(None,'Interchange.FeatureFlags.Import.FBX 0')
     import_set(sorted(out.glob('*_?.png')))
+    panels=sorted(out.glob("Station*.png"))
+    import_set(panels)
+    for path in panels:
+        t=load(path.stem)
+        t.set_editor_property('compression_settings',u.TextureCompressionSettings.TC_EDITOR_ICON)
+        t.set_editor_property('never_stream',True)
+        lib.save_loaded_asset(t,False)
     surfaces=kit['surfaces']
     for name,tint,rough,tex in [('Yarn',[1]*3,.72,'Loom'),('Dermis',[1]*3,.61,'Pore'),('Rim',[.012,.015,.017],.24,''),('Hair',[.008,.006,.005],.69,'Nap'),('Tips',[.021,.015,.012],.62,'Nap'),('Iris',[1]*3,.215,'Iris'),('Portrait',[.92,.895,.88],.61,'Portrait'),('Ear',[1]*3,.56,'Ear')]:
         surfaces[name]=dict(color=tint,rough=rough,metal=0,tex=tex,glow=0)

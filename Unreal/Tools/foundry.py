@@ -59,6 +59,7 @@ mat('Paint','ffc35b',.32,.28,'Gunmetal')
 mat('Brass','daa26c',.3,.74)
 mat('Cable','171b1d',.52)
 mat('Blank','141717',.8)
+mat('Lime','63e42a',.23,.02,em=.97)
 mat('Blue','4b9da2',.19,.3,'Glass')
 mat('Water','103a3e',.085,.28,'River',period=3.8)
 mat('Film','243437',.076,.24,'Glass',period=5.)
@@ -285,9 +286,9 @@ finish('Cabinet',.007)
 # Exchangeable props and impact fragments.
 for m in ['Stone','Ash','Tile','Brick','Iron','Paint','Water','Lava','Shadow','Teal','Tube','Sun','Moon','Stop','Steel','Signal']:
     box(m,(0,0,0),(1,1,1));finish('Block'+m,.019)
-for m in ['Water','Lava','Tube','Sun','Moon','Stop','Bone','Mire','Steel','Blue','Pupil','Brass','Signal']:
+for m in ['Water','Lava','Tube','Sun','Moon','Stop','Bone','Mire','Steel','Blue','Pupil','Brass','Signal','Lime']:
     orb(m,(0,0,0),(.5,.5,.5),20,12);finish('Drop'+m,0)
-for m in ['Tube','Moon','Sun','Stop','Steel','Paint','Iron','Signal','Teal','Lava','Cable']:
+for m in ['Tube','Moon','Sun','Stop','Steel','Paint','Iron','Signal','Teal','Lava','Cable','Lime']:
     pipe(m,(0,0,-.5),(0,0,.5),.5,24);finish('Rod'+m,0)
 for m in ['Signal','Steel','Tube','Sun','Moon','Stop']:
     tube(m,[(.5*cos(tau*i/64),.5*sin(tau*i/64),0) for i in range(65)],.012,8,False)
@@ -340,9 +341,10 @@ for i in range(23):
     tube('Ash',[(x,y,-.36),(x,y,h*.78),(x+.16,y,h)],[.39,.32,.08],6)
     if i%3==0:pipe('Lava',(x+.32,y,.05),(x+.32,y,h*.7),.032,6)
 finish('Basalt',.035)
-# Compact continuous spiral rather than stacked spheres. Local front is -Y.
+# Player faces -Y in Blender. The model library uses the same forward axis.
 exec(compile((base/'Tools/props.py').read_text('utf8'),'props.py','exec'))
-exec(compile((base/'Tools/fauna.py').read_text('utf8'),'fauna.py','exec'))
+for module in ['menagerie','arrival_props','champions']:
+    exec(compile((base/('Tools/'+module+'.py')).read_text('utf8'),module+'.py','exec'))
 (out/'kit.json').write_text(json.dumps(dict(assets=assets,surfaces=surfaces),indent=1))
 print('KIT:',len(assets),'parts',sum(i['faces'] for i in assets.values()),'faces')
 
